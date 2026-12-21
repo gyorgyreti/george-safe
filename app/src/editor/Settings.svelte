@@ -357,6 +357,8 @@
             {#each [0, 10, 15, 30, 60, 120] as m}<option value={m}>{m ? `${m} mp` : 'soha'}</option>{/each}
           </select>
         </label>
+        <label class="check"><input type="checkbox" bind:checked={s.hide_from_capture} onchange={commit} />Az ablakok rejtése képernyőmegosztáskor és képernyőképen</label>
+        <p class="muted small">Bekapcsolva a fül, a panel és a szerkesztő nem látszik képernyőmegosztáskor (Teams, Zoom), képernyőképen és távoli elérésnél (pl. TeamViewer) sem. Alapból ki van kapcsolva.</p>
         <p class="muted small">A másolt jelszó nem kerül a Windows vágólap-előzményeibe és a felhős vágólapra, macOS-en pedig a vágólapkezelők sem mentik. Megjegyzés: bizonyos eszközökön ez eltérhet – egyes vágólapkezelő programok a jelölést figyelmen kívül hagyják, és a törlés előtt elmenthetik a másolt jelszót.</p>
       </section>
       <section>

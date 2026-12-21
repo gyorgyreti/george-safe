@@ -136,6 +136,7 @@ export interface LocalSettings {
   autolock_minutes: number;
   clipboard_seconds: number;
   lock_on_screen_lock: boolean;
+  hide_from_capture: boolean;
   autostart: boolean;
   theme: 'light' | 'dark' | 'system';
   google_email: string;

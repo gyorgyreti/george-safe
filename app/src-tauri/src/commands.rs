@@ -722,6 +722,9 @@ pub fn set_settings(app: AppHandle, settings: LocalSettings) -> Res<()> {
         s.sync_enabled = sync;
     }
     st.save_settings();
+    if new.hide_from_capture != old.hide_from_capture {
+        windows::apply_capture_protection(&app);
+    }
     if let Some(tab) = app.get_webview_window(windows::TAB) {
         if new.tab_visible {
             let _ = tab.show();

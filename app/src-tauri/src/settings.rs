@@ -29,6 +29,8 @@ pub struct LocalSettings {
     pub autolock_minutes: u32,
     pub clipboard_seconds: u32,
     pub lock_on_screen_lock: bool,
+    /// Az ablakok rejtése képernyőképen és képernyőmegosztáskor (TeamViewer, Teams…); alapból ki
+    pub hide_from_capture: bool,
     pub autostart: bool,
     /// light | dark | system
     pub theme: String,
@@ -61,6 +63,7 @@ impl Default for LocalSettings {
             autolock_minutes: 5,
             clipboard_seconds: 0,
             lock_on_screen_lock: true,
+            hide_from_capture: false,
             autostart: false,
             theme: "light".into(),
             google_email: String::new(),

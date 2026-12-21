@@ -47,6 +47,7 @@ fn window_rect(w: &WebviewWindow) -> Option<Rect> {
 }
 
 pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
+    let protect = app.state::<AppState>().settings.lock().hide_from_capture;
     let tab = WebviewWindowBuilder::new(app, TAB, WebviewUrl::App("index.html#tab".into()))
         .title("George Safe fül")
         .inner_size(TAB_SHORT, TAB_LONG)
@@ -58,7 +59,7 @@ pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
         .skip_taskbar(true)
         .focused(false)
         .visible_on_all_workspaces(true)
-        .content_protected(true)
+        .content_protected(protect)
         .visible(false)
         .build()?;
     let width = app.state::<AppState>().settings.lock().panel_width as f64;
@@ -73,7 +74,7 @@ pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
         .skip_taskbar(true)
         .focused(false)
         .visible_on_all_workspaces(true)
-        .content_protected(true)
+        .content_protected(protect)
         .visible(false)
         .build()?;
     let app3 = app.clone();
@@ -120,12 +121,13 @@ pub fn open_editor(app: &AppHandle, route: Option<&str>) {
         return;
     }
     let url = format!("index.html#editor{}", route.map(|r| format!("/{r}")).unwrap_or_default());
+    let protect = app.state::<AppState>().settings.lock().hide_from_capture;
     let built = WebviewWindowBuilder::new(app, EDITOR, WebviewUrl::App(url.into()))
         .title("George Safe")
         .inner_size(1180.0, 760.0)
         .min_inner_size(820.0, 560.0)
         .center()
-        .content_protected(true)
+        .content_protected(protect)
         .build();
     if let Ok(w) = built {
         let w2 = w.clone();
@@ -263,6 +265,16 @@ pub fn end_drag(app: &AppHandle) {
 
 /// „Hol a fül?”: a fül láthatóvá válik, a helyére kerül, és pár másodpercig felvillan; a cél-él
 /// teljes hosszában a jelzősáv is megjelenik. Visszaadja, hol van (a felületen kiírjuk).
+/// A képernyőkép- és megosztásvédelem be- vagy kikapcsolása az összes nyitott ablakon.
+pub fn apply_capture_protection(app: &AppHandle) {
+    let protect = app.state::<AppState>().settings.lock().hide_from_capture;
+    for label in [TAB, PANEL, EDITOR, HINT] {
+        if let Some(w) = app.get_webview_window(label) {
+            let _ = w.set_content_protected(protect);
+        }
+    }
+}
+
 pub fn locate_tab(app: &AppHandle) -> String {
     let st = app.state::<AppState>();
     {

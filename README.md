@@ -83,7 +83,7 @@ program a háttérben fut tovább.
 - A felület csak azt kapja meg, amit éppen mutat: a listákban nincs jelszó.
 - A felület és a program között nincs helyi webszerver (a PostIt-tel ellentétben): bármely helyi program
   vagy weboldal megszólíthatna egy 127.0.0.1-es szervert, ez jelszókezelőnél túl nagy kockázat.
-- A fül, a panel és a szerkesztő **nem látszik képernyőmegosztáskor** és képernyőképen.
+- Beállítható (Beállítások › Biztonság), hogy a fül, a panel és a szerkesztő **ne látszódjon képernyőmegosztáskor**, képernyőképen és távoli elérésnél (pl. TeamViewer). Alapból ki van kapcsolva, hogy távoli eléréssel is használható legyen.
 - A másolt jelszó **nem kerül a Windows vágólap-előzményeibe** és a felhős vágólapra, macOS-en a
   vágólapkezelők sem mentik (bizonyos eszközökön ez eltérhet). Alapból nem törlődik; a Beállítások › Biztonság
   alatt beállítható, hogy pl. 15 másodperc múlva törlődjön (csak ha még az van a vágólapon).
