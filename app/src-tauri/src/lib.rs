@@ -4,6 +4,7 @@ mod biometric;
 mod clipboard;
 mod commands;
 mod idle;
+mod resume;
 mod settings;
 mod state;
 mod store;
@@ -155,7 +156,10 @@ pub fn run() {
 
             let autostarted = std::env::args().any(|a| a == "--autostart");
             let exists = handle.state::<AppState>().vault_path.exists();
-            if !autostarted || !exists {
+            // Frissítés utáni újraindítás: feloldva folytatjuk, ha a kulcs még érvényes.
+            if exists && commands::resume_after_update(&handle) {
+                windows::open_editor(&handle, None);
+            } else if !autostarted || !exists {
                 windows::open_editor(&handle, None);
             }
             Ok(())

@@ -123,6 +123,28 @@ pub(crate) fn quick_password_used(app: &AppHandle, v: &Vault) {
     }
 }
 
+/// Indításkor: ha a frissítés előtt eltettük a széfkulcsot, azzal oldjuk fel (mesterjelszó nélkül).
+pub(crate) fn resume_after_update(app: &AppHandle) -> bool {
+    let st = app.state::<AppState>();
+    let Ok(bytes) = std::fs::read(&st.vault_path) else {
+        crate::resume::clear();
+        return false;
+    };
+    let Ok(header) = vault_core::read_header(&bytes) else { return false };
+    let Some(key) = crate::resume::take(&header.vault_id) else { return false };
+    match Vault::open_with_key(&bytes, &key) {
+        Ok(v) => {
+            *st.vault.lock() = Some(v);
+            after_unlock(app);
+            true
+        }
+        Err(e) => {
+            log::warn!("feloldás frissítés után sikertelen: {e}");
+            false
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub struct QuickStatus {
     /// Van-e a gépen Windows Hello / Touch ID

@@ -22,7 +22,7 @@ szinkronizálódnak a gépeid között.
 
 Az adatok helye: `%APPDATA%\George Safe` (a széf: `vault.gsafe`, előző változata: `vault.gsafe.bak`,
 gépenkénti beállítások: `settings.json`). **Frissítés:** a program magától keres frissítést (indításkor és 6 óránként); ha van, a szerkesztő
-tetején megjelenik egy sáv: **Frissítés most** – a meglévőre települ, eltávolító nélkül, majd újraindul.
+tetején megjelenik egy sáv: **Frissítés most** – a meglévőre települ, eltávolító nélkül, majd újraindul, és feloldva folytatódik (nem kér újra mesterjelszót: a széfkulcs a telepítés idejére, legfeljebb 5 percre a rendszer kulcstárába kerül).
 A frissítés aláírt: a program csak a saját aláírókulccsal készült frissítést fogadja el.
 **Eltávolítás:** Gépházban az alkalmazások között; a széf mappája megmarad, azt kézzel törölheted.
 
