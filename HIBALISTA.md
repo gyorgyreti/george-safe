@@ -9,7 +9,7 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 3. **A fül húzása:** húzás közben a fül folyamatosan oda tapadjon (a legközelebbi szélre), ahová elengedéskor kerülne, és húzás közben legyen jól látható kiemelés.
 4. **Jelszóerősség csak új jelszónál:** a már elmentett jelszavaknál (részletek és szerkesztés) ne látszódjon; csak akkor, ha új jelszót írnak be vagy generálnak.
 5. **Gyorsbillentyű a panel megnyitásához:** teljesen kivenni a programból és a beállításokból is (most Win+Shift+P).
-6. **Késleltetés alapból 0 ms:** a nyitásé és a zárásé is (most 150 és 400 ms; a zárásnál jelenleg 100 ms a legkisebb engedett érték, ezt is 0-ra kell venni).
+6. **Késleltetés:** nyitás alapból 0 ms; zárás alapból a legkisebb engedett érték, 100 ms marad (most 150 és 400 ms). A fül és a panel közötti résen átmozdulva most sem záródik be, ez maradjon így.
 
 ## Kész
 
