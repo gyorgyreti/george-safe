@@ -16,5 +16,5 @@ mount(Component, { target, props: { route: hash.split('/').slice(1).join('/') } 
 // A jobb klikkes böngészőmenü és a szövegkijelölés letiltása ott, ahol nincs rá szükség.
 window.addEventListener('contextmenu', (e) => {
   const t = e.target as HTMLElement;
-  if (!t.closest('input, textarea')) e.preventDefault();
+  if (!t.closest('input, textarea, .selectable')) e.preventDefault();
 });
