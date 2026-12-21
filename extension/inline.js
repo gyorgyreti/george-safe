@@ -1,0 +1,74 @@
+// A mező melletti felugró ablak (a bővítmény saját keretében, az oldal nem látja).
+import { bg, el, entryRow, stateBlock } from './common.js';
+
+const token = location.hash.slice(1);
+const root = document.getElementById('root');
+
+function resize() {
+  bg({ type: 'inlineResize', token, height: Math.ceil(root.getBoundingClientRect().height) + 2 });
+}
+
+async function render() {
+  const info = await bg({ type: 'inlineInfo', token });
+  root.replaceChildren();
+  if (info.error) {
+    bg({ type: 'inlineClose', token });
+    return;
+  }
+  root.append(
+    el('div', { class: 'head' }, el('img', { class: 'logo', src: 'logo.svg', alt: '' }), 'George Safe', el('span', { class: 'site', text: info.site })),
+  );
+  if (info.state !== 'unlocked') {
+    stateBlock(info.state, render, root);
+  } else {
+    const list = el('div', { class: 'list' });
+    for (const e of info.entries) {
+      list.append(
+        entryRow(e, async () => {
+          const r = await bg({ type: 'inlinePick', token, entry: e.id });
+          if (r.error) showError(r.error);
+        }, info.field === 'otp' ? el('span', { class: 'user', text: '2FA-kód' }) : null),
+      );
+    }
+    if (info.entries.length) root.append(list);
+    if (info.field === 'new') {
+      root.append(
+        el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Erős jelszó generálása', onclick: () => bg({ type: 'inlineGenerate', token }).then((r) => r.error && showError(r.error)) })),
+      );
+    }
+    if (!info.entries.length && info.field !== 'new') root.append(el('div', { class: 'msg', text: 'Nincs ehhez az oldalhoz illő bejegyzés.' }));
+    root.append(
+      el('div', { class: 'foot' }, el('button', { class: 'link', text: 'Ne mutasd ezen az oldalon', onclick: () => bg({ type: 'inlineExclude', token }) }), el('button', { class: 'link', text: 'Bezárás', onclick: () => bg({ type: 'inlineClose', token, focus: true }) })),
+    );
+  }
+  resize();
+}
+
+function showError(t) {
+  root.append(el('div', { class: 'error', text: t }));
+  resize();
+}
+
+// Billentyűzet: nyilak a sorok között, Esc bezár.
+addEventListener('keydown', (ev) => {
+  const items = Array.from(root.querySelectorAll('button'));
+  const i = items.indexOf(document.activeElement);
+  if (ev.key === 'ArrowDown') {
+    ev.preventDefault();
+    items[Math.min(items.length - 1, i + 1)]?.focus();
+  } else if (ev.key === 'ArrowUp') {
+    ev.preventDefault();
+    if (i <= 0) bg({ type: 'inlineClose', token, focus: true });
+    else items[i - 1]?.focus();
+  } else if (ev.key === 'Escape') {
+    bg({ type: 'inlineClose', token, focus: true });
+  }
+});
+addEventListener('message', (ev) => {
+  if (ev.data === 'gs-focus') root.querySelector('button')?.focus();
+});
+chrome.runtime.onMessage.addListener((m) => {
+  if (m?.type === 'gs-state' || m?.type === 'gs-changed') render();
+});
+new ResizeObserver(resize).observe(root);
+render();
