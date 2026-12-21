@@ -40,7 +40,7 @@ async function render() {
   );
 }
 
-new ResizeObserver(() => bg({ type: 'saveResize', token, height: Math.ceil(root.getBoundingClientRect().height) + 2 })).observe(root);
+new ResizeObserver(() => bg({ type: 'saveResize', token, height: Math.ceil(root.getBoundingClientRect().height) + 10 })).observe(root);
 chrome.runtime.onMessage.addListener((m) => {
   if (m?.type === 'gs-state') render();
 });

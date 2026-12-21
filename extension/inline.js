@@ -5,7 +5,7 @@ const token = location.hash.slice(1);
 const root = document.getElementById('root');
 
 function resize() {
-  bg({ type: 'inlineResize', token, height: Math.ceil(root.getBoundingClientRect().height) + 2 });
+  bg({ type: 'inlineResize', token, height: Math.ceil(root.getBoundingClientRect().height) + 10 });
 }
 
 async function render() {
@@ -36,7 +36,11 @@ async function render() {
         el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Erős jelszó generálása', onclick: () => bg({ type: 'inlineGenerate', token }).then((r) => r.error && showError(r.error)) })),
       );
     }
-    if (!info.entries.length && info.field !== 'new') root.append(el('div', { class: 'msg', text: 'Nincs ehhez az oldalhoz illő bejegyzés.' }));
+    if (!info.entries.length && info.field !== 'new') {
+      // Feloldás után derült ki, hogy nincs ide illő bejegyzés: nincs mit mutatni.
+      bg({ type: 'inlineClose', token, focus: true });
+      return;
+    }
     root.append(
       el('div', { class: 'foot' }, el('button', { class: 'link', text: 'Ne mutasd ezen az oldalon', onclick: () => bg({ type: 'inlineExclude', token }) }), el('button', { class: 'link', text: 'Bezárás', onclick: () => bg({ type: 'inlineClose', token, focus: true }) })),
     );

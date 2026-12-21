@@ -70,6 +70,23 @@ származtatott kulcs zárja le; macOS-en a kulcskarikában van, és csak Touch I
 A mesterjelszót így is kéri a beállított időnként (alapból 14 naponta); ha a mesterjelszó megváltozik,
 a gyors feloldást újra be kell kapcsolni.
 
+**Chrome-bővítmény** (Beállítások › Böngésző): a megadott oldalakon kitölti a belépőmezőket, kérésre be is
+lép, és felajánlja az új vagy megváltozott jelszavak mentését. Saját adatot nem tárol, mindent a futó apptól
+kér (a Chrome natív üzenetküldésével, a `george-safe-bridge` hídon át), ezért az appnak futnia kell; ha nem
+fut, a bővítmény egy gombnyomással elindítja. Telepítés: a Böngésző oldalon kapcsold be, majd a
+`chrome://extensions` oldalon (Fejlesztői mód) töltsd be kicsomagoltként a megadott mappát, és engedélyezd a
+párosítást az appban. Az app frissítésekor a bővítmény is frissül.
+
+- Webcímenként egyezési mód: **Domain** (a domain minden oldala; aldomainen csak kattintásra tölt ki),
+  **URL** (ez a cím, a `?` és `#` utáni rész bármi lehet; mélyebb címhez külön szabály kell), **Teljes egyezés**.
+  A gépnév mindig pontosan egyezik, ezért a hasonló nevű adathalász oldalakon semmi nem történik.
+- Bejegyzésenként **Automatikus kitöltés** (betöltéskor kitölt) és **Automatikus belépés** (el is küldi az
+  űrlapot; ha egy percen belül ugyanaz a belépőoldal jön vissza, nem próbálkozik újra).
+- Felugró ablak a fókuszba kerülő belépőmezőnél, jelszógenerálás regisztrációs mezőben, többlépcsős
+  belépés és 2FA-kód kitöltése, a bővítmény ikonján az oldalra illő bejegyzések száma, kizárt oldalak.
+- A bővítmény a listához csak megnevezést és felhasználónevet kap; jelszót csak kitöltéskor, csak az oldalra
+  illő bejegyzésre, és az egyezést az app is ellenőrzi.
+
 **Tálcaikon** (Windowson az óra mellett, macOS-en a menüsorban): kattintás – szerkesztő; jobb klikk –
 panel, zárolás, fül megjelenítése/elrejtése, fül helyének visszaállítása, kilépés. Az ablak bezárásakor a
 program a háttérben fut tovább.
@@ -110,11 +127,15 @@ betölteni (Beállítások › Szinkron).
 ## Fejlesztés
 
 ```
-cargo test -p vault-core          # a mag tesztjei
+cargo test -p vault-core          # a mag tesztjei (az URL-egyezésé is)
 cd app && npm ci && npm run check # a felület típusellenőrzése
 cd app && npx tauri dev           # futtatás fejlesztői módban
 cd app && npx tauri build         # telepítő az adott gépre
 ```
+
+A Chrome-bővítmény az `extension/` mappában van, fordítás nélkül betölthető kicsomagoltként (a rögzített
+azonosítót a manifest `key` mezője adja). Fejlesztéskor az app a hidat a `npm run bridge` paranccsal
+fordítja az `app/src-tauri/binaries/` mappába (a `tauri dev` és `tauri build` ezt magától megteszi).
 
 Linuxon a Tauri-függőségek kellenek hozzá (webkit2gtk-4.1, libsoup-3, ayatana-appindicator).
 
