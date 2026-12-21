@@ -1151,13 +1151,3 @@ pub fn browser_unpair(app: AppHandle, key_hash: String) {
     let st = app.state::<AppState>();
     crate::bridge::remove_pairing(&st.data_dir, &key_hash);
 }
-
-/// A bővítmény mappájának megnyitása a fájlkezelőben (a Chrome-ba innen kell betölteni).
-#[tauri::command]
-pub fn browser_open_dir(app: AppHandle) -> Res<()> {
-    use tauri_plugin_opener::OpenerExt;
-    crate::bridge::install_extension_files(&app)?;
-    let dir = crate::bridge::extension_dir(&app);
-    std::fs::create_dir_all(&dir).map_err(err)?;
-    app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(err)
-}
