@@ -1,0 +1,89 @@
+# Windows-telepítő: mag-tesztek, felület-ellenőrzés, George Safe telepítő (NSIS),
+# majd próbatelepítés, -indítás és -eltávolítás. A kész telepítő a futás oldalán,
+# az „Artifacts” résznél tölthető le (GitHub-bejelentkezéssel).
+name: Windows-telepítő
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: A mag tesztjei
+        run: cargo test -p vault-core
+
+      - name: Felület
+        working-directory: app
+        run: |
+          npm ci
+          npm run check
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Google-kliens ellenőrzése
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          if (-not $env:GOOGLE_CLIENT_JSON) {
+            echo "::warning title=Google-kliens::nincs GOOGLE_CLIENT_JSON titkos beállítás – a programban kézzel kell betölteni a google_client.json-t"
+          } else {
+            $c = $env:GOOGLE_CLIENT_JSON | ConvertFrom-Json
+            if (-not ($c.installed.client_id -or $c.web.client_id)) { echo "::error title=Google-kliens::a GOOGLE_CLIENT_JSON nem OAuth-kliensfájl"; exit 1 }
+          }
+
+      - name: Telepítő (NSIS)
+        working-directory: app
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: npx tauri build --bundles nsis
+
+      - name: Próbatelepítés, indítás, eltávolítás
+        run: |
+          $setup = Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1
+          echo "Telepítő: $($setup.Name) ($([math]::Round($setup.Length/1MB,1)) MB)"
+          $p = Start-Process $setup.FullName -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode) { echo "::error title=Telepítés::kilépési kód $($p.ExitCode)"; exit 1 }
+          $dir = Join-Path $env:LOCALAPPDATA "George Safe"
+          $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notlike "uninstall*" } | Select-Object -First 1
+          if (-not $exe) { echo "::error title=Telepítés::nincs meg a program a $dir mappában"; Get-ChildItem $dir; exit 1 }
+          $proc = Start-Process $exe.FullName -PassThru
+          Start-Sleep 15
+          if ($proc.HasExited) { echo "::error title=Próbaindítás::a program kilépett ($($proc.ExitCode))"; exit 1 }
+          $data = Join-Path $env:APPDATA "George Safe"
+          if (-not (Test-Path $data)) { echo "::error title=Próbaindítás::nem jött létre az adatmappa"; exit 1 }
+          echo "::notice title=Próbaindítás (Windows)::a George Safe elindult és fut (adatmappa: $data)"
+          Stop-Process -Id $proc.Id -Force
+          Start-Sleep 2
+          $un = Join-Path $dir "uninstall.exe"
+          if (Test-Path $un) {
+            $u = Start-Process $un -ArgumentList "/S" -Wait -PassThru
+            echo "Eltávolítás kilépési kódja: $($u.ExitCode)"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: George-Safe-windows
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error

@@ -1,0 +1,56 @@
+# macOS-telepítő (.dmg, Apple Silicon). A kész telepítő a futás oldalán,
+# az „Artifacts” résznél tölthető le (GitHub-bejelentkezéssel).
+name: macOS-telepítő
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: A mag tesztjei
+        run: cargo test -p vault-core
+
+      - name: Telepítő (.dmg)
+        working-directory: app
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          npm ci
+          npx tauri build --bundles app,dmg
+
+      - name: Próbaindítás
+        run: |
+          APP=$(ls -d target/release/bundle/macos/*.app | head -1)
+          "$APP/Contents/MacOS/george-safe" &
+          PID=$!
+          sleep 15
+          if ! kill -0 $PID 2>/dev/null; then echo "::error title=Próbaindítás::a program kilépett"; exit 1; fi
+          echo "::notice title=Próbaindítás (macOS)::a George Safe elindult és fut"
+          kill $PID || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: George-Safe-mac-apple-silicon
+          path: target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
