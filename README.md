@@ -59,6 +59,17 @@ Törlés megerősítéssel (végleges, és minden szinkronizált gépről eltűn
 jelszógenerátor (karakteres és jelmondatos), biztonsági ellenőrzés (gyenge, ismételt, régi, lejárt
 jelszavak, és kiszivárgás-ellenőrzés a Have I Been Pwned alapján), titkosított mentés és CSV-export.
 
+**Import** (Beállítások › Import): KeePass és KeePassXC adatbázis (.kdbx, a jelszavával) vagy CSV, Bitwarden
+(titkosítatlan JSON vagy CSV), 1Password (CSV), Chrome, Edge, Firefox és LastPass (CSV). A formátumot a program
+ismeri fel; előnézet után importál, a már meglévő (azonos nevű, felhasználónevű és jelszavú) bejegyzéseket
+kihagyja. A mappák és csoportok címkék lesznek; az importált bejegyzések nem kerülnek a fülre.
+
+**Gyors feloldás** (Beállítások › Biztonság): Windows Hellóval (PIN, ujjlenyomat, arc) vagy Touch ID-val,
+gépenként bekapcsolva. Windowson a széfkulcsot a Windows Hello TPM-ben tartott kulcsával aláírt kihívásból
+származtatott kulcs zárja le; macOS-en a kulcskarikában van, és csak Touch ID után olvassa ki a program.
+A mesterjelszót így is kéri a beállított időnként (alapból 14 naponta); ha a mesterjelszó megváltozik,
+a gyors feloldást újra be kell kapcsolni.
+
 **Tálcaikon** (Windowson az óra mellett, macOS-en a menüsorban): kattintás – szerkesztő; jobb klikk –
 panel, zárolás, fül megjelenítése/elrejtése, fül helyének visszaállítása, kilépés. Az ablak bezárásakor a
 program a háttérben fut tovább.

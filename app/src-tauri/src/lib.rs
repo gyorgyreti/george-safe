@@ -1,5 +1,6 @@
 //! George Safe asztali alkalmazás.
 
+mod biometric;
 mod clipboard;
 mod commands;
 mod idle;
@@ -158,6 +159,10 @@ pub fn run() {
             commands::status,
             commands::create_vault,
             commands::unlock,
+            commands::unlock_quick,
+            commands::quick_status,
+            commands::quick_enable,
+            commands::quick_disable,
             commands::unlock_recovery,
             commands::lock,
             commands::locked_names,

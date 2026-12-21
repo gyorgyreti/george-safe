@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, on, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus, type ImportFile, type ImportPlan } from '../lib/api';
+  import { api, on, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus, type ImportFile, type ImportPlan, type QuickStatus } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Generator from './Generator.svelte';
   import Strength from './Strength.svelte';
@@ -49,7 +49,12 @@
 
   onMount(() => {
     load();
-    const subs = [on('sync-status', (v: SyncStatus) => (sync = v)), on('settings-changed', load)];
+    loadQuick();
+    const subs = [
+      on('sync-status', (v: SyncStatus) => (sync = v)),
+      on('settings-changed', load),
+      on('quick-unlock-reset', () => ((quickReset = true), loadQuick())),
+    ];
     return () => subs.forEach((p) => p.then((u) => u()));
   });
 
@@ -122,6 +127,40 @@
     await api.removeRecovery();
     hasRecovery = false;
     recoveryKey = '';
+  }
+
+  // gyors feloldás
+  let quick = $state<QuickStatus | null>(null);
+  let quickPw = $state('');
+  let quickBusy = $state(false);
+  let quickAsk = $state(false);
+  let quickReset = $state(false);
+
+  async function loadQuick() {
+    quick = await api.quickStatus();
+  }
+
+  async function quickOn(ev: Event) {
+    ev.preventDefault();
+    error = '';
+    quickBusy = true;
+    try {
+      await api.quickEnable(quickPw);
+      quickPw = '';
+      quickAsk = false;
+      quickReset = false;
+      await loadQuick();
+      flash(`A gyors feloldás bekapcsolva (${quick?.method}).`);
+    } catch (e) {
+      error = errText(e);
+    } finally {
+      quickBusy = false;
+    }
+  }
+
+  async function quickOff() {
+    await api.quickDisable();
+    await loadQuick();
   }
 
   // import
@@ -343,7 +382,33 @@
       {#if shared}
         <section>
           <h3>Gyors feloldás</h3>
-          <p class="muted">Windows Hello és Touch ID támogatás egy későbbi verzióban érkezik. Addig a mesterjelszóval kell feloldani.</p>
+          {#if !quick}
+            <p class="muted">Ellenőrzés…</p>
+          {:else if !quick.available}
+            <p class="muted">{quick.method ? `Ezen a gépen nincs beállítva ${quick.method}.` : 'Ezen a rendszeren nincs gyors feloldás.'}{quick.method === 'Windows Hello' ? ' A Gépház › Fiókok › Bejelentkezési lehetőségek alatt kapcsolható be (PIN, ujjlenyomat vagy arc).' : ''}</p>
+          {:else}
+            <p class="muted">Feloldás {quick.method === 'Windows Hello' ? 'Windows Hellóval (PIN, ujjlenyomat vagy arcfelismerés)' : 'Touch ID-val (vagy a Mac jelszavával)'} a mesterjelszó helyett. Gépenként kell bekapcsolni.</p>
+            {#if quickReset}<p class="warn">A mesterjelszó megváltozott, ezért a gyors feloldás kikapcsolt. Kapcsold be újra.</p>{/if}
+            {#if quick.enabled}
+              <div class="line"><span>Bekapcsolva{quick.blocked ? ` – most nem használható: ${quick.blocked}` : ''}</span><button class="btn" onclick={quickOff}>Kikapcsolás</button></div>
+            {:else if quickAsk}
+              <form class="pwform" onsubmit={quickOn}>
+                <label class="field"><span>Mesterjelszó (megerősítéshez)</span><input type="password" bind:value={quickPw} autocomplete="current-password" /></label>
+                <div class="btns">
+                  <button class="btn primary" type="submit" disabled={quickBusy || !quickPw}>{quickBusy ? `Várakozás: ${quick.method}…` : 'Bekapcsolás'}</button>
+                  <button class="btn" type="button" onclick={() => ((quickAsk = false), (quickPw = ''))}>Mégse</button>
+                </div>
+              </form>
+            {:else}
+              <div><button class="btn primary" onclick={() => (quickAsk = true)}>Bekapcsolás</button></div>
+            {/if}
+          {/if}
+          <label class="line">A mesterjelszót így is kéri
+            <select bind:value={shared.quick_unlock_days} onchange={commitShared}>
+              {#each [1, 3, 7, 14, 30, 60, 90] as d}<option value={d}>{d} naponta</option>{/each}
+            </select>
+          </label>
+          <p class="muted small">Hogy el ne felejtsd, a megadott időnként a mesterjelszót is meg kell adni. Ez a beállítás minden gépeden ugyanaz.</p>
         </section>
       {/if}
     {:else if page === 'generator'}

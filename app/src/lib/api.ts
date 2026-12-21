@@ -187,10 +187,21 @@ export interface ImportPlan {
   sample: string[];
 }
 
+export interface QuickStatus {
+  available: boolean;
+  enabled: boolean;
+  method: string;
+  blocked: string | null;
+}
+
 export const api = {
   status: () => invoke<Status>('status'),
   createVault: (password: string) => invoke<void>('create_vault', { password }),
   unlock: (password: string) => invoke<void>('unlock', { password }),
+  unlockQuick: () => invoke<void>('unlock_quick'),
+  quickStatus: () => invoke<QuickStatus>('quick_status'),
+  quickEnable: (password: string) => invoke<void>('quick_enable', { password }),
+  quickDisable: () => invoke<void>('quick_disable'),
   unlockRecovery: (recovery: string, newPassword: string) => invoke<void>('unlock_recovery', { recovery, newPassword }),
   lock: () => invoke<void>('lock'),
   activity: () => invoke<void>('activity'),

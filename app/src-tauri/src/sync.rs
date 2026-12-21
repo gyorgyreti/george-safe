@@ -661,6 +661,7 @@ pub async fn adopt_new_password(app: AppHandle, new_password: String) -> Result<
             let (merged, _) = vault_core::merge::merge(&old.data, &newv.data);
             newv.data = merged;
         }
+        crate::commands::quick_password_used(&app, &newv);
         *g = Some(newv);
     }
     write_local(&app)?;

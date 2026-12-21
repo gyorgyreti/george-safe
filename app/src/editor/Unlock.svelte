@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errText, type Status } from '../lib/api';
+  import { api, errText, type Status, type QuickStatus } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
 
   let { status, onDone }: { status: Status; onDone: () => void } = $props();
@@ -14,7 +14,31 @@
   let np2 = $state('');
   let input: HTMLInputElement;
 
-  onMount(() => input?.focus());
+  let quick = $state<QuickStatus | null>(null);
+
+  onMount(async () => {
+    input?.focus();
+    quick = await api.quickStatus().catch(() => null);
+    // Az ablak megnyitásakor egyszer magától felkínálja a Hello / Touch ID feloldást.
+    if (quick?.enabled && !quick.blocked) unlockQuick();
+  });
+
+  async function unlockQuick() {
+    if (busy) return;
+    busy = true;
+    error = '';
+    try {
+      await api.unlockQuick();
+      onDone();
+    } catch (err) {
+      const t = errText(err);
+      if (t !== 'Megszakítva.' && t !== 'Mesterjelszó választva.') error = t;
+      quick = await api.quickStatus().catch(() => null);
+      input?.focus();
+    } finally {
+      busy = false;
+    }
+  }
 
   async function unlock(e: Event) {
     e.preventDefault();
@@ -60,6 +84,13 @@
         <label class="field"><span>Mesterjelszó</span><input bind:this={input} type="password" bind:value={pw} autocomplete="current-password" disabled={busy} /></label>
         {#if error}<div class="error" role="alert">{error}</div>{/if}
         <button class="btn primary" type="submit" disabled={busy || !pw}>{busy ? 'Feloldás…' : 'Feloldás'}</button>
+        {#if quick?.enabled}
+          {#if quick.blocked}
+            <p class="muted small">{quick.method}: {quick.blocked}</p>
+          {:else}
+            <button class="btn" type="button" onclick={unlockQuick} disabled={busy}><Icon name="lock" size={15} />Feloldás: {quick.method}</button>
+          {/if}
+        {/if}
       </form>
       {#if status.has_recovery}
         <button class="link" onclick={() => ((recovery = true), (error = ''))}>Elfelejtettem a mesterjelszót – feloldás helyreállító kulccsal</button>

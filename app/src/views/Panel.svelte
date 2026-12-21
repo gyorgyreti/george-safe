@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { api, on, errText, colorFor, initial, noteActivity, applyTheme, type Summary, type LocalSettings, type LockedName, type TotpCode } from '../lib/api';
+  import { api, on, errText, colorFor, initial, noteActivity, applyTheme, type Summary, type LocalSettings, type LockedName, type TotpCode, type QuickStatus } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
 
   let { route = '' }: { route?: string } = $props();
@@ -48,6 +48,7 @@
       } else {
         items = [];
         names = await api.lockedNames();
+        quick = await api.quickStatus().catch(() => null);
       }
       footer = defaultFooter();
       await tick();
@@ -90,6 +91,26 @@
       }, 2500);
     } catch (e) {
       footer = errText(e);
+    }
+  }
+
+  let quick = $state<QuickStatus | null>(null);
+
+  async function doQuick() {
+    if (busy) return;
+    busy = true;
+    error = '';
+    try {
+      await api.unlockQuick();
+      await refresh();
+      await tick();
+      searchEl?.focus();
+    } catch (err) {
+      const t = errText(err);
+      if (t !== 'Megszakítva.' && t !== 'Mesterjelszó választva.') error = t;
+      quick = await api.quickStatus().catch(() => null);
+    } finally {
+      busy = false;
     }
   }
 
@@ -270,6 +291,9 @@
             <input id="mp" bind:this={pwEl} type="password" bind:value={password} autocomplete="current-password" disabled={busy} />
             <button class="btn primary" type="submit" disabled={busy || !password}>{busy ? 'Feloldás…' : 'Feloldás'}</button>
           </div>
+          {#if quick?.enabled && !quick.blocked}
+            <button class="btn" type="button" onclick={doQuick} disabled={busy}>Feloldás: {quick.method}</button>
+          {/if}
           {#if error}<div class="error" role="alert">{error}</div>{/if}
         </form>
       {:else}

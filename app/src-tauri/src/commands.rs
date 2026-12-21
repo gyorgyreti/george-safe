@@ -107,6 +107,86 @@ pub async fn unlock(app: AppHandle, password: String) -> Res<()> {
     }
     let bytes = std::fs::read(&st.vault_path).map_err(|_| "Nincs széf ezen a gépen.".to_string())?;
     let v = tauri::async_runtime::spawn_blocking(move || Vault::open(&bytes, &password)).await.map_err(err)?.map_err(err)?;
+    quick_password_used(&app, &v);
+    *st.vault.lock() = Some(v);
+    after_unlock(&app);
+    Ok(())
+}
+
+/// Mesterjelszavas feloldás után a gyors feloldás időzítője újraindul; ha a tárolt kulcs elavult
+/// (a mesterjelszó egy másik gépen megváltozott), a gyors feloldás kikapcsol, és szólunk.
+pub(crate) fn quick_password_used(app: &AppHandle, v: &Vault) {
+    let st = app.state::<AppState>();
+    if crate::biometric::password_used(&st.data_dir, &v.export_key(), v.data.shared.quick_unlock_days) {
+        crate::biometric::disable(&st.data_dir);
+        let _ = app.emit("quick-unlock-reset", ());
+    }
+}
+
+#[derive(Serialize)]
+pub struct QuickStatus {
+    /// Van-e a gépen Windows Hello / Touch ID
+    pub available: bool,
+    pub enabled: bool,
+    /// „Windows Hello” | „Touch ID”
+    pub method: &'static str,
+    /// Ha be van kapcsolva, de most nem használható: miért (pl. lejárt a napok száma)
+    pub blocked: Option<String>,
+}
+
+#[tauri::command]
+pub async fn quick_status(app: AppHandle) -> QuickStatus {
+    let st = app.state::<AppState>();
+    let file = crate::biometric::load(&st.data_dir);
+    let available = tauri::async_runtime::spawn_blocking(crate::biometric::available).await.unwrap_or(false);
+    QuickStatus {
+        available,
+        enabled: file.is_some(),
+        method: crate::biometric::method_name(),
+        blocked: file.as_ref().and_then(|f| crate::biometric::blocked_reason(f, vault_core::now_ms())),
+    }
+}
+
+/// Bekapcsolás: a mesterjelszó újbóli megadása után a széfkulcs a rendszer védelme alá kerül.
+#[tauri::command]
+pub async fn quick_enable(app: AppHandle, password: String) -> Res<()> {
+    let st = app.state::<AppState>();
+    let (header, key, vault_id, days) = with_vault(&st, |v| Ok((v.header().clone(), v.export_key(), v.vault_id().to_string(), v.data.shared.quick_unlock_days)))?;
+    let dir = st.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        vault_core::check_password(&header, &password).map_err(|_| "Hibás mesterjelszó.".to_string())?;
+        crate::biometric::enroll(&dir, &vault_id, &key, days)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+pub fn quick_disable(st: State<AppState>) {
+    crate::biometric::disable(&st.data_dir);
+}
+
+/// Feloldás Windows Hellóval / Touch ID-val.
+#[tauri::command]
+pub async fn unlock_quick(app: AppHandle) -> Res<()> {
+    let st = app.state::<AppState>();
+    if st.is_unlocked() {
+        return Ok(());
+    }
+    let bytes = std::fs::read(&st.vault_path).map_err(|_| "Nincs széf ezen a gépen.".to_string())?;
+    let dir = st.data_dir.clone();
+    let v = tauri::async_runtime::spawn_blocking(move || {
+        let key = crate::biometric::retrieve(&dir)?;
+        Vault::open_with_key(&bytes, &key).map_err(|e| match e {
+            vault_core::Error::KeyRotated | vault_core::Error::Crypto => {
+                crate::biometric::disable(&dir);
+                "A mesterjelszó megváltozott: add meg az újat. Utána a gyors feloldás újra bekapcsolható.".to_string()
+            }
+            e => e.to_string(),
+        })
+    })
+    .await
+    .map_err(err)??;
     *st.vault.lock() = Some(v);
     after_unlock(&app);
     Ok(())
@@ -127,6 +207,7 @@ pub async fn unlock_recovery(app: AppHandle, recovery: String, new_password: Str
     .await
     .map_err(err)?
     .map_err(err)?;
+    quick_password_used(&app, &v);
     *st.vault.lock() = Some(v);
     persist(&app)?;
     after_unlock(&app);
@@ -668,6 +749,7 @@ pub fn set_shared(app: AppHandle, shared: SharedSettings) -> Res<()> {
             s.tab_sort = "manual".into();
         }
         s.quick_unlock_days = s.quick_unlock_days.clamp(1, 90);
+        crate::biometric::set_max_days(&st.data_dir, s.quick_unlock_days);
         v.data.shared = s;
         Ok(())
     })?;
@@ -706,6 +788,7 @@ pub async fn change_password(app: AppHandle, old: String, new: String) -> Res<bo
         }
         let had = v.has_recovery();
         v.apply_password_change(&kek.0, kek.1).map_err(err)?;
+        quick_password_used(&app, v);
         had
     };
     persist(&app)?;
