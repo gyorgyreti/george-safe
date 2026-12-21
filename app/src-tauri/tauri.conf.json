@@ -45,6 +45,7 @@
           "English"
         ],
         "displayLanguageSelector": false,
+        "installerHooks": "nsis/hooks.nsh",
         "customLanguageFiles": {
           "Hungarian": "nsis/Hungarian.nsh"
         }

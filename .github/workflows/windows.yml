@@ -120,6 +120,17 @@ jobs:
           echo "::notice title=Böngészőhíd (Windows)::a híd két egymás utáni kérést is továbbított (állapot: $($j.state))"
           Stop-Process -Id $proc.Id -Force
           Start-Sleep 2
+          # Frissítés futó híd mellett (a Chrome nyitva tartja): a telepítőnek le kell állítania, különben nem írhatja felül.
+          $psi2 = New-Object Diagnostics.ProcessStartInfo $bridge, "chrome-extension://hddmibpmdhgncihjhnadmlcbkfadobni/"
+          $psi2.RedirectStandardInput = $true; $psi2.RedirectStandardOutput = $true; $psi2.UseShellExecute = $false
+          $held = [Diagnostics.Process]::Start($psi2)
+          Start-Sleep 1
+          if ($held.HasExited) { echo "::error title=Frissítés::a próbahíd nem maradt futva"; exit 1 }
+          $p2 = Start-Process $setup.FullName -ArgumentList "/S" -Wait -PassThru
+          if ($p2.ExitCode) { echo "::error title=Frissítés::futó híd mellett a telepítő hibával állt le ($($p2.ExitCode))"; exit 1 }
+          if (-not $held.HasExited) { echo "::error title=Frissítés::a telepítő nem állította le a futó hidat"; exit 1 }
+          if (-not (Test-Path $bridge)) { echo "::error title=Frissítés::a híd hiányzik az újratelepítés után"; exit 1 }
+          echo "::notice title=Frissítés (Windows)::a telepítő leállította a futó hidat, és felülírta"
           $un = Join-Path $dir "uninstall.exe"
           if (Test-Path $un) {
             $u = Start-Process $un -ArgumentList "/S" -Wait -PassThru
