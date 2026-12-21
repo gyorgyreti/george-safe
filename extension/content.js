@@ -236,9 +236,10 @@
     const w = 320;
     let left = r.left + scrollX;
     left = Math.max(scrollX + 4, Math.min(left, scrollX + innerWidth - w - 8));
-    const below = r.bottom + 4;
+    // A mező fölé tesszük, ha ott elfér: alá a Chrome saját jelszó- és azonosítókulcs-listája
+    // nyílik, és eltakarná. Ha fölötte nincs hely, marad alatta.
     const h = pop.height || 120;
-    const top = below + h > innerHeight && r.top > h + 8 ? r.top - h - 4 : below;
+    const top = r.top > h + 8 ? r.top - h - 4 : r.bottom + 4;
     Object.assign(pop.host.style, { left: `${left}px`, top: `${top + scrollY}px` });
   }
 
