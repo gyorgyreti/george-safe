@@ -21,7 +21,9 @@ szinkronizálódnak a gépeid között.
 3. Rendszergazdai jog nem kell: a saját felhasználód mappájába települ (`%LOCALAPPDATA%\George Safe`).
 
 Az adatok helye: `%APPDATA%\George Safe` (a széf: `vault.gsafe`, előző változata: `vault.gsafe.bak`,
-gépenkénti beállítások: `settings.json`). **Frissítés:** az új telepítőt futtasd – a széf megmarad.
+gépenkénti beállítások: `settings.json`). **Frissítés:** a program magától keres frissítést (indításkor és 6 óránként); ha van, a szerkesztő
+tetején megjelenik egy sáv: **Frissítés most** – a meglévőre települ, eltávolító nélkül, majd újraindul.
+A frissítés aláírt: a program csak a saját aláírókulccsal készült frissítést fogadja el.
 **Eltávolítás:** Gépházban az alkalmazások között; a széf mappája megmarad, azt kézzel törölheted.
 
 ### macOS (Apple Silicon)
