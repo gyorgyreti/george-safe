@@ -769,6 +769,13 @@ pub fn set_shared(app: AppHandle, shared: SharedSettings) -> Res<()> {
 }
 
 #[tauri::command]
+pub fn locate_tab(app: AppHandle) -> String {
+    let r = windows::locate_tab(&app);
+    let _ = app.emit("settings-changed", ());
+    r
+}
+
+#[tauri::command]
 pub fn reset_tab(app: AppHandle) {
     windows::reset_tab(&app);
 }

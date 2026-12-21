@@ -25,11 +25,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let panel = MenuItem::with_id(app, "panel", "Panel megnyitása", true, None::<&str>)?;
     let lock = MenuItem::with_id(app, "lock", "Zárolás", true, None::<&str>)?;
     let tab = MenuItem::with_id(app, "tab", "Fül megjelenítése vagy elrejtése", true, None::<&str>)?;
+    let locate = MenuItem::with_id(app, "locate", "Hol a fül?", true, None::<&str>)?;
     let reset = MenuItem::with_id(app, "reset", "Fül helyének visszaállítása", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Kilépés", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &panel, &lock, &sep, &tab, &reset, &sep2, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &panel, &lock, &sep, &locate, &tab, &reset, &sep2, &quit])?;
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().expect("alkalmazásikon"))
         .tooltip("George Safe")
@@ -56,6 +57,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = app.emit("settings-changed", ());
             }
             "reset" => windows::reset_tab(app),
+            "locate" => {
+                windows::locate_tab(app);
+                let _ = app.emit("settings-changed", ());
+            }
             "quit" => {
                 state::lock(app);
                 app.exit(0);
@@ -194,6 +199,7 @@ pub fn run() {
             commands::get_shared,
             commands::set_shared,
             commands::reset_tab,
+            commands::locate_tab,
             commands::change_password,
             commands::create_recovery_key,
             commands::remove_recovery_key,

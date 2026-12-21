@@ -258,6 +258,7 @@ export const api = {
   getShared: () => invoke<SharedSettings>('get_shared'),
   setShared: (shared: SharedSettings) => invoke<void>('set_shared', { shared }),
   resetTab: () => invoke<void>('reset_tab'),
+  locateTab: () => invoke<string>('locate_tab'),
   changePassword: (old: string, nw: string) => invoke<boolean>('change_password', { old, new: nw }),
   createRecovery: () => invoke<string>('create_recovery_key'),
   removeRecovery: () => invoke<void>('remove_recovery_key'),

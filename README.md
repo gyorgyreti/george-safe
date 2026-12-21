@@ -44,7 +44,7 @@ a meglévő széf letöltése a Google-fiókodból. Feloldás után érdemes **h
 **A fül:** egeret rá → azonnal kinyílik a panel; egér el a fülről és a panelről → 100 ms után bezárul.
 Kattintás a fülre: nyit vagy zár. A panel rögzítő gombjával nyitva tartható.
 Fogd meg és húzd: húzás közben a fül mindig arra a szélre ugrik, ahová elengedéskor kerülne (bármelyik
-monitor bal, jobb, felső vagy alsó szélére), és a cél-él kiemelve látszik; a helye gépenként mentődik. Jobb klikk a fülön: szerkesztő, zárolás, beállítások, fül elrejtése. A Beállításokban
+monitor bal, jobb, felső vagy alsó szélére), és a cél-él kiemelve látszik; a helye gépenként mentődik. Jobb klikk a fülön: szerkesztő, zárolás, beállítások, fül elrejtése. Ha elveszett, a szerkesztő **Hol a fül?** gombja (vagy a tálcaikon menüje) megmutatja és felvillantja. A Beállításokban
 kattintásra nyitás is választható.
 
 **A panel:** keresés gépelés közben; a zöld másolás ikon a jelszót másolja (pipára vált); a név alatti

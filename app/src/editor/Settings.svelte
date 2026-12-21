@@ -372,7 +372,10 @@
         <label class="check"><input type="checkbox" bind:checked={s.tab_visible} onchange={commit} />A fül látszik</label>
         <div class="line">
           <span>A fül helye: {({ left: 'bal', right: 'jobb', top: 'felső', bottom: 'alsó' } as Record<string, string>)[s.tab_edge]} szél, {Math.round(s.tab_ratio * 100)}%{s.tab_monitor ? `, ${s.tab_monitor}` : ''}</span>
-          <button class="btn" onclick={() => api.resetTab()}>Hely visszaállítása</button>
+          <div class="btns">
+            <button class="btn" onclick={async () => flash(await api.locateTab())}>Hol a fül?</button>
+            <button class="btn" onclick={() => api.resetTab()}>Hely visszaállítása</button>
+          </div>
         </div>
       </section>
     {:else if s && page === 'security'}

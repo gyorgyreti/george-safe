@@ -261,6 +261,53 @@ pub fn end_drag(app: &AppHandle) {
     let _ = app.emit("settings-changed", ());
 }
 
+/// „Hol a fül?”: a fül láthatóvá válik, a helyére kerül, és pár másodpercig felvillan; a cél-él
+/// teljes hosszában a jelzősáv is megjelenik. Visszaadja, hol van (a felületen kiírjuk).
+pub fn locate_tab(app: &AppHandle) -> String {
+    let st = app.state::<AppState>();
+    {
+        let mut s = st.settings.lock();
+        s.tab_visible = true;
+    }
+    st.save_settings();
+    place_tab(app);
+    if let Some(t) = app.get_webview_window(TAB) {
+        let _ = t.show();
+        let _ = t.set_always_on_top(true);
+        let _ = t.emit("tab-locate", ());
+    }
+    let s = st.settings.lock().clone();
+    let mons = app.available_monitors().unwrap_or_default();
+    let m = find_monitor(app, &s.tab_monitor);
+    if let Some(m) = &m {
+        place_hint(app, m, &s.tab_edge);
+        let app2 = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(3000));
+            if !app2.state::<AppState>().ui.lock().dragging {
+                if let Some(h) = app2.get_webview_window(HINT) {
+                    let _ = h.hide();
+                }
+            }
+        });
+    }
+    let edge = match s.tab_edge.as_str() {
+        "left" => "bal",
+        "top" => "felső",
+        "bottom" => "alsó",
+        _ => "jobb",
+    };
+    let pos = (s.tab_ratio * 100.0).round();
+    let monitor = if mons.len() > 1 {
+        let idx = m.as_ref().and_then(|m| mons.iter().position(|x| x.name() == m.name())).map(|i| i + 1).unwrap_or(1);
+        let primary = app.primary_monitor().ok().flatten().map(|p| Some(p.name()) == m.as_ref().map(|m| m.name())).unwrap_or(false);
+        format!("a {idx}. monitor{} ", if primary { " (fő monitor)" } else { "" })
+    } else {
+        String::new()
+    };
+    format!("A fül {monitor}{edge} szélén van, a szél {pos}%-ánál; most felvillan.")
+}
+
 pub fn reset_tab(app: &AppHandle) {
     let st = app.state::<AppState>();
     {

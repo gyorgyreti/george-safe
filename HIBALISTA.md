@@ -6,6 +6,10 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 (nincs)
 
+## Kész (0.4.1)
+
+- **Hol a fül?** gomb a szerkesztő oldalsávjában, a Beállítások › Fül és panel oldalon és a tálcaikon menüjében: a fület láthatóvá teszi, felvillantja, a szélén megjelenik a jelzősáv, és kiírja, hol van.
+
 ## Kész (0.4.0)
 
 - **Import** más jelszókezelőkből (KeePass KDBX/CSV, Bitwarden JSON/CSV, 1Password, Chrome, Edge, Firefox, LastPass), előnézettel és az ismétlődők kihagyásával.

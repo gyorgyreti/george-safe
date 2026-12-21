@@ -12,6 +12,8 @@
   let unlocked = $state(false);
   let open = $state(false);
   let drag = $state(false);
+  let flash = $state(false);
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
   let edge = $derived(settings?.tab_edge ?? 'right');
 
   let downAt: { x: number; y: number } | null = null;
@@ -33,6 +35,12 @@
       on('unlocked', () => (unlocked = true)),
       on('panel-state', (v: boolean) => (open = v)),
       on('tab-dragging', (v: boolean) => (drag = v)),
+      on('tab-locate', () => {
+        flash = false;
+        clearTimeout(flashTimer);
+        requestAnimationFrame(() => (flash = true));
+        flashTimer = setTimeout(() => (flash = false), 3000);
+      }),
     ];
     return () => subs.forEach((p) => p.then((u) => u()));
   });
@@ -85,7 +93,8 @@
   class="tab {edge}"
   class:open
   class:drag
-  style="background: {drag ? '#0F766E' : (settings?.tab_color ?? '#0F172A')}; opacity: {open || drag ? 1 : (settings?.tab_opacity ?? 0.85)}"
+  class:flash
+  style="background: {drag ? '#0F766E' : (settings?.tab_color ?? '#0F172A')}; opacity: {open || drag || flash ? 1 : (settings?.tab_opacity ?? 0.85)}"
   role="button"
   tabindex="-1"
   aria-label="George Safe fül"
@@ -133,6 +142,20 @@
   .icon {
     display: flex;
     pointer-events: none;
+  }
+  .flash {
+    animation: flash 0.5s ease-in-out 6;
+  }
+  @keyframes flash {
+    0%,
+    100% {
+      filter: none;
+      box-shadow: inset 0 0 0 2px #99f6e4;
+    }
+    50% {
+      filter: brightness(2.2) saturate(1.6);
+      box-shadow: inset 0 0 0 3px #fbbf24;
+    }
   }
   .drag {
     cursor: grabbing;
