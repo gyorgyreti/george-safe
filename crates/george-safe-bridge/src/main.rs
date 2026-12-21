@@ -36,20 +36,49 @@ fn read_msg(inp: &mut impl Read) -> Option<Value> {
 
 #[cfg(windows)]
 mod conn {
-    use std::fs::{File, OpenOptions};
-    use std::io;
+    //! Windowson a csövet átfedéses (aszinkron) módon kell kezelni: egy szinkron
+    //! fájlleírón a függő olvasás blokkolja a másik szálról érkező írást, így az első
+    //! válasz után a híd semmit sem tudott többé továbbítani az appnak.
+    use std::io::{self, Read, Write};
+    use std::sync::OnceLock;
 
-    pub type Stream = File;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
+    use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
+    use tokio::runtime::Runtime;
+
+    fn rt() -> &'static Runtime {
+        static RT: OnceLock<Runtime> = OnceLock::new();
+        RT.get_or_init(|| tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_io().build().expect("tokio"))
+    }
+
+    pub struct Reader(ReadHalf<NamedPipeClient>);
+    pub struct Writer(WriteHalf<NamedPipeClient>);
+
+    impl Read for Reader {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            rt().block_on(self.0.read(buf))
+        }
+    }
+
+    impl Write for Writer {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            rt().block_on(self.0.write(buf))
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            rt().block_on(self.0.flush())
+        }
+    }
 
     pub fn endpoint() -> String {
         let user: String = std::env::var("USERNAME").unwrap_or_default().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
         format!(r"\\.\pipe\george-safe-bridge-{user}")
     }
 
-    pub fn connect() -> io::Result<(Stream, Stream)> {
-        let f = OpenOptions::new().read(true).write(true).open(endpoint())?;
-        let w = f.try_clone()?;
-        Ok((f, w))
+    pub fn connect() -> io::Result<(Reader, Writer)> {
+        let _g = rt().enter();
+        let c = ClientOptions::new().open(endpoint())?;
+        let (r, w) = tokio::io::split(c);
+        Ok((Reader(r), Writer(w)))
     }
 }
 
@@ -59,7 +88,8 @@ mod conn {
     use std::os::unix::net::UnixStream;
     use std::path::PathBuf;
 
-    pub type Stream = UnixStream;
+    pub type Reader = UnixStream;
+    pub type Writer = UnixStream;
 
     pub fn data_dir() -> PathBuf {
         let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
@@ -70,7 +100,7 @@ mod conn {
         }
     }
 
-    pub fn connect() -> io::Result<(Stream, Stream)> {
+    pub fn connect() -> io::Result<(Reader, Writer)> {
         let s = UnixStream::connect(data_dir().join("bridge.sock"))?;
         let w = s.try_clone()?;
         Ok((s, w))
@@ -114,7 +144,7 @@ fn launch_app() -> io::Result<()> {
 }
 
 /// Az app válaszainak és eseményeinek továbbítása a Chrome-nak, amíg a kapcsolat él.
-fn spawn_reader(r: conn::Stream, out: Out, alive: Arc<Mutex<Option<conn::Stream>>>) {
+fn spawn_reader(r: conn::Reader, out: Out, alive: Arc<Mutex<Option<conn::Writer>>>) {
     std::thread::spawn(move || {
         let reader = BufReader::new(r);
         for line in reader.lines() {
@@ -131,7 +161,7 @@ fn spawn_reader(r: conn::Stream, out: Out, alive: Arc<Mutex<Option<conn::Stream>
     });
 }
 
-fn try_connect(out: &Out, writer: &Arc<Mutex<Option<conn::Stream>>>) -> bool {
+fn try_connect(out: &Out, writer: &Arc<Mutex<Option<conn::Writer>>>) -> bool {
     if writer.lock().unwrap().is_some() {
         return true;
     }
@@ -145,7 +175,7 @@ fn try_connect(out: &Out, writer: &Arc<Mutex<Option<conn::Stream>>>) -> bool {
     }
 }
 
-fn forward(writer: &Arc<Mutex<Option<conn::Stream>>>, msg: &Value) -> bool {
+fn forward(writer: &Arc<Mutex<Option<conn::Writer>>>, msg: &Value) -> bool {
     let mut g = writer.lock().unwrap();
     let Some(w) = g.as_mut() else { return false };
     let mut line = serde_json::to_vec(msg).unwrap_or_default();
@@ -161,7 +191,7 @@ fn main() {
     // A Chrome első argumentuma a hívó bővítmény címe (chrome-extension://…/).
     let origin = std::env::args().nth(1).unwrap_or_default();
     let out: Out = Arc::new(Mutex::new(io::stdout()));
-    let writer: Arc<Mutex<Option<conn::Stream>>> = Arc::new(Mutex::new(None));
+    let writer: Arc<Mutex<Option<conn::Writer>>> = Arc::new(Mutex::new(None));
     let mut stdin = io::stdin().lock();
 
     while let Some(mut msg) = read_msg(&mut stdin) {
