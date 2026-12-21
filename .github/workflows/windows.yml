@@ -120,17 +120,43 @@ jobs:
           echo "::notice title=Böngészőhíd (Windows)::a híd két egymás utáni kérést is továbbított (állapot: $($j.state))"
           Stop-Process -Id $proc.Id -Force
           Start-Sleep 2
-          # Frissítés futó híd mellett (a Chrome nyitva tartja): a telepítőnek le kell állítania, különben nem írhatja felül.
-          $psi2 = New-Object Diagnostics.ProcessStartInfo $bridge, "chrome-extension://hddmibpmdhgncihjhnadmlcbkfadobni/"
-          $psi2.RedirectStandardInput = $true; $psi2.RedirectStandardOutput = $true; $psi2.UseShellExecute = $false
-          $held = [Diagnostics.Process]::Start($psi2)
+          # Frissítés futó híd mellett. A Chrome a leállított hidat a következő kérésnél azonnal
+          # újraindítja; ezt egy háttérben futó újraindító utánozza, így a leállítás önmagában nem elég.
+          $respawn = Join-Path $env:RUNNER_TEMP "respawn.ps1"
+          $stop = Join-Path $env:RUNNER_TEMP "respawn.stop"
+          @"
+          while (-not (Test-Path '$stop')) {
+            if (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue)) {
+              Start-Process cmd -ArgumentList '/c','powershell -NoProfile -Command Start-Sleep 120 | "$bridge"' -WindowStyle Hidden -ErrorAction SilentlyContinue
+            }
+            Start-Sleep -Milliseconds 50
+          }
+          "@ | Set-Content $respawn
+          # Megjelöljük a régi fájlt, hogy lássuk, felülírta-e a telepítő.
+          (Get-Item $bridge).LastWriteTimeUtc = [datetime]'2000-01-01'
+          $rp = Start-Process powershell -ArgumentList '-NoProfile','-File',$respawn -WindowStyle Hidden -PassThru
+          $t0 = Get-Date
+          while (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 300 }
+          if (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue)) { echo "::error title=Frissítés::a próbahíd nem indult el"; exit 1 }
+          Start-Sleep 2
+          $p2 = Start-Process $setup.FullName -ArgumentList "/S" -PassThru
+          if (-not $p2.WaitForExit(180000)) { echo "::error title=Frissítés::a telepítő elakadt futó híd mellett"; $p2 | Stop-Process -Force; exit 1 }
+          New-Item $stop -ItemType File | Out-Null
           Start-Sleep 1
-          if ($held.HasExited) { echo "::error title=Frissítés::a próbahíd nem maradt futva"; exit 1 }
-          $p2 = Start-Process $setup.FullName -ArgumentList "/S" -Wait -PassThru
+          Get-Process george-safe-bridge -ErrorAction SilentlyContinue | Stop-Process -Force
           if ($p2.ExitCode) { echo "::error title=Frissítés::futó híd mellett a telepítő hibával állt le ($($p2.ExitCode))"; exit 1 }
-          if (-not $held.HasExited) { echo "::error title=Frissítés::a telepítő nem állította le a futó hidat"; exit 1 }
           if (-not (Test-Path $bridge)) { echo "::error title=Frissítés::a híd hiányzik az újratelepítés után"; exit 1 }
-          echo "::notice title=Frissítés (Windows)::a telepítő leállította a futó hidat, és felülírta"
+          if ((Get-Item $bridge).LastWriteTimeUtc.Year -eq 2000) { echo "::error title=Frissítés::a híd nem lett felülírva"; exit 1 }
+          Get-ChildItem $dir -Filter "george-safe-bridge*" | ForEach-Object { echo "  $($_.Name)" }
+          echo "::notice title=Frissítés (Windows)::folyamatosan újrainduló híd mellett is felülírta a telepítő"
+          # Az app indításkor törli a félretett régi hidakat.
+          $proc2 = Start-Process $exe.FullName -PassThru
+          Start-Sleep 10
+          Stop-Process -Id $proc2.Id -Force
+          Start-Sleep 1
+          $left = Get-ChildItem $dir -Filter "george-safe-bridge.old*.exe"
+          if ($left) { echo "::error title=Frissítés::az app nem törölte a félretett hidakat: $($left.Name -join ', ')"; exit 1 }
+          echo "::notice title=Takarítás::az app törölte a félretett régi hidakat"
           $un = Join-Path $dir "uninstall.exe"
           if (Test-Path $un) {
             $u = Start-Process $un -ArgumentList "/S" -Wait -PassThru
