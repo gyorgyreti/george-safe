@@ -1,0 +1,108 @@
+# George Safe
+
+Mindig kéznél lévő jelszókezelő Windowsra és macOS-re (az Android-változat a következő körben jön).
+A képernyő szélén egy kis fül ül: ha ráviszed az egeret, kinyílik a jelszavak listája, mindegyik
+mellett egy másolás gombbal; ha elviszed az egeret, bezárul. A szerkesztés és a beállítások egy
+külön ablakban vannak. Az adatok titkosítva, a saját Google Drive-od rejtett mappáján keresztül
+szinkronizálódnak a gépeid között.
+
+- `crates/vault-core` – a mag: titkosítás, adatmodell, összefésülés, generátor, TOTP, ellenőrzés (Rust, tesztekkel)
+- `app/src-tauri` – az asztali alkalmazás (Tauri 2): fül, panel, szerkesztő ablak, tálcaikon, szinkron
+- `app/src` – a felület (Svelte + TypeScript), ugyanez lesz az androidos appban is
+- `.github/workflows` – a GitHub ezekkel építi a telepítőket
+
+## Telepítés
+
+### Windows
+
+1. GitHubon a tároló **Actions** fülén a **Windows-telepítő** legutóbbi zöld (sikeres) futása, lent az
+   **Artifacts** résznél: `George-Safe-windows` (ehhez be kell jelentkezni a GitHubra).
+2. Csomagold ki, és indítsd el a `George Safe_…_x64-setup.exe`-t. A program nincs aláírva, ezért a Windows
+   (SmartScreen) elsőre figyelmeztet: **További információ → Futtatás mindenképp**.
+3. Rendszergazdai jog nem kell: a saját felhasználód mappájába települ (`%LOCALAPPDATA%\George Safe`).
+
+Az adatok helye: `%APPDATA%\George Safe` (a széf: `vault.gsafe`, előző változata: `vault.gsafe.bak`,
+gépenkénti beállítások: `settings.json`). **Frissítés:** az új telepítőt futtasd – a széf megmarad.
+**Eltávolítás:** Gépházban az alkalmazások között; a széf mappája megmarad, azt kézzel törölheted.
+
+### macOS (Apple Silicon)
+
+1. Actions → **macOS-telepítő** legutóbbi zöld futása → Artifacts: `George-Safe-mac-apple-silicon`.
+2. Nyisd meg a `.dmg`-t, és húzd a **George Safe**-et az **Applications** mappára.
+3. **Első indítás:** a program nincs Apple-tanúsítvánnyal aláírva. Kattints duplán → **Kész**, majd
+   **Rendszerbeállítások → Adatvédelem és biztonság** → „A George Safe használata le lett tiltva…” →
+   **Megnyitás mindenképp**. Ezt csak egyszer kell.
+4. A program a menüsorban fut (Dock-ikon nincs). Az adatok helye: `~/Library/Application Support/George Safe`.
+
+## Használat
+
+**Első indítás:** új széf létrehozása mesterjelszóval, vagy – ha egy másik gépeden már használod –
+a meglévő széf letöltése a Google-fiókodból. Feloldás után érdemes **helyreállító kulcsot** készíteni
+(Beállítások › Biztonság): ha a mesterjelszót elfelejted, csak ezzel oldható fel a széf.
+
+**A fül:** egeret rá → kinyílik a panel (150 ms után); egér el a fülről és a panelről → bezárul (400 ms
+után). Kattintás a fülre: a panel nyitva marad (rögzítés), újabb kattintás vagy Esc zárja.
+Fogd meg és húzd: bármelyik monitor bármelyik szélére (bal, jobb, fent, lent) tapad; a helye gépenként
+mentődik. Jobb klikk a fülön: szerkesztő, zárolás, beállítások, fül elrejtése. A Beállításokban
+kattintásra nyitás is választható.
+
+**A panel:** keresés gépelés közben; a zöld másolás ikon a jelszót másolja (pipára vált); a név alatti
+szürke felhasználónévre kattintva a felhasználónév másolódik; a hatjegyű szám a 2FA-kód (kattintásra
+másolódik). Billentyűzettel: ↑/↓ választ, Enter másolja a jelszót, Esc bezár. Zárolva a nevek
+látszanak, a másolás csak feloldás után működik; a panelen is feloldható.
+
+**Gyorsbillentyű:** Windowson **Win+Shift+P**, macOS-en **Ctrl+Cmd+P** – bárhonnan megnyitja a panelt,
+a kurzor a keresőben áll. Beállítások › Fül és panel alatt módosítható vagy kikapcsolható.
+
+**A szerkesztő:** bejegyzések felvétele, szerkesztése (felhasználónév, jelszó, több webcím, 2FA-kulcs,
+megjegyzés, egyedi és rejtett mezők, címkék, lejárati dátum, szín), kedvencek, „A fülön látszik”
+jelölés; A fülön nézetben húzással állítható a sorrend. Kuka (30 napig visszaállítható), jelszóelőzmények,
+jelszógenerátor (karakteres és jelmondatos), biztonsági ellenőrzés (gyenge, ismételt, régi, lejárt
+jelszavak, és kiszivárgás-ellenőrzés a Have I Been Pwned alapján), titkosított mentés és CSV-export.
+
+**Tálcaikon** (Windowson az óra mellett, macOS-en a menüsorban): kattintás – szerkesztő; jobb klikk –
+panel, zárolás, fül megjelenítése/elrejtése, fül helyének visszaállítása, kilépés. Az ablak bezárásakor a
+program a háttérben fut tovább.
+
+## Biztonság
+
+- Kulcsszármaztatás: **Argon2id** (64 MiB, 3 kör), a széfkulcsot (256 bit) a mesterjelszóból származtatott
+  kulcs zárja le; a tartalom **XChaCha20-Poly1305** hitelesített titkosítással védett, minden mentéskor új
+  nonce-szal. A fejléc és a burkolt kulcsok a széf azonosítójához kötöttek.
+- A mesterjelszó és a visszafejtett adatok soha nem hagyják el a gépet; a Google csak titkosított fájlt lát.
+- A felület csak azt kapja meg, amit éppen mutat: a listákban nincs jelszó.
+- A felület és a program között nincs helyi webszerver (a PostIt-tel ellentétben): bármely helyi program
+  vagy weboldal megszólíthatna egy 127.0.0.1-es szervert, ez jelszókezelőnél túl nagy kockázat.
+- A fül, a panel és a szerkesztő **nem látszik képernyőmegosztáskor** és képernyőképen.
+- A másolt jelszó **nem kerül a Windows vágólap-előzményeibe** és a felhős vágólapra, macOS-en a
+  vágólapkezelők sem mentik; alapból 15 másodperc múlva törlődik (csak ha még az van a vágólapon).
+- **Automatikus zárolás:** 5 perc tétlenség, a képernyő zárolása és alvás után.
+- A fülön lévő bejegyzések **neve** titkosítatlanul is mentődik (`tab-names.json`), hogy a zárolt panel is
+  mutathassa őket – jelszó, felhasználónév és egyéb adat nincs benne.
+
+## Szinkron Google-fiókkal
+
+A PostIt-tel azonos módon: a széf a Google Drive **rejtett alkalmazásmappájába** kerül (`vault.gsafe`,
+`drive.appdata` jogosultság), amelyet a Drive felületén nem látsz, és a program semmi mást nem lát a
+Drive-odból. A Google-bejelentkezés a rendszer kulcstárában (Windows Hitelesítőadat-kezelő, macOS
+kulcskarika) tárolódik. Helyi módosítás után kb. 1 másodpercen belül feltölt, és 10 másodpercenként
+megnézi a Drive-ot. Ütközésnél bejegyzésenként a később módosított változat nyer, a másik jelszava a
+jelszóelőzményekbe kerül; a törlés is szinkronizálódik. A mesterjelszó-csere is átmegy: a többi gépen a
+következő feloldáskor már az új mesterjelszó kell. A fül helye és a gépenkénti beállítások nem
+szinkronizálódnak.
+
+A Google-kliens a telepítőbe a tároló **GOOGLE_CLIENT_JSON** titkos beállításából kerül (tároló →
+*Settings → Secrets and variables → Actions*; értéke a `google_client.json` teljes tartalma – ugyanaz,
+mint a PostIt-nél). Ha ez hiányzik, a programban a **google_client.json betöltése…** gombbal kell kézzel
+betölteni (Beállítások › Szinkron).
+
+## Fejlesztés
+
+```
+cargo test -p vault-core          # a mag tesztjei
+cd app && npm ci && npm run check # a felület típusellenőrzése
+cd app && npx tauri dev           # futtatás fejlesztői módban
+cd app && npx tauri build         # telepítő az adott gépre
+```
+
+Linuxon a Tauri-függőségek kellenek hozzá (webkit2gtk-4.1, libsoup-3, ayatana-appindicator).
