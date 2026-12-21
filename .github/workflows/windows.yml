@@ -80,14 +80,39 @@ jobs:
           $p = Start-Process $setup.FullName -ArgumentList "/S" -Wait -PassThru
           if ($p.ExitCode) { echo "::error title=Telepítés::kilépési kód $($p.ExitCode)"; exit 1 }
           $dir = Join-Path $env:LOCALAPPDATA "George Safe"
-          $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notlike "uninstall*" } | Select-Object -First 1
+          $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notlike "uninstall*" -and $_.Name -notlike "*bridge*" } | Select-Object -First 1
           if (-not $exe) { echo "::error title=Telepítés::nincs meg a program a $dir mappában"; Get-ChildItem $dir; exit 1 }
+          $bridge = Join-Path $dir "george-safe-bridge.exe"
+          if (-not (Test-Path $bridge)) { echo "::error title=Telepítés::hiányzik a böngészőhíd (george-safe-bridge.exe)"; Get-ChildItem $dir; exit 1 }
+          if (-not (Test-Path (Join-Path $dir "extension\manifest.json"))) { echo "::error title=Telepítés::hiányzik a Chrome-bővítmény"; Get-ChildItem $dir -Recurse; exit 1 }
+          # A böngészőbővítmény bekapcsolva indul, hogy a híd is kipróbálható legyen.
+          $data = Join-Path $env:APPDATA "George Safe"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          [IO.File]::WriteAllText((Join-Path $data "settings.json"), '{"browser_enabled": true}')
           $proc = Start-Process $exe.FullName -PassThru
           Start-Sleep 15
           if ($proc.HasExited) { echo "::error title=Próbaindítás::a program kilépett ($($proc.ExitCode))"; exit 1 }
-          $data = Join-Path $env:APPDATA "George Safe"
-          if (-not (Test-Path $data)) { echo "::error title=Próbaindítás::nem jött létre az adatmappa"; exit 1 }
           echo "::notice title=Próbaindítás (Windows)::a George Safe elindult és fut (adatmappa: $data)"
+          $reg = (Get-ItemProperty "HKCU:\Software\Google\Chrome\NativeMessagingHosts\hu.gyorgyreti.georgesafe" -ErrorAction SilentlyContinue)."(default)"
+          if (-not $reg -or -not (Test-Path $reg)) { echo "::error title=Böngészőhíd::nincs regisztrálva a Chrome-nál"; exit 1 }
+          if (-not (Test-Path (Join-Path $data "chrome-extension\manifest.json"))) { echo "::error title=Böngészőhíd::a bővítmény nem került az adatmappába"; exit 1 }
+          # A híd a Chrome natív üzenetküldési formátumában kap egy bemutatkozást, és az apptól kell választ adnia.
+          $msg = [Text.Encoding]::UTF8.GetBytes('{"id":1,"type":"hello","key":"0123456789abcdef0123456789abcdef","pair":false}')
+          $psi = New-Object Diagnostics.ProcessStartInfo $bridge, "chrome-extension://hddmibpmdhgncihjhnadmlcbkfadobni/"
+          $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false
+          $b = [Diagnostics.Process]::Start($psi)
+          $in = $b.StandardInput.BaseStream
+          $in.Write([BitConverter]::GetBytes([int]$msg.Length), 0, 4); $in.Write($msg, 0, $msg.Length); $in.Flush()
+          $out = $b.StandardOutput.BaseStream
+          $len = New-Object byte[] 4; $null = $out.Read($len, 0, 4)
+          $n = [BitConverter]::ToInt32($len, 0); $buf = New-Object byte[] $n; $got = 0
+          while ($got -lt $n) { $got += $out.Read($buf, $got, $n - $got) }
+          $resp = [Text.Encoding]::UTF8.GetString($buf)
+          $b.StandardInput.Close(); $b.WaitForExit(5000) | Out-Null
+          echo "Híd válasza: $resp"
+          $j = $resp | ConvertFrom-Json
+          if ($j.paired -ne $false -or -not $j.state) { echo "::error title=Böngészőhíd::váratlan válasz: $resp"; exit 1 }
+          echo "::notice title=Böngészőhíd (Windows)::a híd elérte az appot (állapot: $($j.state))"
           Stop-Process -Id $proc.Id -Force
           Start-Sleep 2
           $un = Join-Path $dir "uninstall.exe"
