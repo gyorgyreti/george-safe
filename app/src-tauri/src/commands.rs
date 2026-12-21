@@ -757,6 +757,81 @@ pub async fn export(app: AppHandle, kind: String) -> Res<bool> {
 }
 
 // ---------------------------------------------------------------------------
+// Import más jelszókezelőkből
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+pub struct ImportFile {
+    pub name: String,
+    /// kdbx | json | csv
+    pub kind: vault_core::importer::Kind,
+}
+
+/// A forrásfájl kiválasztása (Rust oldali párbeszédablak). None, ha a felhasználó mégsem választott.
+#[tauri::command]
+pub async fn import_pick(app: AppHandle) -> Res<Option<ImportFile>> {
+    use tauri_plugin_dialog::DialogExt;
+    let st = app.state::<AppState>();
+    if !st.is_unlocked() {
+        return Err("A széf zárolva van.".into());
+    }
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter("Jelszókezelő-export", &["csv", "json", "kdbx", "txt"])
+        .add_filter("Minden fájl", &["*"])
+        .blocking_pick_file();
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    let meta = std::fs::metadata(&path).map_err(|e| format!("A fájl nem olvasható: {e}"))?;
+    if meta.len() > 50 * 1024 * 1024 {
+        return Err("A fájl túl nagy (legfeljebb 50 MB).".into());
+    }
+    let bytes = zeroize::Zeroizing::new(std::fs::read(&path).map_err(|e| format!("A fájl nem olvasható: {e}"))?);
+    let kind = vault_core::importer::detect(&bytes);
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    *st.import.lock() = Some(crate::state::ImportJob { bytes, parsed: None });
+    Ok(Some(ImportFile { name, kind }))
+}
+
+/// A kiválasztott fájl beolvasása és az előnézet (mennyi új, mennyi van már meg).
+#[tauri::command]
+pub async fn import_preview(app: AppHandle, password: Option<String>) -> Res<vault_core::importer::Plan> {
+    let st = app.state::<AppState>();
+    let bytes = {
+        let g = st.import.lock();
+        let job = g.as_ref().ok_or("Nincs kiválasztott fájl.")?;
+        job.bytes.clone()
+    };
+    let password = password.map(zeroize::Zeroizing::new);
+    // A KDBX kulcsszármaztatása másodpercekig is tarthat: ne a felület szálán fusson.
+    let parsed = tauri::async_runtime::spawn_blocking(move || vault_core::importer::parse(&bytes, password.as_deref().map(String::as_str)))
+        .await
+        .map_err(err)?
+        .map_err(err)?;
+    let plan = with_vault(&st, |v| Ok(vault_core::importer::plan(&v.data, &parsed)))?;
+    if let Some(job) = st.import.lock().as_mut() {
+        job.parsed = Some(parsed);
+    }
+    Ok(plan)
+}
+
+/// Az előnézetben mutatott új bejegyzések felvétele a széfbe. Visszaadja a felvettek számát.
+#[tauri::command]
+pub fn import_commit(app: AppHandle) -> Res<usize> {
+    let st = app.state::<AppState>();
+    let mut job = st.import.lock().take().ok_or("Nincs előkészített import.")?;
+    let parsed = job.parsed.take().ok_or("Előbb nézd meg az előnézetet.")?;
+    let n = with_vault(&st, |v| Ok(v.data.import(parsed)))?;
+    persist(&app)?;
+    Ok(n)
+}
+
+#[tauri::command]
+pub fn import_cancel(st: State<AppState>) {
+    st.import.lock().take();
+}
+
+// ---------------------------------------------------------------------------
 // Ablakok
 // ---------------------------------------------------------------------------
 

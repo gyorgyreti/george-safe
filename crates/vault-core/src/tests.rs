@@ -373,3 +373,154 @@ fn search_matches_multiple_words() {
     assert!(e.matches("mbh gyo"));
     assert!(!e.matches("gmail"));
 }
+
+// ---------------------------------------------------------------------------
+// Import
+// ---------------------------------------------------------------------------
+
+#[test]
+fn import_detects_formats() {
+    use importer::{detect, Kind};
+    assert_eq!(detect(&[0x03, 0xd9, 0xa2, 0x9a, 0x67, 0xfb]), Kind::Kdbx);
+    assert_eq!(detect(b"\xef\xbb\xbf{\"items\":[]}"), Kind::Json);
+    assert_eq!(detect(b"name,url,username,password\n"), Kind::Csv);
+}
+
+#[test]
+fn import_chrome_csv() {
+    let csv = "name,url,username,password,note\nexample.com,https://www.example.com/login,anna,titok1,\n,https://accounts.google.com/,anna@gmail.com,g00gle,megjegyzés\n";
+    let p = importer::parse(csv.as_bytes(), None).unwrap();
+    assert_eq!(p.source, "Chrome / Edge (CSV)");
+    assert_eq!(p.entries.len(), 2);
+    assert_eq!(p.entries[0].title, "example.com");
+    assert_eq!(p.entries[0].urls, vec!["https://www.example.com/login"]);
+    assert_eq!(p.entries[1].title, "accounts.google.com");
+    assert_eq!(p.entries[1].notes, "megjegyzés");
+    assert!(!p.entries[0].on_tab, "importált bejegyzés ne kerüljön a fülre");
+}
+
+#[test]
+fn import_firefox_csv_skips_internal() {
+    let csv = "\"url\",\"username\",\"password\",\"httpRealm\",\"formActionOrigin\",\"guid\",\"timeCreated\",\"timeLastUsed\",\"timePasswordChanged\"\n\"https://www.reddit.com\",\"bob\",\"pw\",,\"https://www.reddit.com\",\"{1}\",\"1\",\"1\",\"1\"\n\"chrome://FirefoxAccounts\",\"x\",\"y\",\"Firefox Accounts credentials\",,\"{2}\",\"1\",\"1\",\"1\"\n";
+    let p = importer::parse(csv.as_bytes(), None).unwrap();
+    assert_eq!(p.source, "Firefox (CSV)");
+    assert_eq!(p.entries.len(), 1);
+    assert_eq!(p.entries[0].title, "reddit.com");
+}
+
+#[test]
+fn import_bitwarden_csv() {
+    let csv = "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\nMunka,1,login,Jira,,\"PIN: 1234\nRégió: EU\",0,\"https://jira.example.com,https://jira2.example.com\",gy,pw1,JBSWY3DPEHPK3PXP\n,,note,Titkos jegyzet,csak szöveg,,0,,,,\n";
+    let p = importer::parse(csv.as_bytes(), None).unwrap();
+    assert_eq!(p.source, "Bitwarden (CSV)");
+    assert_eq!(p.entries.len(), 2);
+    let j = &p.entries[0];
+    assert!(j.favorite);
+    assert_eq!(j.tags, vec!["Munka"]);
+    assert_eq!(j.urls.len(), 2);
+    assert_eq!(j.totp, "JBSWY3DPEHPK3PXP");
+    assert_eq!(j.custom_fields.len(), 2);
+    assert_eq!(p.entries[1].notes, "csak szöveg");
+}
+
+#[test]
+fn import_bitwarden_json() {
+    let json = r#"{"encrypted":false,"folders":[{"id":"f1","name":"Bank"}],"items":[
+      {"type":1,"name":"OTP Bank","notes":null,"favorite":false,"folderId":"f1",
+       "login":{"username":"u","password":"p","totp":null,"uris":[{"uri":"https://otpbank.hu"}]},
+       "fields":[{"name":"Ügyfélszám","value":"42","type":1}]}]}"#;
+    let p = importer::parse(json.as_bytes(), None).unwrap();
+    assert_eq!(p.entries.len(), 1);
+    let e = &p.entries[0];
+    assert_eq!(e.tags, vec!["Bank"]);
+    assert_eq!(e.urls, vec!["https://otpbank.hu"]);
+    assert!(e.custom_fields[0].hidden);
+    let enc = importer::parse(br#"{"encrypted":true,"data":"x"}"#, None);
+    assert!(enc.is_err());
+}
+
+#[test]
+fn import_1password_and_keepass_csv() {
+    let op = "Title,Url,Username,Password,OTPAuth,Favorite,Archived,Tags,Notes\nGmail,https://mail.google.com,a@b.hu,pw,,true,false,\"privát,levelezés\",\n";
+    let p = importer::parse(op.as_bytes(), None).unwrap();
+    assert_eq!(p.source, "1Password (CSV)");
+    assert_eq!(p.entries[0].tags, vec!["levelezés", "privát"]);
+    assert!(p.entries[0].favorite);
+
+    let kx = "\"Group\",\"Title\",\"Username\",\"Password\",\"URL\",\"Notes\",\"TOTP\",\"Icon\",\"Last Modified\",\"Created\"\n\"Root/Internet\",\"Forum\",\"me\",\"pw\",\"https://f.hu\",\"\",\"\",\"0\",\"2024\",\"2024\"\n\"Root/Recycle Bin\",\"Régi\",\"me\",\"pw\",\"\",\"\",\"\",\"0\",\"2024\",\"2024\"\n";
+    let p = importer::parse(kx.as_bytes(), None).unwrap();
+    assert_eq!(p.source, "KeePassXC (CSV)");
+    assert_eq!(p.entries.len(), 1);
+    assert_eq!(p.entries[0].tags, vec!["Internet"]);
+}
+
+#[test]
+fn import_semicolon_csv_and_unknown_header() {
+    let csv = "name;url;username;password\nTeszt;https://t.hu;u;p\n";
+    let p = importer::parse(csv.as_bytes(), None).unwrap();
+    assert_eq!(p.entries.len(), 1);
+    assert_eq!(p.entries[0].username, "u");
+    assert!(importer::parse(b"a,b,c\n1,2,3\n", None).is_err());
+}
+
+#[test]
+fn import_roundtrips_own_csv_and_skips_duplicates() {
+    let mut d = VaultData::default();
+    let mut e = entry("Saját", "pw;1");
+    e.tags = vec!["a".into(), "b".into()];
+    e.urls = vec!["https://s.hu".into()];
+    d.upsert(e);
+    let csv = export_csv(&d);
+    let p = importer::parse(csv.as_bytes(), None).unwrap();
+    assert_eq!(p.source, "George Safe (CSV)");
+    assert_eq!(p.entries[0].tags, vec!["a", "b"]);
+    let plan = importer::plan(&d, &p);
+    assert_eq!((plan.new, plan.duplicates), (0, 1));
+    assert_eq!(d.import(p), 0);
+
+    let p2 = importer::parse(b"name,url,username,password\nUj,https://u.hu,x,y\nUj,https://u.hu,x,y\n", None).unwrap();
+    let plan = importer::plan(&d, &p2);
+    assert_eq!((plan.new, plan.duplicates), (1, 1));
+    assert_eq!(d.import(p2), 1);
+    assert_eq!(d.active().count(), 2);
+}
+
+#[test]
+fn import_invalid_totp_kept_as_field() {
+    let p = importer::parse(b"name,url,username,password,totp\nX,,u,p,nem-kulcs!!\n", None).unwrap();
+    assert!(p.entries[0].totp.is_empty());
+    assert_eq!(p.entries[0].custom_fields[0].value, "nem-kulcs!!");
+}
+
+#[test]
+fn import_kdbx() {
+    use keepass::db::fields;
+    use keepass::{Database, DatabaseKey};
+    let mut db = Database::new();
+    db.config.kdf_config = keepass::config::KdfConfig::Aes { rounds: 10 };
+    {
+        let mut root = db.root_mut();
+        let mut g = root.add_group();
+        g.name = "Bank".into();
+        let mut e = g.add_entry();
+        e.set_unprotected(fields::TITLE, "Netbank");
+        e.set_unprotected(fields::USERNAME, "gyuri");
+        e.set_protected(fields::PASSWORD, "s3cret");
+        e.set_unprotected(fields::URL, "https://netbank.hu");
+        e.set_unprotected("otp", "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP");
+        e.set_protected("PIN", "9999");
+    }
+    let mut buf = Vec::new();
+    db.save(&mut buf, DatabaseKey::new().with_password("demo")).unwrap();
+    assert!(importer::parse(&buf, Some("rossz")).is_err());
+    assert!(importer::parse(&buf, None).is_err());
+    let p = importer::parse(&buf, Some("demo")).unwrap();
+    assert_eq!(p.entries.len(), 1);
+    let e = &p.entries[0];
+    assert_eq!(e.title, "Netbank");
+    assert_eq!(e.password, "s3cret");
+    assert_eq!(e.tags, vec!["Bank"]);
+    assert!(e.totp.starts_with("otpauth://"));
+    assert_eq!(e.custom_fields[0].name, "PIN");
+    assert!(e.custom_fields[0].hidden);
+}

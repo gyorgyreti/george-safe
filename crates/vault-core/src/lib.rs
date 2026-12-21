@@ -4,6 +4,7 @@
 pub mod audit;
 pub mod crypto;
 pub mod generator;
+pub mod importer;
 pub mod merge;
 pub mod model;
 pub mod totp;

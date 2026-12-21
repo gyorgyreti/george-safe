@@ -26,6 +26,23 @@ pub struct AppState {
     pub panel_height: Mutex<f64>,
     pub ui: Mutex<UiTimers>,
     pub sync: crate::sync::SyncHandle,
+    /// Folyamatban lévő import: a kiválasztott fájl és (az előnézet után) a beolvasott bejegyzések
+    pub import: Mutex<Option<ImportJob>>,
+}
+
+pub struct ImportJob {
+    pub bytes: zeroize::Zeroizing<Vec<u8>>,
+    pub parsed: Option<vault_core::importer::Parsed>,
+}
+
+impl Drop for ImportJob {
+    fn drop(&mut self) {
+        if let Some(p) = self.parsed.as_mut() {
+            for e in p.entries.iter_mut() {
+                zeroize::Zeroize::zeroize(e);
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -57,6 +74,7 @@ impl AppState {
             panel_height: Mutex::new(420.0),
             ui: Mutex::new(UiTimers::default()),
             sync: crate::sync::SyncHandle::default(),
+            import: Mutex::new(None),
         }
     }
 
@@ -110,6 +128,7 @@ pub fn persist(app: &AppHandle) -> Result<(), String> {
 pub fn lock(app: &AppHandle) {
     let st = app.state::<AppState>();
     let was = st.vault.lock().take().is_some();
+    st.import.lock().take();
     // A vágólapon hagyott titok zároláskor (és kilépéskor) azonnal törlődik.
     if let Some(rec) = st.clip.lock().take() {
         if crate::clipboard::clear_if_ours(&rec) {

@@ -173,6 +173,20 @@ export interface UpdateInfo {
   notes: string;
 }
 
+export interface ImportFile {
+  name: string;
+  kind: 'kdbx' | 'json' | 'csv';
+}
+
+export interface ImportPlan {
+  source: string;
+  total: number;
+  duplicates: number;
+  new: number;
+  with_totp: number;
+  sample: string[];
+}
+
 export const api = {
   status: () => invoke<Status>('status'),
   createVault: (password: string) => invoke<void>('create_vault', { password }),
@@ -208,6 +222,10 @@ export const api = {
   createRecovery: () => invoke<string>('create_recovery_key'),
   removeRecovery: () => invoke<void>('remove_recovery_key'),
   exportTo: (kind: 'backup' | 'csv') => invoke<boolean>('export', { kind }),
+  importPick: () => invoke<ImportFile | null>('import_pick'),
+  importPreview: (password?: string) => invoke<ImportPlan>('import_preview', { password: password ?? null }),
+  importCommit: () => invoke<number>('import_commit'),
+  importCancel: () => invoke<void>('import_cancel'),
   openEditor: (route?: string) => invoke<void>('open_editor', { route }),
   panelPin: (pinned: boolean) => invoke<void>('panel_pin', { pinned }),
   panelToggleFromTab: () => invoke<void>('panel_toggle_from_tab'),

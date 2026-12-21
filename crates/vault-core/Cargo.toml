@@ -21,3 +21,8 @@ data-encoding = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "1"
 url = "2"
+csv = "1.4.0"
+keepass = "0.18.9"
+
+[dev-dependencies]
+keepass = { version = "0.18.9", features = ["save_kdbx4"] }

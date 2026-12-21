@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, on, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus } from '../lib/api';
+  import { api, on, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus, type ImportFile, type ImportPlan } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Generator from './Generator.svelte';
   import Strength from './Strength.svelte';
@@ -42,6 +42,7 @@
     ['security', 'Biztonság'],
     ['generator', 'Generátor'],
     ['sync', 'Szinkron'],
+    ['import', 'Import'],
     ['export', 'Export és mentés'],
     ['about', 'Névjegy'],
   ];
@@ -121,6 +122,58 @@
     await api.removeRecovery();
     hasRecovery = false;
     recoveryKey = '';
+  }
+
+  // import
+  let impFile = $state<ImportFile | null>(null);
+  let impPw = $state('');
+  let impPlan = $state<ImportPlan | null>(null);
+  let impBusy = $state(false);
+
+  async function impPick() {
+    error = '';
+    impPlan = null;
+    impPw = '';
+    try {
+      impFile = await api.importPick();
+      if (impFile && impFile.kind !== 'kdbx') await impPreview();
+    } catch (e) {
+      error = errText(e);
+    }
+  }
+
+  async function impPreview(ev?: Event) {
+    ev?.preventDefault();
+    error = '';
+    impBusy = true;
+    try {
+      impPlan = await api.importPreview(impFile?.kind === 'kdbx' ? impPw : undefined);
+      impPw = '';
+    } catch (e) {
+      error = errText(e);
+    } finally {
+      impBusy = false;
+    }
+  }
+
+  async function impCommit() {
+    impBusy = true;
+    try {
+      const n = await api.importCommit();
+      flash(n === 1 ? '1 bejegyzés importálva.' : `${n} bejegyzés importálva.`);
+      impReset(false);
+    } catch (e) {
+      error = errText(e);
+    } finally {
+      impBusy = false;
+    }
+  }
+
+  function impReset(cancel = true) {
+    if (cancel) api.importCancel();
+    impFile = null;
+    impPlan = null;
+    impPw = '';
   }
 
   async function doExport(kind: 'backup' | 'csv') {
@@ -323,6 +376,52 @@
           <p class="muted small">Helyi módosítás után kb. 1 másodpercen belül feltölt, és 10 másodpercenként megnézi a Drive-ot. Ha ugyanazt a bejegyzést két gépen is módosítod, a később módosított marad meg, a másik jelszava a jelszóelőzményekbe kerül. A fül helye és a gépenkénti beállítások nem szinkronizálódnak.</p>
         {/if}
       </section>
+    {:else if page === 'import'}
+      <h2>Import</h2>
+      <section>
+        <p class="muted">Bejegyzések áthozása más jelszókezelőből vagy böngészőből. Előbb mentsd ki onnan az adatokat egy fájlba:</p>
+        <ul class="muted small formats">
+          <li><strong>KeePass, KeePassXC:</strong> az adatbázisfájl (.kdbx) közvetlenül, a jelszavával; vagy CSV-export</li>
+          <li><strong>Bitwarden:</strong> Eszközök › Széf exportálása, „.json” vagy „.csv” (nem a titkosított változat)</li>
+          <li><strong>1Password:</strong> Fájl › Exportálás, CSV formátum</li>
+          <li><strong>Chrome, Edge:</strong> Beállítások › Jelszavak › Exportálás (CSV)</li>
+          <li><strong>Firefox:</strong> Jelszavak (about:logins) › ⋯ › Bejelentkezések exportálása (CSV)</li>
+          <li>LastPass és más programok CSV-exportja is többnyire működik</li>
+        </ul>
+        {#if !impFile}
+          <div><button class="btn primary" onclick={impPick}>Fájl kiválasztása…</button></div>
+        {:else}
+          <p><strong>{impFile.name}</strong></p>
+          {#if impFile.kind === 'kdbx' && !impPlan}
+            <form class="pwform" onsubmit={impPreview}>
+              <label class="field"><span>A KeePass-adatbázis jelszava</span><input type="password" bind:value={impPw} autocomplete="off" /></label>
+              <div class="btns">
+                <button class="btn primary" type="submit" disabled={impBusy || !impPw}>{impBusy ? 'Megnyitás…' : 'Megnyitás'}</button>
+                <button class="btn" type="button" onclick={() => impReset()}>Mégse</button>
+              </div>
+            </form>
+          {:else if impBusy && !impPlan}
+            <p class="muted">Beolvasás…</p>
+          {:else if impPlan}
+            <p>Felismert formátum: <strong>{impPlan.source}</strong></p>
+            <p>
+              {impPlan.new} új bejegyzés{impPlan.with_totp ? `, ebből ${impPlan.with_totp} 2FA-kulccsal` : ''}.
+              {#if impPlan.duplicates}{impPlan.duplicates} már megvan a széfben (vagy kétszer szerepel a fájlban), ezeket kihagyom.{/if}
+            </p>
+            {#if impPlan.sample.length}
+              <p class="muted small">Például: {impPlan.sample.join(', ')}{impPlan.new > impPlan.sample.length ? ', …' : ''}</p>
+            {/if}
+            <p class="muted small">Az importált bejegyzések nem kerülnek a fülre; a szerkesztőben egyenként feltehetők. A mappák és csoportok címkék lesznek.</p>
+            <div class="btns">
+              <button class="btn primary" onclick={impCommit} disabled={impBusy || impPlan.new === 0}>{impPlan.new === 0 ? 'Nincs új bejegyzés' : `${impPlan.new} bejegyzés importálása`}</button>
+              <button class="btn" onclick={() => impReset()}>Mégse</button>
+            </div>
+            <p class="muted small">Import után töröld a kimentett fájlt, ha titkosítatlan (CSV vagy JSON): abban minden jelszó olvasható.</p>
+          {:else}
+            <div class="btns"><button class="btn" onclick={() => impReset()}>Másik fájl</button></div>
+          {/if}
+        {/if}
+      </section>
     {:else if page === 'export'}
       <h2>Export és mentés</h2>
       <section>
@@ -349,6 +448,16 @@
 </div>
 
 <style>
+  .btns {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .formats {
+    margin: 0 0 12px;
+    padding-left: 18px;
+    line-height: 1.6;
+  }
   .wrap {
     display: flex;
     min-height: 100%;
