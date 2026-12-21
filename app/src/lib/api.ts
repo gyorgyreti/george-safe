@@ -287,7 +287,6 @@ export const api = {
   updateInstall: () => invoke<void>('update_install'),
   browserInfo: () => invoke<BrowserInfo>('browser_info'),
   browserUnpair: (keyHash: string) => invoke<void>('browser_unpair', { keyHash }),
-  browserOpenDir: () => invoke<void>('browser_open_dir'),
   syncAdoptPassword: (password: string) => invoke<void>('sync_adopt_password', { password }),
 };
 

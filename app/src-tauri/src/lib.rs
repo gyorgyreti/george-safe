@@ -233,7 +233,6 @@ pub fn run() {
             commands::update_install,
             commands::browser_info,
             commands::browser_unpair,
-            commands::browser_open_dir,
         ])
         .build(tauri::generate_context!())
         .expect("a George Safe nem indult el")

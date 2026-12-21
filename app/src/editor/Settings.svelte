@@ -69,13 +69,6 @@
       error = errText(e);
     }
   }
-  async function openExtDir() {
-    try {
-      await api.browserOpenDir();
-    } catch (e) {
-      error = errText(e);
-    }
-  }
   async function unpair(h: string) {
     await api.browserUnpair(h);
     await loadBrowser();
@@ -497,10 +490,9 @@
           <h3>A bővítmény telepítése</h3>
           <ol class="steps">
             <li>Nyisd meg a Chrome-ban a <span class="mono">chrome://extensions</span> oldalt, és kapcsold be jobb felül a <strong>Fejlesztői módot</strong>.</li>
-            <li>Kattints a <strong>Kicsomagolt bővítmény betöltése</strong> gombra, és válaszd ki ezt a mappát:<br /><span class="mono small">{browser?.extension_dir ?? ''}</span></li>
+            <li>Kattints a <strong>Kicsomagolt bővítmény betöltése</strong> gombra, és válaszd ki ezt a mappát (másold ki, és illeszd be a megnyíló ablak címsorába):<br /><span class="mono small selectable" title="Kattints rá a kijelöléshez, majd Ctrl+C vagy jobb klikk › Másolás">{browser?.extension_dir ?? ''}</span></li>
             <li>Kattints a bővítmény ikonjára a Chrome-ban, és engedélyezd a párosítást az appban megjelenő ablakban.</li>
           </ol>
-          <div class="btns"><button class="btn" onclick={openExtDir}>Mappa megnyitása</button></div>
           <p class="muted small">A fejlesztői módnak bekapcsolva kell maradnia. Az app frissítésekor a bővítmény is frissül, és magától újratölti magát.</p>
         </section>
         <section>
@@ -802,5 +794,10 @@
   .steps .mono {
     font-family: ui-monospace, Consolas, monospace;
     word-break: break-all;
+  }
+  .selectable {
+    user-select: all;
+    -webkit-user-select: all;
+    cursor: text;
   }
 </style>
