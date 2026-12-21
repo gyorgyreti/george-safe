@@ -864,3 +864,22 @@ pub async fn install_google_client(app: AppHandle) -> Res<bool> {
 pub async fn sync_adopt_password(app: AppHandle, password: String) -> Res<()> {
     crate::sync::adopt_new_password(app, password).await
 }
+
+// ---------------------------------------------------------------------------
+// Frissítés
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn update_check(app: AppHandle) -> Res<Option<crate::updater::UpdateInfo>> {
+    crate::updater::check(&app).await
+}
+
+#[tauri::command]
+pub fn update_pending(app: AppHandle) -> Option<crate::updater::UpdateInfo> {
+    crate::updater::pending(&app)
+}
+
+#[tauri::command]
+pub async fn update_install(app: AppHandle) -> Res<()> {
+    crate::updater::install(app).await
+}

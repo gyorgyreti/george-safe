@@ -7,6 +7,7 @@ mod settings;
 mod state;
 mod store;
 mod sync;
+mod updater;
 mod windows;
 
 use std::time::{Duration, Instant};
@@ -125,6 +126,8 @@ pub fn run() {
             windows::open_editor(app, None);
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
         .setup(|app| {
@@ -132,6 +135,7 @@ pub fn run() {
             let data_dir = app.path().data_dir().map(|d| d.join("George Safe")).unwrap_or_else(|_| std::path::PathBuf::from("."));
             std::fs::create_dir_all(&data_dir).ok();
             app.manage(AppState::new(data_dir));
+            app.manage(updater::UpdateState::default());
 
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -141,6 +145,7 @@ pub fn run() {
             windows::spawn_hover_watcher(handle.clone());
             spawn_guard(handle.clone());
             sync::spawn(handle.clone());
+            updater::spawn(handle.clone());
 
             let autostarted = std::env::args().any(|a| a == "--autostart");
             let exists = handle.state::<AppState>().vault_path.exists();
@@ -201,6 +206,9 @@ pub fn run() {
             commands::sync_resolve,
             commands::install_google_client,
             commands::sync_adopt_password,
+            commands::update_check,
+            commands::update_pending,
+            commands::update_install,
         ])
         .build(tauri::generate_context!())
         .expect("a George Safe nem indult el")

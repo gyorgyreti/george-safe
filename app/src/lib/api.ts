@@ -167,6 +167,12 @@ export interface LockedName {
   color: string;
 }
 
+export interface UpdateInfo {
+  version: string;
+  current: string;
+  notes: string;
+}
+
 export const api = {
   status: () => invoke<Status>('status'),
   createVault: (password: string) => invoke<void>('create_vault', { password }),
@@ -216,6 +222,9 @@ export const api = {
   syncStatus: () => invoke<SyncStatus>('sync_status'),
   syncResolve: (keep: 'remote' | 'local') => invoke<void>('sync_resolve', { keep }),
   installGoogleClient: () => invoke<boolean>('install_google_client'),
+  updateCheck: () => invoke<UpdateInfo | null>('update_check'),
+  updatePending: () => invoke<UpdateInfo | null>('update_pending'),
+  updateInstall: () => invoke<void>('update_install'),
   syncAdoptPassword: (password: string) => invoke<void>('sync_adopt_password', { password }),
 };
 

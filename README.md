@@ -15,9 +15,8 @@ szinkronizálódnak a gépeid között.
 
 ### Windows
 
-1. GitHubon a tároló **Actions** fülén a **Windows-telepítő** legutóbbi zöld (sikeres) futása, lent az
-   **Artifacts** résznél: `George-Safe-windows` (ehhez be kell jelentkezni a GitHubra).
-2. Csomagold ki, és indítsd el a `George Safe_…_x64-setup.exe`-t. A program nincs aláírva, ezért a Windows
+1. A tároló **Releases** oldalán (https://github.com/gyorgyreti/george-safe/releases/latest) töltsd le a
+   `George Safe_…_x64-setup.exe`-t, és indítsd el. A program nincs aláírva, ezért a Windows
    (SmartScreen) elsőre figyelmeztet: **További információ → Futtatás mindenképp**.
 3. Rendszergazdai jog nem kell: a saját felhasználód mappájába települ (`%LOCALAPPDATA%\George Safe`).
 
@@ -27,7 +26,7 @@ gépenkénti beállítások: `settings.json`). **Frissítés:** az új telepít�
 
 ### macOS (Apple Silicon)
 
-1. Actions → **macOS-telepítő** legutóbbi zöld futása → Artifacts: `George-Safe-mac-apple-silicon`.
+1. A **Releases** oldalról töltsd le a `.dmg`-t.
 2. Nyisd meg a `.dmg`-t, és húzd a **George Safe**-et az **Applications** mappára.
 3. **Első indítás:** a program nincs Apple-tanúsítvánnyal aláírva. Kattints duplán → **Kész**, majd
    **Rendszerbeállítások → Adatvédelem és biztonság** → „A George Safe használata le lett tiltva…” →
@@ -105,3 +104,10 @@ cd app && npx tauri build         # telepítő az adott gépre
 ```
 
 Linuxon a Tauri-függőségek kellenek hozzá (webkit2gtk-4.1, libsoup-3, ayatana-appindicator).
+
+## Kiadás
+
+A `tauri.conf.json`, a `Cargo.toml` és a `package.json` verziószámának emelése után egy `v<verzió>` címke
+(pl. `v0.3.0`) feltöltése indítja a **Kiadás** munkafolyamatot: aláírt Windows- és macOS-telepítő készül,
+és GitHub-kiadásként jelenik meg a `latest.json`-nal együtt. Titkos beállítások: `GOOGLE_CLIENT_JSON`,
+`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.

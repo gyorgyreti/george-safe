@@ -20,6 +20,21 @@
   let newPw2 = $state('');
   let recoveryKey = $state('');
   let busy = $state(false);
+  let updMsg = $state('');
+  let updBusy = $state(false);
+
+  async function checkUpdate() {
+    updBusy = true;
+    updMsg = '';
+    try {
+      const u = await api.updateCheck();
+      updMsg = u ? `Elérhető a ${u.version} – a fenti sávban telepítheted.` : 'A legfrissebb verziót használod.';
+    } catch (e) {
+      updMsg = errText(e);
+    } finally {
+      updBusy = false;
+    }
+  }
 
   const PAGES = [
     ['general', 'Általános'],
@@ -326,6 +341,7 @@
         <p><strong>George Safe</strong> {status.version}</p>
         <p class="muted">Titkosítás: Argon2id kulcsszármaztatás (64 MiB, 3 kör) és XChaCha20-Poly1305. A mesterjelszó és a nyers adatok soha nem hagyják el a gépet.</p>
         <p class="muted">Licenc: MIT</p>
+        <div class="line"><span>{updMsg || 'A program indításkor és 6 óránként magától keres frissítést.'}</span><button class="btn" onclick={checkUpdate} disabled={updBusy}>{updBusy ? 'Keresés…' : 'Frissítések keresése'}</button></div>
         <div><button class="btn" onclick={() => api.quit()}>Kilépés a programból</button></div>
       </section>
     {/if}

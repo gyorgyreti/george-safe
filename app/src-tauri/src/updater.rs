@@ -1,0 +1,80 @@
+//! Automatikus frissítés: a GitHub Releases `latest.json`-ja alapján, aláírás-ellenőrzéssel.
+//! Indításkor és utána 6 óránként néz rá; telepítéskor a meglévőre telepít (eltávolító nélkül),
+//! majd újraindul. A széf és a beállítások a felhasználó adatmappájában maradnak.
+
+use std::time::Duration;
+
+use parking_lot::Mutex;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+#[derive(Default)]
+pub struct UpdateState {
+    pending: Mutex<Option<Update>>,
+}
+
+#[derive(Clone, Serialize)]
+pub struct UpdateInfo {
+    pub version: String,
+    pub current: String,
+    pub notes: String,
+}
+
+fn info(u: &Update) -> UpdateInfo {
+    UpdateInfo { version: u.version.clone(), current: u.current_version.clone(), notes: u.body.clone().unwrap_or_default() }
+}
+
+pub async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let found = updater.check().await.map_err(|e| format!("A frissítés nem ellenőrizhető: {e}"))?;
+    let st = app.state::<UpdateState>();
+    let out = found.as_ref().map(info);
+    *st.pending.lock() = found;
+    if let Some(i) = &out {
+        let _ = app.emit("update-available", i.clone());
+    }
+    Ok(out)
+}
+
+pub fn pending(app: &AppHandle) -> Option<UpdateInfo> {
+    app.state::<UpdateState>().pending.lock().as_ref().map(info)
+}
+
+pub async fn install(app: AppHandle) -> Result<(), String> {
+    let upd = app.state::<UpdateState>().pending.lock().take();
+    let upd = match upd {
+        Some(u) => u,
+        None => {
+            check(&app).await?;
+            app.state::<UpdateState>().pending.lock().take().ok_or("Nincs elérhető frissítés.")?
+        }
+    };
+    // Telepítés előtt zárolunk (a vágólapon hagyott titok is törlődik).
+    crate::state::lock(&app);
+    let a = app.clone();
+    let mut got: u64 = 0;
+    upd.download_and_install(
+        move |chunk, total| {
+            got += chunk as u64;
+            let _ = a.emit("update-progress", serde_json::json!({ "done": got, "total": total }));
+        },
+        || {},
+    )
+    .await
+    .map_err(|e| format!("A frissítés nem sikerült: {e}"))?;
+    app.restart();
+}
+
+pub fn spawn(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        // Az indulás utáni első percben ne terheljük a gépet.
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        loop {
+            if let Err(e) = check(&app).await {
+                log::warn!("{e}");
+            }
+            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
+}

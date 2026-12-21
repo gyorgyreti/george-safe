@@ -9,6 +9,7 @@
     "core:window:allow-close",
     "core:window:allow-hide",
     "dialog:allow-ask",
-    "dialog:allow-message"
+    "dialog:allow-message",
+    "process:allow-restart"
   ]
 }

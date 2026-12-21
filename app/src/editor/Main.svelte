@@ -8,6 +8,7 @@
   import Audit from './Audit.svelte';
   import GeneratorPage from './GeneratorPage.svelte';
   import Settings from './Settings.svelte';
+  import UpdateBar from './UpdateBar.svelte';
 
   let { status, route = $bindable('') }: { status: Status; route?: string } = $props();
 
@@ -83,6 +84,7 @@
   );
 </script>
 
+<UpdateBar />
 <div class="shell">
   <nav aria-label="Nézetek">
     <div class="brand"><div class="logo"><Icon name="lock" size={15} stroke={2.4} /></div>George Safe</div>
