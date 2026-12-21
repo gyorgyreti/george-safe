@@ -125,7 +125,6 @@ export interface LocalSettings {
   open_mode: 'hover' | 'click';
   open_delay_ms: number;
   close_delay_ms: number;
-  hotkey: string;
   tab_color: string;
   tab_opacity: number;
   panel_width: number;
@@ -141,6 +140,7 @@ export interface LocalSettings {
   theme: 'light' | 'dark' | 'system';
   google_email: string;
   sync_enabled: boolean;
+  version: number;
 }
 
 export interface Finding {

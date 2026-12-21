@@ -4,6 +4,10 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 ## Nyitott
 
+(nincs)
+
+## Kész (0.2.0)
+
 1. **„A fülön látszik” alapból bekapcsolva:** új bejegyzésnél legyen alapértelmezetten bepipálva.
 2. **Kattintás a fülre:** sima nyit/zár váltás legyen – ha a panel nyitva van, záródjon be, ha zárva, nyíljon ki. Ne rögzítse (ne „lockolja”) a panelt.
 3. **A fül húzása:** húzás közben a fül folyamatosan oda tapadjon (a legközelebbi szélre), ahová elengedéskor kerülne, és húzás közben legyen jól látható kiemelés.
@@ -12,6 +16,7 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 6. **Késleltetés:** nyitás alapból 0 ms; zárás alapból a legkisebb engedett érték, 100 ms marad (most 150 és 400 ms). A fül és a panel közötti résen átmozdulva most sem záródik be, ez maradjon így.
 7. **A kuka kikerül:** a Kuka nézet és funkció megszűnik (ezzel az „Új bejegyzés a kukában” hiba is). Törléskor megerősítő kérdés jelenjen meg figyelmeztetéssel: a törlés végleges, nem vonható vissza, és minden szinkronizált gépről eltűnik.
 
-## Kész
+## Kész (0.1.x)
+
 
 - **Telepítő:** a befejező oldalon volt egy felirat nélküli jelölőnégyzet (az asztali parancsikon), mert a Tauri-sablonban nincs magyar fordítás. Saját magyar fordításfájl került be (`app/src-tauri/nsis/Hungarian.nsh`).

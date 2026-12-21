@@ -14,23 +14,8 @@ use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use state::AppState;
-
-pub(crate) fn register_hotkey(app: &AppHandle, new: &str, old: Option<&str>) -> Result<(), String> {
-    let gs = app.global_shortcut();
-    if let Some(o) = old.filter(|o| !o.is_empty()) {
-        if let Ok(s) = o.parse::<Shortcut>() {
-            let _ = gs.unregister(s);
-        }
-    }
-    if new.trim().is_empty() {
-        return Ok(());
-    }
-    let sc: Shortcut = new.parse().map_err(|_| format!("Érvénytelen gyorsbillentyű: {new}"))?;
-    gs.register(sc).map_err(|e| format!("A gyorsbillentyű ({new}) nem foglalható le, talán egy másik program használja: {e}"))
-}
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Szerkesztő megnyitása", true, None::<&str>)?;
@@ -142,15 +127,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
-        .plugin(
-            tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _sc, ev| {
-                    if ev.state() == ShortcutState::Pressed {
-                        windows::toggle_panel_focused(app);
-                    }
-                })
-                .build(),
-        )
         .setup(|app| {
             let handle = app.handle().clone();
             let data_dir = app.path().data_dir().map(|d| d.join("George Safe")).unwrap_or_else(|_| std::path::PathBuf::from("."));
@@ -162,10 +138,6 @@ pub fn run() {
 
             build_tray(&handle)?;
             windows::create_tab_and_panel(&handle)?;
-            let hotkey = handle.state::<AppState>().settings.lock().hotkey.clone();
-            if let Err(e) = register_hotkey(&handle, &hotkey, None) {
-                log::warn!("{e}");
-            }
             windows::spawn_hover_watcher(handle.clone());
             spawn_guard(handle.clone());
             sync::spawn(handle.clone());
@@ -216,6 +188,8 @@ pub fn run() {
             commands::open_editor,
             commands::panel_pin,
             commands::panel_toggle_from_tab,
+            commands::tab_drag_start,
+            commands::tab_drag_end,
             commands::panel_close,
             commands::panel_resize,
             commands::panel_state,

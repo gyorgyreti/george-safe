@@ -10,12 +10,16 @@ use crate::state::AppState;
 pub const TAB: &str = "tab";
 pub const PANEL: &str = "panel";
 pub const EDITOR: &str = "editor";
+pub const HINT: &str = "hint";
 
 const TAB_LONG: f64 = 84.0;
 const TAB_SHORT: f64 = 18.0;
+// Húzás közben a fül nagyobb és kiemelt, a cél-élen pedig egy jelzősáv látszik.
+const DRAG_LONG: f64 = 120.0;
+const DRAG_SHORT: f64 = 26.0;
+const HINT_THICK: f64 = 6.0;
 /// A panelablak szélén hagyott hely az árnyéknak (logikai px)
-pub const PANEL_MARGIN: f64 = 14.0;
-const GAP: f64 = 4.0;
+pub const PANEL_MARGIN: f64 = 10.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Rect {
@@ -57,18 +61,6 @@ pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
         .content_protected(true)
         .visible(false)
         .build()?;
-    let app2 = app.clone();
-    tab.on_window_event(move |ev| {
-        if let WindowEvent::Moved(_) = ev {
-            let st = app2.state::<AppState>();
-            let mut ui = st.ui.lock();
-            let ignore = ui.ignore_moves_until.map(|t| Instant::now() < t).unwrap_or(false);
-            if !ignore {
-                ui.tab_moved_at = Some(Instant::now());
-            }
-        }
-    });
-
     let width = app.state::<AppState>().settings.lock().panel_width as f64;
     let panel = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html#panel".into()))
         .title("George Safe")
@@ -94,6 +86,21 @@ pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
             }
         }
     });
+
+    let hint = WebviewWindowBuilder::new(app, HINT, WebviewUrl::App("index.html#hint".into()))
+        .title("George Safe")
+        .inner_size(HINT_THICK, 100.0)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible_on_all_workspaces(true)
+        .visible(false)
+        .build()?;
+    drop(hint);
 
     place_tab(app);
     if app.state::<AppState>().settings.lock().tab_visible {
@@ -152,7 +159,9 @@ pub fn place_tab(app: &AppHandle) {
     let scale = m.scale_factor();
     let wa = work_rect(&m);
     let vertical = s.tab_edge == "left" || s.tab_edge == "right";
-    let (lw, lh) = if vertical { (TAB_SHORT, TAB_LONG) } else { (TAB_LONG, TAB_SHORT) };
+    let dragging = st.ui.lock().dragging;
+    let (long, short) = if dragging { (DRAG_LONG, DRAG_SHORT) } else { (TAB_LONG, TAB_SHORT) };
+    let (lw, lh) = if vertical { (short, long) } else { (long, short) };
     let (pw, ph) = (lw * scale, lh * scale);
     let (x, y) = match s.tab_edge.as_str() {
         "left" => (wa.x, wa.y + (wa.h - ph) * s.tab_ratio),
@@ -160,20 +169,38 @@ pub fn place_tab(app: &AppHandle) {
         "bottom" => (wa.x + (wa.w - pw) * s.tab_ratio, wa.y + wa.h - ph),
         _ => (wa.x + wa.w - pw, wa.y + (wa.h - ph) * s.tab_ratio),
     };
-    st.ui.lock().ignore_moves_until = Some(Instant::now() + Duration::from_millis(600));
     let _ = tab.set_size(LogicalSize::new(lw, lh));
     let _ = tab.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
     let _ = tab.emit("tab-edge", s.tab_edge.clone());
-    if st.panel_open.load(Ordering::Relaxed) {
+    if dragging {
+        place_hint(app, &m, &s.tab_edge);
+    } else if st.panel_open.load(Ordering::Relaxed) {
         position_panel(app);
     }
 }
 
-/// Húzás után: a legközelebbi képernyőszélhez tapad, és elmenti a helyet.
-pub fn snap_tab(app: &AppHandle) {
-    let Some(tab) = app.get_webview_window(TAB) else { return };
-    let Some(r) = window_rect(&tab) else { return };
-    let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+/// A jelzősáv a cél-él teljes hosszában.
+fn place_hint(app: &AppHandle, m: &Monitor, edge: &str) {
+    let Some(h) = app.get_webview_window(HINT) else { return };
+    let scale = m.scale_factor();
+    let wa = work_rect(m);
+    let t = HINT_THICK * scale;
+    let (x, y, w, hh) = match edge {
+        "left" => (wa.x, wa.y, t, wa.h),
+        "top" => (wa.x, wa.y, wa.w, t),
+        "bottom" => (wa.x, wa.y + wa.h - t, wa.w, t),
+        _ => (wa.x + wa.w - t, wa.y, t, wa.h),
+    };
+    let _ = h.set_size(PhysicalSize::new(w.round() as u32, hh.round() as u32));
+    let _ = h.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
+    let _ = h.show();
+    // A jelzősáv átengedi a kattintást (megjelenítés után, mert egyes rendszereken csak akkor állítható).
+    let _ = h.set_ignore_cursor_events(true);
+    let _ = h.emit("hint-edge", edge.to_string());
+}
+
+/// Húzás közben: a fül folyamatosan oda kerül, ahová elengedéskor tapadna.
+fn drag_follow(app: &AppHandle, cx: f64, cy: f64) {
     let m = app.monitor_from_point(cx, cy).ok().flatten().or_else(|| find_monitor(app, ""));
     let Some(m) = m else { return };
     let wa = work_rect(&m);
@@ -183,14 +210,54 @@ pub fn snap_tab(app: &AppHandle) {
     let edge = d.iter().min_by(|a, b| a.1.partial_cmp(&b.1).unwrap()).map(|x| x.0).unwrap_or("right");
     let ratio = if edge == "left" || edge == "right" { (cy - wa.y) / wa.h } else { (cx - wa.x) / wa.w };
     let st = app.state::<AppState>();
-    {
+    let name = m.name().cloned().unwrap_or_default();
+    let changed = {
         let mut s = st.settings.lock();
+        let ratio = ratio.clamp(0.0, 1.0);
+        let changed = s.tab_edge != edge || (s.tab_ratio - ratio).abs() > 0.0005 || s.tab_monitor != name;
         s.tab_edge = edge.to_string();
-        s.tab_ratio = ratio.clamp(0.0, 1.0);
-        s.tab_monitor = m.name().cloned().unwrap_or_default();
+        s.tab_ratio = ratio;
+        s.tab_monitor = name;
+        changed
+    };
+    if changed {
+        place_tab(app);
+    }
+}
+
+pub fn start_drag(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    hide_panel(app);
+    {
+        let mut ui = st.ui.lock();
+        if ui.dragging {
+            return;
+        }
+        ui.dragging = true;
+        ui.drag_started = Some(Instant::now());
+    }
+    let _ = app.emit("tab-dragging", true);
+    place_tab(app);
+}
+
+pub fn end_drag(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    {
+        let mut ui = st.ui.lock();
+        if !ui.dragging {
+            return;
+        }
+        ui.dragging = false;
+        ui.drag_started = None;
+        ui.suppress_hover = true;
+        ui.hover_since = None;
+    }
+    if let Some(h) = app.get_webview_window(HINT) {
+        let _ = h.hide();
     }
     st.save_settings();
     place_tab(app);
+    let _ = app.emit("tab-dragging", false);
     let _ = app.emit("settings-changed", ());
 }
 
@@ -222,7 +289,9 @@ fn position_panel(app: &AppHandle) {
     let lw = s.panel_width as f64 + 2.0 * PANEL_MARGIN;
     let lh = (*st.panel_height.lock() + 2.0 * PANEL_MARGIN).min(wa.h / scale);
     let (pw, ph) = (lw * scale, lh * scale);
-    let gap = (GAP - PANEL_MARGIN) * scale;
+    // A panelablak (az árnyékmargóval együtt) rés nélkül, de átfedés nélkül a fül mellé kerül,
+    // így a fülre kattintás mindig a fülre esik.
+    let gap = 0.0;
     let (mut x, mut y) = match s.tab_edge.as_str() {
         "left" => (t.x + t.w + gap, t.y + t.h / 2.0 - ph * 0.3),
         "top" => (t.x + t.w / 2.0 - pw / 2.0, t.y + t.h + gap),
@@ -261,6 +330,19 @@ pub fn hide_panel(app: &AppHandle) {
     }
 }
 
+/// Kattintás a fülre: egyszerű nyit/zár váltás.
+pub fn toggle_from_tab(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    if st.panel_open.load(Ordering::Relaxed) {
+        hide_panel(app);
+        let mut ui = st.ui.lock();
+        ui.suppress_hover = true;
+        ui.hover_since = None;
+    } else {
+        show_panel(app, true);
+    }
+}
+
 pub fn toggle_panel_focused(app: &AppHandle) {
     let st = app.state::<AppState>();
     if st.panel_open.load(Ordering::Relaxed) {
@@ -271,40 +353,41 @@ pub fn toggle_panel_focused(app: &AppHandle) {
     }
 }
 
-/// A fül fölötti és a panelről lemenő egér figyelése (kb. 16-szor másodpercenként).
+/// A fül fölötti és a panelről lemenő egér figyelése, és a húzás követése.
 pub fn spawn_hover_watcher(app: AppHandle) {
     std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_millis(60));
         let st = app.state::<AppState>();
+        let dragging = st.ui.lock().dragging;
+        std::thread::sleep(Duration::from_millis(if dragging { 16 } else { 60 }));
         let s = st.settings.lock().clone();
-
-        // Húzás vége: 300 ms mozdulatlanság után tapad.
-        let snap_due = {
-            let mut ui = st.ui.lock();
-            match ui.tab_moved_at {
-                Some(t) if t.elapsed() >= Duration::from_millis(300) => {
-                    ui.tab_moved_at = None;
-                    true
-                }
-                _ => false,
-            }
-        };
-        if snap_due {
-            let a = app.clone();
-            let _ = app.run_on_main_thread(move || snap_tab(&a));
-            continue;
-        }
-        if st.ui.lock().tab_moved_at.is_some() {
-            continue;
-        }
-
         let Ok(c) = app.cursor_position() else { continue };
+
+        if dragging {
+            let released = match crate::idle::mouse_left_down() {
+                Some(down) => !down,
+                // Ha a rendszer nem mondja meg, a felület jelzi az elengedést; vészfék: 30 mp.
+                None => st.ui.lock().drag_started.map(|t| t.elapsed() > Duration::from_secs(30)).unwrap_or(true),
+            };
+            let a = app.clone();
+            if released {
+                let _ = app.run_on_main_thread(move || end_drag(&a));
+            } else {
+                let (x, y) = (c.x, c.y);
+                let _ = app.run_on_main_thread(move || drag_follow(&a, x, y));
+            }
+            continue;
+        }
+
         let tab_r = app.get_webview_window(TAB).filter(|t| t.is_visible().unwrap_or(false)).and_then(|t| window_rect(&t));
         let panel_open = st.panel_open.load(Ordering::Relaxed);
         let on_tab = tab_r.map(|r| r.contains(c.x, c.y, 1.0)).unwrap_or(false);
+        if !on_tab {
+            st.ui.lock().suppress_hover = false;
+        }
 
         if !panel_open {
-            if s.open_mode == "hover" && on_tab {
+            let suppressed = st.ui.lock().suppress_hover;
+            if s.open_mode == "hover" && on_tab && !suppressed {
                 let mut ui = st.ui.lock();
                 let since = *ui.hover_since.get_or_insert_with(Instant::now);
                 if since.elapsed() >= Duration::from_millis(s.open_delay_ms as u64) {
@@ -324,14 +407,9 @@ pub fn spawn_hover_watcher(app: AppHandle) {
         }
         let panel_r = app.get_webview_window(PANEL).and_then(|p| window_rect(&p));
         let scale = app.primary_monitor().ok().flatten().map(|m| m.scale_factor()).unwrap_or(1.0);
-        // A panelablak árnyék-margóját nem számítjuk bele, de egy kis ráhagyás marad.
-        let inside_panel = panel_r
-            .map(|r| {
-                let m = (PANEL_MARGIN - 6.0) * scale;
-                Rect { x: r.x + m, y: r.y + m, w: r.w - 2.0 * m, h: r.h - 2.0 * m }.contains(c.x, c.y, 0.0)
-            })
-            .unwrap_or(false);
-        let near_tab = tab_r.map(|r| r.contains(c.x, c.y, 12.0 * scale)).unwrap_or(false);
+        // A panelablak egésze (a keskeny árnyékmargóval) számít, így a fül és a panel között nincs holt sáv.
+        let inside_panel = panel_r.map(|r| r.contains(c.x, c.y, 0.0)).unwrap_or(false);
+        let near_tab = tab_r.map(|r| r.contains(c.x, c.y, 6.0 * scale)).unwrap_or(false);
         let inside = near_tab || inside_panel;
         let mut ui = st.ui.lock();
         if inside {

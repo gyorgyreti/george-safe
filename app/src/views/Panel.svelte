@@ -286,13 +286,13 @@
     overflow: hidden;
   }
   .frame {
-    padding: 14px;
+    padding: 10px;
   }
   .card {
     background: var(--surface);
     border: 1px solid var(--border-strong);
     border-radius: 14px;
-    box-shadow: var(--shadow);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
     display: flex;
     flex-direction: column;
     overflow: hidden;

@@ -49,11 +49,23 @@ pub fn status(st: State<AppState>) -> Status {
 fn after_unlock(app: &AppHandle) {
     let st = app.state::<AppState>();
     st.touch();
-    {
+    let purged = {
         let mut g = st.vault.lock();
-        if let Some(v) = g.as_mut() {
-            v.data.housekeeping(vault_core::now_ms());
+        match g.as_mut() {
+            Some(v) => {
+                v.data.housekeeping(vault_core::now_ms());
+                // A 0.1-es változat kukájában maradt elemek: a kuka megszűnt, ezek véglegesen törlődnek.
+                let ids: Vec<String> = v.data.entries.iter().filter(|e| e.in_trash()).map(|e| e.id.clone()).collect();
+                for id in &ids {
+                    v.data.purge(id);
+                }
+                !ids.is_empty()
+            }
+            None => false,
         }
+    };
+    if purged {
+        let _ = persist(app);
     }
     let _ = app.emit("unlocked", ());
     crate::state::write_locked_names(app);
@@ -614,9 +626,6 @@ pub fn set_settings(app: AppHandle, settings: LocalSettings) -> Res<()> {
     let st = app.state::<AppState>();
     let new = settings.sanitized();
     let old = st.settings.lock().clone();
-    if new.hotkey != old.hotkey {
-        crate::register_hotkey(&app, &new.hotkey, Some(&old.hotkey))?;
-    }
     if new.autostart != old.autostart {
         use tauri_plugin_autostart::ManagerExt;
         let al = app.autolaunch();
@@ -770,17 +779,17 @@ pub fn panel_pin(app: AppHandle, pinned: bool) {
 
 #[tauri::command]
 pub fn panel_toggle_from_tab(app: AppHandle) {
-    // Kattintás a fülre: rögzítés be/ki (hover módban), vagy nyitás/zárás (kattintásos módban).
-    let st = app.state::<AppState>();
-    let open = st.panel_open.load(std::sync::atomic::Ordering::Relaxed);
-    let pinned = st.is_pinned();
-    if open && pinned {
-        windows::hide_panel(&app);
-    } else {
-        st.pinned.store(true, std::sync::atomic::Ordering::Relaxed);
-        windows::show_panel(&app, true);
-        let _ = app.emit("pin-state", true);
-    }
+    windows::toggle_from_tab(&app);
+}
+
+#[tauri::command]
+pub fn tab_drag_start(app: AppHandle) {
+    windows::start_drag(&app);
+}
+
+#[tauri::command]
+pub fn tab_drag_end(app: AppHandle) {
+    windows::end_drag(&app);
 }
 
 #[tauri::command]

@@ -13,7 +13,7 @@
 
   const reorderable = $derived(view === 'tab' && sort === 'manual' && !query);
   const title = $derived(
-    view === 'favorites' ? 'Kedvencek' : view === 'tab' ? 'A fülön' : view === 'trash' ? 'Kuka' : view.startsWith('tag:') ? `#${view.slice(4)}` : 'Minden elem',
+    view === 'favorites' ? 'Kedvencek' : view === 'tab' ? 'A fülön' : view.startsWith('tag:') ? `#${view.slice(4)}` : 'Minden elem',
   );
 
   async function load() {
@@ -42,13 +42,6 @@
     await api.setTabOrder(ids);
   }
 
-  async function emptyTrash() {
-    const { ask } = await import('@tauri-apps/plugin-dialog');
-    if (await ask(`A kukában lévő ${items.length} bejegyzés véglegesen törlődik. Ez nem vonható vissza.`, { title: 'Kuka ürítése', kind: 'warning', okLabel: 'Végleges törlés', cancelLabel: 'Mégse' })) {
-      await api.emptyTrash();
-      load();
-    }
-  }
 </script>
 
 <section class="list" aria-label={title}>
@@ -57,14 +50,10 @@
       <Icon name="search" size={15} />
       <input bind:value={query} placeholder="Keresés: {title.toLowerCase()}" aria-label="Keresés" spellcheck="false" />
     </label>
-    {#if view !== 'trash'}
-      <button class="add" aria-label="Új bejegyzés" title="Új bejegyzés" onclick={onNew}><Icon name="plus" size={18} stroke={2.4} /></button>
-    {/if}
+    <button class="add" aria-label="Új bejegyzés" title="Új bejegyzés" onclick={onNew}><Icon name="plus" size={18} stroke={2.4} /></button>
   </div>
   {#if view === 'tab'}
     <div class="hint">{reorderable ? 'Húzd a sorokat a fülön mutatott sorrendhez.' : sort === 'alpha' ? 'Sorrend: betűrendben (Beállítások › Fül és panel)' : sort === 'recent' ? 'Sorrend: legutóbb használt elöl' : 'Keresés közben a sorrend nem módosítható.'}</div>
-  {:else if view === 'trash' && items.length}
-    <div class="hint row">A kukából 30 nap után véglegesen törlődnek. <button class="btn small danger" onclick={emptyTrash}>Kuka ürítése</button></div>
   {/if}
   {#if error}<div class="error pad">{error}</div>{/if}
   <div class="items" role="listbox" aria-label={title}>
@@ -98,7 +87,7 @@
         {#if it.on_tab && view !== 'tab'}<span class="tabmark" title="A fülön látszik"><Icon name="tab" size={14} /></span>{/if}
       </div>
     {:else}
-      <div class="empty">{query ? 'Nincs találat.' : view === 'trash' ? 'A kuka üres.' : view === 'tab' ? 'Még nincs bejegyzés a fülön.' : 'Még nincs bejegyzés.'}</div>
+      <div class="empty">{query ? 'Nincs találat.' : view === 'tab' ? 'Még nincs bejegyzés a fülön.' : 'Még nincs bejegyzés.'}</div>
     {/each}
   </div>
 </section>

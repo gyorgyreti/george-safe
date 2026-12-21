@@ -32,8 +32,11 @@ pub struct AppState {
 pub struct UiTimers {
     pub hover_since: Option<Instant>,
     pub outside_since: Option<Instant>,
-    pub tab_moved_at: Option<Instant>,
-    pub ignore_moves_until: Option<Instant>,
+    /// Kattintásos zárás után a hover addig nem nyit újra, amíg az egér el nem hagyja a fület.
+    pub suppress_hover: bool,
+    /// Éppen húzzák-e a fület
+    pub dragging: bool,
+    pub drag_started: Option<Instant>,
 }
 
 impl AppState {

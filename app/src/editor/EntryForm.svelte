@@ -5,7 +5,7 @@
   import Strength from './Strength.svelte';
   import Generator from './Generator.svelte';
 
-  let { id, onTab = false, onSaved, onCancel }: { id: string | null; onTab?: boolean; onSaved: (id: string) => void; onCancel: () => void } = $props();
+  let { id, onSaved, onCancel }: { id: string | null; onSaved: (id: string) => void; onCancel: () => void } = $props();
 
   const blank = (): Entry => ({
     id: '',
@@ -17,7 +17,7 @@
     notes: '',
     tags: [],
     favorite: false,
-    on_tab: onTab,
+    on_tab: true,
     color: '',
     custom_fields: [],
     expires: '',
@@ -37,6 +37,8 @@
   let busy = $state(false);
   let totpPreview = $state('');
   let titleEl: HTMLInputElement;
+  // Az erősségjelző csak új (most beírt vagy generált) jelszónál látszik.
+  let originalPw = $state('');
 
   const COLORS = ['', '#0F766E', '#1D4ED8', '#B45309', '#334155', '#B91C1C', '#4338CA', '#047857', '#6D28D9', '#BE185D'];
 
@@ -44,6 +46,7 @@
     if (id) {
       try {
         e = await api.getForEdit(id);
+        originalPw = e.password;
         if (!e.urls.length) e.urls = [''];
         tagText = e.tags.map((t) => `#${t}`).join(' ');
       } catch (err) {
@@ -108,7 +111,7 @@
       <button type="button" class="btn" onclick={() => (showPw = !showPw)}><Icon name={showPw ? 'eye-off' : 'eye'} />{showPw ? 'Elrejt' : 'Mutat'}</button>
       <button type="button" class="btn" onclick={() => (showGen = !showGen)}><Icon name="dice" />Generálás</button>
     </div>
-    <Strength password={e.password} />
+    {#if e.password !== originalPw}<Strength password={e.password} />{/if}
     {#if showGen}
       <div class="gen">
         <Generator

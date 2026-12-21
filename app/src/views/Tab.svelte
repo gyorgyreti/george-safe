@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { invoke } from '@tauri-apps/api/core';
   import { Menu } from '@tauri-apps/api/menu';
   import { api, on, type LocalSettings } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
@@ -11,6 +11,7 @@
   let settings = $state<LocalSettings | null>(null);
   let unlocked = $state(false);
   let open = $state(false);
+  let drag = $state(false);
   let edge = $derived(settings?.tab_edge ?? 'right');
 
   let downAt: { x: number; y: number } | null = null;
@@ -31,6 +32,7 @@
       on('locked', () => (unlocked = false)),
       on('unlocked', () => (unlocked = true)),
       on('panel-state', (v: boolean) => (open = v)),
+      on('tab-dragging', (v: boolean) => (drag = v)),
     ];
     return () => subs.forEach((p) => p.then((u) => u()));
   });
@@ -39,21 +41,23 @@
     if (e.button !== 0) return;
     downAt = { x: e.screenX, y: e.screenY };
     dragging = false;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
 
-  async function move(e: PointerEvent) {
+  function move(e: PointerEvent) {
     if (!downAt || dragging) return;
     if (Math.abs(e.screenX - downAt.x) + Math.abs(e.screenY - downAt.y) > 4) {
       dragging = true;
-      downAt = null;
-      await api.panelClose();
-      await getCurrentWindow().startDragging();
+      // A húzást a program követi: a fül mindig oda ugrik, ahová elengedéskor kerülne.
+      invoke('tab_drag_start');
     }
   }
 
   function up() {
-    if (downAt && !dragging) api.panelToggleFromTab();
+    if (dragging) invoke('tab_drag_end');
+    else if (downAt) api.panelToggleFromTab();
     downAt = null;
+    dragging = false;
   }
 
   async function menu(e: MouseEvent) {
@@ -80,7 +84,8 @@
 <div
   class="tab {edge}"
   class:open
-  style="background: {settings?.tab_color ?? '#0F172A'}; opacity: {open ? 1 : (settings?.tab_opacity ?? 0.85)}"
+  class:drag
+  style="background: {drag ? '#0F766E' : (settings?.tab_color ?? '#0F172A')}; opacity: {open || drag ? 1 : (settings?.tab_opacity ?? 0.85)}"
   role="button"
   tabindex="-1"
   aria-label="George Safe fül"
@@ -88,6 +93,7 @@
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
+  onpointercancel={up}
   oncontextmenu={menu}
 >
   <span class="icon"><Icon name={unlocked ? 'unlock' : 'lock'} size={12} stroke={2.4} /></span>
@@ -127,5 +133,9 @@
   .icon {
     display: flex;
     pointer-events: none;
+  }
+  .drag {
+    cursor: grabbing;
+    box-shadow: inset 0 0 0 2px #99f6e4;
   }
 </style>

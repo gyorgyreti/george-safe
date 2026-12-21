@@ -18,7 +18,6 @@ pub struct LocalSettings {
     pub open_mode: String,
     pub open_delay_ms: u32,
     pub close_delay_ms: u32,
-    pub hotkey: String,
     pub tab_color: String,
     pub tab_opacity: f64,
     pub panel_width: u32,
@@ -35,15 +34,11 @@ pub struct LocalSettings {
     pub theme: String,
     pub google_email: String,
     pub sync_enabled: bool,
+    /// A beállítások formátumának verziója (az alapértékek átállításához)
+    pub version: u32,
 }
 
-pub fn default_hotkey() -> String {
-    if cfg!(target_os = "macos") {
-        "Control+Super+P".into()
-    } else {
-        "Super+Shift+P".into()
-    }
-}
+pub const SETTINGS_VERSION: u32 = 2;
 
 impl Default for LocalSettings {
     fn default() -> Self {
@@ -53,9 +48,8 @@ impl Default for LocalSettings {
             tab_ratio: 0.25,
             tab_visible: true,
             open_mode: "hover".into(),
-            open_delay_ms: 150,
-            close_delay_ms: 400,
-            hotkey: default_hotkey(),
+            open_delay_ms: 0,
+            close_delay_ms: 100,
             tab_color: "#0F172A".into(),
             tab_opacity: 0.85,
             panel_width: 344,
@@ -71,6 +65,7 @@ impl Default for LocalSettings {
             theme: "light".into(),
             google_email: String::new(),
             sync_enabled: false,
+            version: SETTINGS_VERSION,
         }
     }
 }
@@ -89,6 +84,16 @@ impl LocalSettings {
     }
 
     pub fn sanitized(mut self) -> Self {
+        // 0.1 → 0.2: a régi alapértelmezett késleltetések (150/400 ms) helyett 0/100 ms.
+        if self.version < 2 {
+            if self.open_delay_ms == 150 {
+                self.open_delay_ms = 0;
+            }
+            if self.close_delay_ms == 400 {
+                self.close_delay_ms = 100;
+            }
+            self.version = SETTINGS_VERSION;
+        }
         if !["left", "right", "top", "bottom"].contains(&self.tab_edge.as_str()) {
             self.tab_edge = "right".into();
         }

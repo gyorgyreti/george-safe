@@ -65,13 +65,22 @@
     await api.setFlag(id, f, !d[f]);
   }
 
-  async function act(a: 'trash' | 'restore' | 'purge') {
-    if (a === 'purge') {
-      const { ask } = await import('@tauri-apps/plugin-dialog');
-      if (!(await ask('A bejegyzés véglegesen törlődik, minden eszközről. Ez nem vonható vissza.', { title: 'Végleges törlés', kind: 'warning', okLabel: 'Törlés', cancelLabel: 'Mégse' }))) return;
+  async function remove() {
+    if (!d) return;
+    const { ask } = await import('@tauri-apps/plugin-dialog');
+    const ok = await ask(`Biztosan törlöd ezt a bejegyzést: „${d.title}”?\n\nA törlés végleges, nem vonható vissza, és minden szinkronizált gépedről eltűnik.`, {
+      title: 'Bejegyzés törlése',
+      kind: 'warning',
+      okLabel: 'Végleges törlés',
+      cancelLabel: 'Mégse',
+    });
+    if (!ok) return;
+    try {
+      await api.action(id, 'purge');
+      onGone();
+    } catch (e) {
+      error = errText(e);
     }
-    await api.action(id, a);
-    if (a !== 'restore') onGone();
   }
 </script>
 
@@ -84,20 +93,15 @@
       <div class="avatar" style="width:48px;height:48px;font-size:20px;border-radius:12px;background:{colorFor(d.title, d.color)}">{initial(d.title)}</div>
       <div class="ht">
         <h1>{d.title}</h1>
-        <div class="muted small">Módosítva {fmtDate(d.modified)}{d.deleted ? ` · kukában ${fmtDate(d.deleted)} óta` : ''}</div>
+        <div class="muted small">Módosítva {fmtDate(d.modified)}</div>
       </div>
-      {#if d.deleted}
-        <button class="btn" onclick={() => act('restore')}><Icon name="restore" />Visszaállítás</button>
-        <button class="btn danger" onclick={() => act('purge')}>Végleges törlés</button>
-      {:else}
-        <button class="icon-btn" class:fav={d.favorite} title={d.favorite ? 'Kivétel a kedvencek közül' : 'Kedvenc'} aria-label="Kedvenc" aria-pressed={d.favorite} onclick={() => flag('favorite')}><Icon name="star" fill={d.favorite} /></button>
-        <button class="btn" onclick={onEdit}><Icon name="edit" />Szerkesztés</button>
-        <button class="icon-btn" title="Kukába" aria-label="Kukába" onclick={() => act('trash')}><Icon name="trash" /></button>
-      {/if}
+      <button class="icon-btn" class:fav={d.favorite} title={d.favorite ? 'Kivétel a kedvencek közül' : 'Kedvenc'} aria-label="Kedvenc" aria-pressed={d.favorite} onclick={() => flag('favorite')}><Icon name="star" fill={d.favorite} /></button>
+      <button class="btn" onclick={onEdit}><Icon name="edit" />Szerkesztés</button>
+      <button class="icon-btn" title="Törlés" aria-label="Törlés" onclick={remove}><Icon name="trash" /></button>
     </div>
 
     <div class="chips">
-      <button class="chip" class:accent={d.on_tab} onclick={() => flag('on_tab')} disabled={!!d.deleted} title="Kattints a módosításhoz">{d.on_tab ? 'A fülön látszik' : 'Nincs a fülön'}</button>
+      <button class="chip" class:accent={d.on_tab} onclick={() => flag('on_tab')} title="Kattints a módosításhoz">{d.on_tab ? 'A fülön látszik' : 'Nincs a fülön'}</button>
       {#each d.tags as t}<span class="chip">#{t}</span>{/each}
       {#if d.expires}<span class="chip">Lejár: {d.expires}</span>{/if}
     </div>
@@ -115,7 +119,6 @@
           <div class="l">Jelszó</div>
           <div class="v">
             <div class="mono pw">{shown.password ?? '•'.repeat(Math.min(d.password_len, 24))}</div>
-            <div class="str" style="color:{d.strength_bits < 40 ? 'var(--danger)' : d.strength_bits < 60 ? '#b45309' : 'var(--accent-ink)'}"><div class="bar"><div style="width:{Math.min(100, d.strength_bits)}%;background:currentColor"></div></div><span>{d.strength_label} · {Math.round(d.strength_bits)} bit</span></div>
           </div>
           <div class="b">
             <button class="btn small" onclick={() => toggle('password')}>{shown.password !== undefined ? 'Elrejt' : 'Mutat'}</button>
@@ -247,27 +250,6 @@
   .pw {
     font-size: 15px;
     letter-spacing: 0.06em;
-  }
-  .str {
-    white-space: nowrap;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--accent-ink);
-    font-weight: 600;
-  }
-  .bar {
-    width: 120px;
-    height: 6px;
-    border-radius: 3px;
-    background: var(--border);
-  }
-  .bar div {
-    height: 6px;
-    border-radius: 3px;
-    background: var(--accent);
   }
   .totp {
     display: flex;

@@ -34,7 +34,7 @@
   }
 
   const view = $derived(isListRoute(route) ? route || 'all' : '');
-  const isList = $derived(!route || route === 'all' || route === 'favorites' || route === 'tab' || route === 'trash' || route.startsWith('tag:'));
+  const isList = $derived(!route || route === 'all' || route === 'favorites' || route === 'tab' || route.startsWith('tag:'));
 
   async function refreshCounts() {
     try {
@@ -50,7 +50,7 @@
     if (!isListRoute(r)) selected = null;
   }
   function isListRoute(r: string) {
-    return !r || r === 'all' || r === 'favorites' || r === 'tab' || r === 'trash' || r.startsWith('tag:');
+    return !r || r === 'all' || r === 'favorites' || r === 'tab' || r.startsWith('tag:');
   }
 
   function openEntry(id: string) {
@@ -98,7 +98,6 @@
     <div class="sec">Eszközök</div>
     <button class="nav" class:active={route === 'audit'} onclick={() => go('audit')}><Icon name="shield" />Biztonsági ellenőrzés{#if counts?.findings}<span class="warn">{counts.findings}</span>{/if}</button>
     <button class="nav" class:active={route === 'generator'} onclick={() => go('generator')}><Icon name="dice" />Jelszógenerátor</button>
-    <button class="nav" class:active={view === 'trash'} onclick={() => go('trash')}><Icon name="trash" />Kuka<span>{counts?.trash || ''}</span></button>
     <div class="grow"></div>
     <div class="sync" title={status.sync.error || ''}><Icon name="cloud" size={14} />{syncText}</div>
     <button class="nav" class:active={route.startsWith('settings')} onclick={() => go('settings')}><Icon name="settings" />Beállítások</button>
@@ -122,7 +121,6 @@
       {#if editing}
         <EntryForm
           id={editing === 'new' ? null : editing}
-          onTab={view === 'tab'}
           onSaved={(id) => ((editing = null), (selected = id))}
           onCancel={() => (editing = null)}
         />

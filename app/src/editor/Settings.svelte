@@ -199,10 +199,6 @@
           <label class="range">Nyitás késleltetése: {s.open_delay_ms} ms<input type="range" min="0" max="800" step="50" bind:value={s.open_delay_ms} oninput={commit} disabled={s.open_mode === 'click'} /></label>
           <label class="range">Zárás késleltetése: {s.close_delay_ms} ms<input type="range" min="100" max="1500" step="50" bind:value={s.close_delay_ms} oninput={commit} disabled={s.open_mode === 'click'} /></label>
         </div>
-        <label class="line">Gyorsbillentyű a panel megnyitásához
-          <input class="mono" bind:value={s.hotkey} onchange={commit} placeholder="pl. Super+Shift+P" style="width:200px" />
-        </label>
-        <p class="muted small">Formátum: Super (Windows-billentyű, Macen Cmd), Control, Alt, Shift és egy betű, pluszjellel elválasztva. Üresen kikapcsolva. Ctrl+Alt kombinációt ne válassz: magyar billentyűzeten az AltGr ugyanaz.</p>
       </section>
       <section>
         <h3>A lista sorai</h3>

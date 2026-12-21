@@ -40,10 +40,10 @@ gépenkénti beállítások: `settings.json`). **Frissítés:** az új telepít�
 a meglévő széf letöltése a Google-fiókodból. Feloldás után érdemes **helyreállító kulcsot** készíteni
 (Beállítások › Biztonság): ha a mesterjelszót elfelejted, csak ezzel oldható fel a széf.
 
-**A fül:** egeret rá → kinyílik a panel (150 ms után); egér el a fülről és a panelről → bezárul (400 ms
-után). Kattintás a fülre: a panel nyitva marad (rögzítés), újabb kattintás vagy Esc zárja.
-Fogd meg és húzd: bármelyik monitor bármelyik szélére (bal, jobb, fent, lent) tapad; a helye gépenként
-mentődik. Jobb klikk a fülön: szerkesztő, zárolás, beállítások, fül elrejtése. A Beállításokban
+**A fül:** egeret rá → azonnal kinyílik a panel; egér el a fülről és a panelről → 100 ms után bezárul.
+Kattintás a fülre: nyit vagy zár. A panel rögzítő gombjával nyitva tartható.
+Fogd meg és húzd: húzás közben a fül mindig arra a szélre ugrik, ahová elengedéskor kerülne (bármelyik
+monitor bal, jobb, felső vagy alsó szélére), és a cél-él kiemelve látszik; a helye gépenként mentődik. Jobb klikk a fülön: szerkesztő, zárolás, beállítások, fül elrejtése. A Beállításokban
 kattintásra nyitás is választható.
 
 **A panel:** keresés gépelés közben; a zöld másolás ikon a jelszót másolja (pipára vált); a név alatti
@@ -51,12 +51,10 @@ szürke felhasználónévre kattintva a felhasználónév másolódik; a hatjegy
 másolódik). Billentyűzettel: ↑/↓ választ, Enter másolja a jelszót, Esc bezár. Zárolva a nevek
 látszanak, a másolás csak feloldás után működik; a panelen is feloldható.
 
-**Gyorsbillentyű:** Windowson **Win+Shift+P**, macOS-en **Ctrl+Cmd+P** – bárhonnan megnyitja a panelt,
-a kurzor a keresőben áll. Beállítások › Fül és panel alatt módosítható vagy kikapcsolható.
-
 **A szerkesztő:** bejegyzések felvétele, szerkesztése (felhasználónév, jelszó, több webcím, 2FA-kulcs,
 megjegyzés, egyedi és rejtett mezők, címkék, lejárati dátum, szín), kedvencek, „A fülön látszik”
-jelölés; A fülön nézetben húzással állítható a sorrend. Kuka (30 napig visszaállítható), jelszóelőzmények,
+jelölés (új bejegyzésnél alapból be van kapcsolva); A fülön nézetben húzással állítható a sorrend.
+Törlés megerősítéssel (végleges, és minden szinkronizált gépről eltűnik), jelszóelőzmények,
 jelszógenerátor (karakteres és jelmondatos), biztonsági ellenőrzés (gyenge, ismételt, régi, lejárt
 jelszavak, és kiszivárgás-ellenőrzés a Have I Been Pwned alapján), titkosított mentés és CSV-export.
 
