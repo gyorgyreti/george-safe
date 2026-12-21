@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "george-safe"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -1594,7 +1594,7 @@ dependencies = [
 
 [[package]]
 name = "george-safe-bridge"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "serde_json",
  "tokio",
@@ -4643,7 +4643,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-gs-bubble"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "tauri",
  "tauri-plugin",
@@ -5288,7 +5288,7 @@ dependencies = [
 
 [[package]]
 name = "vault-core"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "argon2",
  "base64 0.22.1",

@@ -6,6 +6,10 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 - **Beállítások:** minden mentéskor lejjebb ugrik a tartalom (valószínűleg a felül megjelenő „mentve” üzenet tolja le).
 
+## Kész (0.6.2)
+
+- **Elakadt frissítés:** a telepítő nem tudta felülírni a Chrome által futtatott böngészőhidat; most telepítés és eltávolítás előtt leállítja.
+
 ## Kész (0.6.1)
 
 - **Chrome-párosítás Windowson:** a böngészőhíd az első válasz után elakadt; most aszinkron csővel megy, a párosítás működik.
