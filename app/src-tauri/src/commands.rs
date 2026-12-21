@@ -860,6 +860,51 @@ pub fn remove_recovery_key(app: AppHandle) -> Res<()> {
     persist(&app)
 }
 
+// ---------------------------------------------------------------------------
+// Kiválasztott fájlok olvasása és írása. Androidon a párbeszédablak nem elérési utat,
+// hanem content:// címet ad, ezt a fájl-bővítmény tudja megnyitni.
+// ---------------------------------------------------------------------------
+
+fn picked_name(p: &tauri_plugin_dialog::FilePath) -> String {
+    use tauri_plugin_dialog::FilePath;
+    match p {
+        FilePath::Path(path) => path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+        // A content:// cím nem árulja el a fájl nevét.
+        FilePath::Url(_) => "kiválasztott fájl".into(),
+    }
+}
+
+fn read_picked(app: &AppHandle, p: &tauri_plugin_dialog::FilePath, max: u64, too_big: &str) -> Res<zeroize::Zeroizing<Vec<u8>>> {
+    use tauri_plugin_dialog::FilePath;
+    use tauri_plugin_fs::FsExt;
+    if let FilePath::Path(path) = p {
+        let meta = std::fs::metadata(path).map_err(|e| format!("A fájl nem olvasható: {e}"))?;
+        if meta.len() > max {
+            return Err(too_big.into());
+        }
+    }
+    let bytes = zeroize::Zeroizing::new(app.fs().read(p.clone()).map_err(|e| format!("A fájl nem olvasható: {e}"))?);
+    if bytes.len() as u64 > max {
+        return Err(too_big.into());
+    }
+    Ok(bytes)
+}
+
+fn write_picked(app: &AppHandle, p: tauri_plugin_dialog::FilePath, bytes: &[u8]) -> Res<()> {
+    use std::io::Write;
+    use tauri_plugin_dialog::FilePath;
+    use tauri_plugin_fs::{FsExt, OpenOptions};
+    match p {
+        FilePath::Path(path) => crate::store::write_atomic(&path, bytes, false).map_err(|e| format!("A fájl nem írható: {e}")),
+        url => {
+            let mut o = OpenOptions::new();
+            o.write(true).create(true).truncate(true);
+            let mut f = app.fs().open(url, o).map_err(|e| format!("A fájl nem írható: {e}"))?;
+            f.write_all(bytes).and_then(|_| f.flush()).map_err(|e| format!("A fájl nem írható: {e}"))
+        }
+    }
+}
+
 /// kind: backup (titkosított másolat) | csv (titkosítatlan!). A célfájlt a Rust oldali párbeszédablak kéri be.
 #[tauri::command]
 pub async fn export(app: AppHandle, kind: String) -> Res<bool> {
@@ -874,13 +919,16 @@ pub async fn export(app: AppHandle, kind: String) -> Res<bool> {
         "csv" => (format!("george-safe-{day}.csv"), "CSV", "csv"),
         _ => return Err("Ismeretlen exportformátum.".into()),
     };
-    let picked = app.dialog().file().set_file_name(&name).add_filter(filter, &[ext]).blocking_save_file();
-    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(false) };
+    let mut dlg = app.dialog().file().set_file_name(&name);
+    if cfg!(desktop) {
+        dlg = dlg.add_filter(filter, &[ext]);
+    }
+    let Some(path) = dlg.blocking_save_file() else { return Ok(false) };
     let bytes = with_vault(&st, |v| match kind.as_str() {
         "backup" => v.to_bytes().map_err(err),
         _ => Ok(vault_core::export_csv(&v.data).into_bytes()),
     })?;
-    crate::store::write_atomic(&path, &bytes, false).map_err(|e| format!("A fájl nem írható: {e}"))?;
+    write_picked(&app, path, &bytes)?;
     Ok(true)
 }
 
@@ -903,20 +951,14 @@ pub async fn import_pick(app: AppHandle) -> Res<Option<ImportFile>> {
     if !st.is_unlocked() {
         return Err("A széf zárolva van.".into());
     }
-    let picked = app
-        .dialog()
-        .file()
-        .add_filter("Jelszókezelő-export", &["csv", "json", "kdbx", "txt"])
-        .add_filter("Minden fájl", &["*"])
-        .blocking_pick_file();
-    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
-    let meta = std::fs::metadata(&path).map_err(|e| format!("A fájl nem olvasható: {e}"))?;
-    if meta.len() > 50 * 1024 * 1024 {
-        return Err("A fájl túl nagy (legfeljebb 50 MB).".into());
+    let mut dlg = app.dialog().file();
+    if cfg!(desktop) {
+        dlg = dlg.add_filter("Jelszókezelő-export", &["csv", "json", "kdbx", "txt"]).add_filter("Minden fájl", &["*"]);
     }
-    let bytes = zeroize::Zeroizing::new(std::fs::read(&path).map_err(|e| format!("A fájl nem olvasható: {e}"))?);
+    let Some(path) = dlg.blocking_pick_file() else { return Ok(None) };
+    let bytes = read_picked(&app, &path, 50 * 1024 * 1024, "A fájl túl nagy (legfeljebb 50 MB).")?;
     let kind = vault_core::importer::detect(&bytes);
-    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let name = picked_name(&path);
     *st.import.lock() = Some(crate::state::ImportJob { bytes, parsed: None });
     Ok(Some(ImportFile { name, kind }))
 }
@@ -1052,13 +1094,13 @@ pub async fn sync_resolve(app: AppHandle, keep: String) -> Res<()> {
 #[tauri::command]
 pub async fn install_google_client(app: AppHandle) -> Res<bool> {
     use tauri_plugin_dialog::DialogExt;
-    let picked = app.dialog().file().add_filter("Google OAuth-kliens", &["json"]).blocking_pick_file();
-    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(false) };
-    let meta = std::fs::metadata(&path).map_err(|e| format!("A fájl nem olvasható: {e}"))?;
-    if meta.len() > 64 * 1024 {
-        return Err("Ez nem Google OAuth-kliensfájl (túl nagy).".into());
+    let mut dlg = app.dialog().file();
+    if cfg!(desktop) {
+        dlg = dlg.add_filter("Google OAuth-kliens", &["json"]);
     }
-    let raw = std::fs::read_to_string(&path).map_err(|e| format!("A fájl nem olvasható: {e}"))?;
+    let Some(path) = dlg.blocking_pick_file() else { return Ok(false) };
+    let bytes = read_picked(&app, &path, 64 * 1024, "Ez nem Google OAuth-kliensfájl (túl nagy).")?;
+    let raw = String::from_utf8(bytes.to_vec()).map_err(|_| "Ez nem Google OAuth-kliensfájl.".to_string())?;
     crate::sync::install_client_file(&app, &raw)?;
     Ok(true)
 }

@@ -281,4 +281,16 @@
   .hrow .mono {
     flex: 1;
   }
+  @media (max-width: 760px) {
+    .detail {
+      padding: 18px 16px 32px;
+    }
+    .f {
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: 4px;
+    }
+    .l {
+      grid-column: 1 / -1;
+    }
+  }
 </style>

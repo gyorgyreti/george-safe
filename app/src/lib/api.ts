@@ -1,6 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
+/** Telefonon (Android) fut-e: ott nincs fül, panel, böngészőhíd és automatikus indítás. */
+export const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+
 export interface SyncStatus {
   client_configured: boolean;
   signed_in: boolean;
