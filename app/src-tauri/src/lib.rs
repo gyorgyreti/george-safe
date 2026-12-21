@@ -1,6 +1,7 @@
 //! George Safe asztali alkalmazás.
 
 mod biometric;
+mod bridge;
 mod clipboard;
 mod commands;
 mod idle;
@@ -153,6 +154,8 @@ pub fn run() {
             spawn_guard(handle.clone());
             sync::spawn(handle.clone());
             updater::spawn(handle.clone());
+            bridge::listen(&handle);
+            bridge::apply(&handle);
 
             let autostarted = std::env::args().any(|a| a == "--autostart");
             let exists = handle.state::<AppState>().vault_path.exists();
@@ -228,6 +231,9 @@ pub fn run() {
             commands::update_check,
             commands::update_pending,
             commands::update_install,
+            commands::browser_info,
+            commands::browser_unpair,
+            commands::browser_open_dir,
         ])
         .build(tauri::generate_context!())
         .expect("a George Safe nem indult el")

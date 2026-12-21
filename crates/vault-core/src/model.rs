@@ -58,6 +58,12 @@ pub struct Entry {
     pub history: Vec<HistoryItem>,
     /// Legutóbbi másolás ideje ezen vagy másik gépen (a „legutóbb használt” rendezéshez)
     pub last_used: i64,
+    /// Az `urls` elemeinek egyezési módja azonos sorrendben: domain | url | exact (hiányzó = domain).
+    pub url_modes: Vec<String>,
+    /// A böngészőbővítmény betöltéskor magától kitölti az illeszkedő oldalon.
+    pub autofill: bool,
+    /// Kitöltés után el is küldi az űrlapot (csak az autofill mellett).
+    pub autologin: bool,
 }
 
 impl Entry {
@@ -136,6 +142,10 @@ pub struct SharedSettings {
     pub generator: GeneratorSettings,
     /// Ennyi naponként kéri a mesterjelszót a gyors feloldás mellett is
     pub quick_unlock_days: u32,
+    /// A böngészőbővítmény ezeken az oldalakon semmit nem csinál.
+    pub autofill_exclusions: Vec<crate::autofill::UrlRule>,
+    /// Ezeken az oldalakon nem ajánlja fel a jelszó mentését.
+    pub never_save: Vec<crate::autofill::UrlRule>,
     pub modified: i64,
 }
 
@@ -146,6 +156,8 @@ impl Default for SharedSettings {
             tab_sort: "manual".into(),
             generator: GeneratorSettings::default(),
             quick_unlock_days: 14,
+            autofill_exclusions: vec![],
+            never_save: vec![],
             modified: 0,
         }
     }

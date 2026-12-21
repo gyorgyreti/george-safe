@@ -2,6 +2,7 @@
 //! generátor, TOTP és biztonsági ellenőrzés. Platformfüggetlen, hálózat nélkül.
 
 pub mod audit;
+pub mod autofill;
 pub mod crypto;
 pub mod generator;
 pub mod importer;

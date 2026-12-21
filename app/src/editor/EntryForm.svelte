@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errText, colorFor, initial, type Entry } from '../lib/api';
+  import { api, errText, colorFor, initial, type Entry, type UrlMode } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Strength from './Strength.svelte';
   import Generator from './Generator.svelte';
 
-  let { id, onSaved, onCancel }: { id: string | null; onSaved: (id: string) => void; onCancel: () => void } = $props();
+  let { id, url = '', onSaved, onCancel }: { id: string | null; url?: string; onSaved: (id: string) => void; onCancel: () => void } = $props();
 
   const blank = (): Entry => ({
     id: '',
@@ -27,7 +27,25 @@
     deleted: 0,
     history: [],
     last_used: 0,
+    url_modes: [],
+    autofill: false,
+    autologin: false,
   });
+
+  const MODES: { v: UrlMode; label: string; hint: string }[] = [
+    { v: 'domain', label: 'Domain', hint: 'A domain minden oldala, aldomainekkel (aldomainen csak kattintásra tölt ki)' },
+    { v: 'url', label: 'URL', hint: 'Ez a cím; a ? és # utáni rész bármi lehet' },
+    { v: 'exact', label: 'Teljes egyezés', hint: 'Pontosan ez a cím, paraméterekkel együtt' },
+  ];
+
+  function addUrl() {
+    e.urls = [...e.urls, ''];
+    e.url_modes = [...e.url_modes.slice(0, e.urls.length - 1), 'domain'];
+  }
+  function removeUrl(i: number) {
+    e.urls = e.urls.filter((_, j) => j !== i);
+    e.url_modes = e.url_modes.filter((_, j) => j !== i);
+  }
 
   let e = $state<Entry>(blank());
   let tagText = $state('');
@@ -43,11 +61,20 @@
   const COLORS = ['', '#0F766E', '#1D4ED8', '#B45309', '#334155', '#B91C1C', '#4338CA', '#047857', '#6D28D9', '#BE185D'];
 
   onMount(async () => {
+    if (!id && url) {
+      e.urls = [url];
+      e.url_modes = ['url'];
+      e.autofill = true;
+      try {
+        e.title = new URL(url).hostname.replace(/^www\./, '');
+      } catch {}
+    }
     if (id) {
       try {
         e = await api.getForEdit(id);
         originalPw = e.password;
         if (!e.urls.length) e.urls = [''];
+        e.url_modes = e.urls.map((_, i) => e.url_modes?.[i] ?? 'domain');
         tagText = e.tags.map((t) => `#${t}`).join(' ');
       } catch (err) {
         error = errText(err);
@@ -130,10 +157,19 @@
     {#each e.urls as _, i}
       <div class="pwrow">
         <input bind:value={e.urls[i]} placeholder="https://" spellcheck="false" aria-label="Webcím {i + 1}" />
-        {#if e.urls.length > 1}<button type="button" class="icon-btn" aria-label="Webcím törlése" onclick={() => (e.urls = e.urls.filter((_, j) => j !== i))}><Icon name="x" /></button>{/if}
+        <select class="mode" bind:value={e.url_modes[i]} aria-label="Egyezési mód {i + 1}" title={MODES.find((m) => m.v === (e.url_modes[i] ?? 'domain'))?.hint}>
+          {#each MODES as m}<option value={m.v}>{m.label}</option>{/each}
+        </select>
+        {#if e.urls.length > 1}<button type="button" class="icon-btn" aria-label="Webcím törlése" onclick={() => removeUrl(i)}><Icon name="x" /></button>{/if}
       </div>
     {/each}
-    <button type="button" class="linkbtn" onclick={() => (e.urls = [...e.urls, ''])}>+ További webcím</button>
+    <button type="button" class="linkbtn" onclick={addUrl}>+ További webcím</button>
+    <small class="muted">{MODES.find((m) => m.v === (e.url_modes[0] ?? 'domain'))?.hint}</small>
+  </div>
+
+  <div class="checks">
+    <label title="A Chrome-bővítmény az illeszkedő oldalon betöltéskor kitölti a mezőket"><input type="checkbox" bind:checked={e.autofill} onchange={() => { if (!e.autofill) e.autologin = false; }} />Automatikus kitöltés a böngészőben</label>
+    <label title="Kitöltés után el is küldi az űrlapot (például Entert nyom)" class:dim={!e.autofill}><input type="checkbox" bind:checked={e.autologin} disabled={!e.autofill} />Automatikus belépés</label>
   </div>
 
   <label class="field">
@@ -187,6 +223,13 @@
 </form>
 
 <style>
+  .mode {
+    flex: none;
+    width: 150px;
+  }
+  .dim {
+    opacity: 0.55;
+  }
   .form {
     padding: 28px 36px;
     display: flex;

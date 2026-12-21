@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="ui.css" />
+    <style>
+      body { width: 340px; padding: 0; }
+      .card { border: 0; border-radius: 0; box-shadow: none; }
+      .search { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+      .search input { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+      .sec { padding: 8px 10px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+      .row { display: flex; align-items: center; }
+      .row .item { flex: 1; min-width: 0; }
+      .row .tools { display: flex; gap: 4px; padding-right: 10px; }
+      .note { padding: 4px 10px 8px; color: var(--muted); font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <div class="card" id="root"></div>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

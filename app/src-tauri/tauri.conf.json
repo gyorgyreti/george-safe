@@ -4,9 +4,9 @@
   "version": "0.4.3",
   "identifier": "hu.gyorgyreti.georgesafe",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "npm run bridge && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run bridge:release && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -55,6 +55,12 @@
     },
     "macOS": {
       "minimumSystemVersion": "11.0"
+    },
+    "externalBin": [
+      "binaries/george-safe-bridge"
+    ],
+    "resources": {
+      "../../extension/": "extension/"
     },
     "createUpdaterArtifacts": true
   },
