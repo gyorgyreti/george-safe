@@ -375,12 +375,12 @@ const handlers = {
     if (trusted && !r.excluded) {
       const autos = r.entries.filter((e) => e.auto);
       if (autos.length === 1) auto = autos[0];
-      else if (autos.length > 1) {
-        const c = await lastChoice(url);
-        auto = autos.find((e) => e.id === c) || null;
-      }
+      // Több fiók: ugyanabban a belépésben (pl. a jelszó lépésénél) a már választottal megyünk tovább,
+      // különben a mezőnél választót mutatunk.
+      else if (autos.length > 1) auto = autos.find((e) => e.id === m.prefer) || null;
     }
-    return { state, entries: r.entries, excluded: !!r.excluded, inline_popup: settings.inline_popup, auto: auto && { id: auto.id, autologin: auto.autologin } };
+    const choose = !auto && trusted && !r.excluded && r.entries.filter((e) => e.auto).length > 1;
+    return { state, entries: r.entries, excluded: !!r.excluded, inline_popup: settings.inline_popup, auto: auto && { id: auto.id, autologin: auto.autologin }, choose };
   },
   async autofill(m, sender) {
     return fillFor(sender, m.entry, { auto: true, autologin: !!m.autologin, stage: String(m.stage || '').slice(0, 8) });
@@ -413,7 +413,9 @@ const handlers = {
   },
   async inlineOpen(m, sender) {
     if (!sender.tab) return {};
-    const token = newToken({ kind: 'inline', field: m.field, tabId: sender.tab.id, frameId: sender.frameId, url: sender.url, trusted: frameTrusted(sender) });
+    const trusted = frameTrusted(sender);
+    const chooser = !!m.chooser && trusted;
+    const token = newToken({ kind: 'inline', field: m.field, tabId: sender.tab.id, frameId: sender.frameId, url: sender.url, trusted, chooser, stage: String(m.stage || '').slice(0, 8) });
     return { token };
   },
   async generated(m, sender) {
@@ -430,14 +432,26 @@ const handlers = {
     const r = await match(t.url);
     let entries = r.entries;
     if (t.field === 'otp') entries = entries.filter((e) => e.has_totp);
-    return { state, field: t.field, site: siteOf(t.url), entries, excluded: !!r.excluded };
+    if (t.chooser) {
+      // Automatikus kitöltésre beállított fiókok, elöl a legutóbb választott.
+      const c = await lastChoice(t.url);
+      entries = entries.filter((e) => e.auto).sort((a, b) => (b.id === c) - (a.id === c));
+    }
+    return { state, field: t.field, site: siteOf(t.url), entries, excluded: !!r.excluded, chooser: !!t.chooser };
   },
   async inlinePick(m) {
     const t = tokens.get(m.token);
     if (!t) return { error: 'gone' };
-    const res = await fillFor({ url: t.url, tab: { id: t.tabId }, frameId: t.frameId }, m.entry, {});
+    let opts = {};
+    if (t.chooser) {
+      // A választóból indított kitöltés úgy folytatódik, mint az automatikus (belépéssel, ha be van állítva).
+      const e = (await match(t.url)).entries.find((x) => x.id === m.entry);
+      opts = { auto: true, autologin: !!e?.autologin, stage: t.stage };
+    }
+    const res = await fillFor({ url: t.url, tab: { id: t.tabId }, frameId: t.frameId }, m.entry, opts);
     await rememberChoice(t.url, m.entry);
-    await chrome.tabs.sendMessage(t.tabId, { type: 'gs-fill', creds: res.creds, only: t.field === 'otp' ? 'otp' : null }, { frameId: t.frameId });
+    tokens.delete(m.token);
+    await chrome.tabs.sendMessage(t.tabId, { type: 'gs-fill', creds: res.creds, only: t.field === 'otp' ? 'otp' : null, entry: m.entry, submit: !!res.submit }, { frameId: t.frameId });
     return { ok: true };
   },
   async inlineGenerate(m) {

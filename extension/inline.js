@@ -30,7 +30,11 @@ async function render() {
         }, info.field === 'otp' ? el('span', { class: 'user', text: '2FA-kód' }) : null),
       );
     }
-    if (info.entries.length) root.append(list);
+    if (info.entries.length) {
+      if (info.chooser) root.append(el('div', { class: 'ask', text: 'Melyik fiókkal lépjek be?' }));
+      root.append(list);
+      if (info.chooser) countdown(info.entries[0]);
+    }
     if (info.field === 'new') {
       root.append(
         el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Erős jelszó generálása', onclick: () => bg({ type: 'inlineGenerate', token }).then((r) => r.error && showError(r.error)) })),
@@ -46,6 +50,36 @@ async function render() {
     );
   }
   resize();
+}
+
+// Választó: ha 10 mp alatt nem választasz, az első fiókkal megy tovább. Bármilyen
+// mozdulat a választóban (kattintás, billentyű, egér) leállítja a visszaszámlálást.
+let tick = null;
+let stopped = false;
+function countdown(first) {
+  clearInterval(tick);
+  if (stopped) return;
+  let left = 10;
+  const line = el('div', { class: 'muted small countdown' });
+  const show = () => (line.textContent = `${left} mp múlva: ${first.title}`);
+  show();
+  root.append(line);
+  const stop = () => {
+    clearInterval(tick);
+    tick = null;
+    stopped = true;
+    line.textContent = 'Válassz a listából.';
+    for (const t of ['pointerdown', 'keydown', 'pointermove']) removeEventListener(t, stop, true);
+  };
+  for (const t of ['pointerdown', 'keydown', 'pointermove']) addEventListener(t, stop, true);
+  tick = setInterval(async () => {
+    left -= 1;
+    if (left > 0) return show();
+    clearInterval(tick);
+    tick = null;
+    const r = await bg({ type: 'inlinePick', token, entry: first.id });
+    if (r.error && r.error !== 'gone') showError(r.error);
+  }, 1000);
 }
 
 function showError(t) {

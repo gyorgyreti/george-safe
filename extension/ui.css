@@ -166,3 +166,14 @@ body {
   color: #dc2626;
   padding: 0 10px 8px;
 }
+
+/* Fiókválasztó (több illeszkedő fiók) */
+.ask {
+  padding: 6px 12px 2px;
+  font-weight: 600;
+}
+.countdown {
+  padding: 4px 12px 8px;
+  font-size: 12px;
+  color: #64748b;
+}
