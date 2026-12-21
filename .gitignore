@@ -6,3 +6,4 @@ app/src-tauri/target/
 google_client.json
 *.gsafe
 .DS_Store
+app/src-tauri/binaries/

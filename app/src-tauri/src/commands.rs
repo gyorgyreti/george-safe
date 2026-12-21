@@ -274,7 +274,7 @@ fn summary(e: &Entry) -> Summary {
     }
 }
 
-fn with_vault<T>(st: &AppState, f: impl FnOnce(&mut Vault) -> Res<T>) -> Res<T> {
+pub(crate) fn with_vault<T>(st: &AppState, f: impl FnOnce(&mut Vault) -> Res<T>) -> Res<T> {
     let mut g = st.vault.lock();
     let v = g.as_mut().ok_or("A széf zárolva van.")?;
     st.touch();
@@ -438,7 +438,16 @@ pub fn save_entry(app: AppHandle, input: SaveInput) -> Res<String> {
         if !e.totp.trim().is_empty() {
             totp::parse(&e.totp).map_err(err)?;
         }
-        e.urls = e.urls.into_iter().map(|u| u.trim().to_string()).filter(|u| !u.is_empty()).collect();
+        {
+            // Az URL-ek és a hozzájuk tartozó egyezési módok együtt maradnak.
+            let modes = std::mem::take(&mut e.url_modes);
+            let pairs: Vec<(String, String)> = e.urls.iter().enumerate().map(|(i, u)| (u.trim().to_string(), modes.get(i).cloned().unwrap_or_default())).filter(|(u, _)| !u.is_empty()).collect();
+            e.urls = pairs.iter().map(|(u, _)| u.clone()).collect();
+            e.url_modes = vault_core::autofill::align_modes(&e.urls, &pairs.into_iter().map(|(_, m)| m).collect::<Vec<_>>());
+        }
+        if !e.autofill {
+            e.autologin = false;
+        }
         e.tags = {
             let mut t: Vec<String> = e.tags.into_iter().map(|t| t.trim().trim_start_matches('#').to_string()).filter(|t| !t.is_empty()).collect();
             t.sort();
@@ -722,6 +731,9 @@ pub fn set_settings(app: AppHandle, settings: LocalSettings) -> Res<()> {
         s.sync_enabled = sync;
     }
     st.save_settings();
+    if new.browser_enabled != old.browser_enabled {
+        crate::bridge::apply(&app);
+    }
     if let Some(tab) = app.get_webview_window(windows::TAB) {
         if new.tab_visible {
             let _ = tab.show();
@@ -1040,4 +1052,37 @@ pub fn update_pending(app: AppHandle) -> Option<crate::updater::UpdateInfo> {
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Res<()> {
     crate::updater::install(app).await
+}
+
+#[derive(Serialize)]
+pub struct BrowserInfo {
+    pub extension_dir: String,
+    pub extension_id: &'static str,
+    pub pairings: Vec<crate::bridge::Pairing>,
+}
+
+#[tauri::command]
+pub fn browser_info(app: AppHandle) -> BrowserInfo {
+    let st = app.state::<AppState>();
+    BrowserInfo {
+        extension_dir: crate::bridge::extension_dir(&app).to_string_lossy().to_string(),
+        extension_id: crate::bridge::EXTENSION_ID,
+        pairings: crate::bridge::load_pairings(&st.data_dir),
+    }
+}
+
+#[tauri::command]
+pub fn browser_unpair(app: AppHandle, key_hash: String) {
+    let st = app.state::<AppState>();
+    crate::bridge::remove_pairing(&st.data_dir, &key_hash);
+}
+
+/// A bővítmény mappájának megnyitása a fájlkezelőben (a Chrome-ba innen kell betölteni).
+#[tauri::command]
+pub fn browser_open_dir(app: AppHandle) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    crate::bridge::install_extension_files(&app)?;
+    let dir = crate::bridge::extension_dir(&app);
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(err)
 }

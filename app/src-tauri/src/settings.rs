@@ -34,6 +34,12 @@ pub struct LocalSettings {
     pub theme: String,
     pub google_email: String,
     pub sync_enabled: bool,
+    /// Chrome-bővítmény: a kapcsolat engedélyezve (regisztráció és helyi csatorna)
+    pub browser_enabled: bool,
+    /// Felugró ablak a fókuszba kerülő kitölthető mezőknél
+    pub browser_inline_popup: bool,
+    /// Automatikus kitöltésre beállított oldalon kérdés nélkül elindítja az appot
+    pub browser_launch_auto: bool,
     /// A beállítások formátumának verziója (az alapértékek átállításához)
     pub version: u32,
 }
@@ -65,6 +71,9 @@ impl Default for LocalSettings {
             theme: "light".into(),
             google_email: String::new(),
             sync_enabled: false,
+            browser_enabled: false,
+            browser_inline_popup: true,
+            browser_launch_auto: false,
             version: SETTINGS_VERSION,
         }
     }

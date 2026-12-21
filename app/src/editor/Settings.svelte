@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, on, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus, type ImportFile, type ImportPlan, type QuickStatus } from '../lib/api';
+  import { api, on, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus, type ImportFile, type ImportPlan, type QuickStatus, type BrowserInfo, type UrlMode } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Generator from './Generator.svelte';
   import Strength from './Strength.svelte';
@@ -42,6 +42,7 @@
     ['security', 'Biztonság'],
     ['generator', 'Generátor'],
     ['sync', 'Szinkron'],
+    ['browser', 'Böngésző'],
     ['import', 'Import'],
     ['export', 'Export és mentés'],
     ['about', 'Névjegy'],
@@ -56,6 +57,41 @@
       on('quick-unlock-reset', () => ((quickReset = true), loadQuick())),
     ];
     return () => subs.forEach((p) => p.then((u) => u()));
+  });
+
+  // Chrome-bővítmény
+  let browser = $state<BrowserInfo | null>(null);
+  let newExcl = $state('');
+  async function loadBrowser() {
+    try {
+      browser = await api.browserInfo();
+    } catch (e) {
+      error = errText(e);
+    }
+  }
+  async function openExtDir() {
+    try {
+      await api.browserOpenDir();
+    } catch (e) {
+      error = errText(e);
+    }
+  }
+  async function unpair(h: string) {
+    await api.browserUnpair(h);
+    await loadBrowser();
+  }
+  function addRule(list: 'autofill_exclusions' | 'never_save', url: string, mode: UrlMode = 'domain') {
+    if (!shared || !url.trim()) return;
+    shared[list] = [...shared[list], { url: url.trim(), mode }];
+    commitShared();
+  }
+  function removeRule(list: 'autofill_exclusions' | 'never_save', i: number) {
+    if (!shared) return;
+    shared[list] = shared[list].filter((_, j) => j !== i);
+    commitShared();
+  }
+  $effect(() => {
+    if (page === 'browser') loadBrowser();
   });
 
   async function load() {
@@ -441,6 +477,60 @@
           <p class="muted small">Helyi módosítás után kb. 1 másodpercen belül feltölt, és 10 másodpercenként megnézi a Drive-ot. Ha ugyanazt a bejegyzést két gépen is módosítod, a később módosított marad meg, a másik jelszava a jelszóelőzményekbe kerül. A fül helye és a gépenkénti beállítások nem szinkronizálódnak.</p>
         {/if}
       </section>
+    {:else if s && page === 'browser'}
+      <h2>Böngésző</h2>
+      <p class="muted">A George Safe Chrome-bővítménye a megadott oldalakon kitölti a belépőmezőket, kérésre be is lép, és felajánlja az új jelszavak mentését. Saját adatot nem tárol: mindent ettől az apptól kér, ezért ennek futnia kell.</p>
+      <section>
+        <label class="check"><input type="checkbox" bind:checked={s.browser_enabled} onchange={() => { commit(); setTimeout(loadBrowser, 600); }} />Chrome-bővítmény engedélyezése ezen a gépen</label>
+        {#if s.browser_enabled}
+          <label class="check"><input type="checkbox" bind:checked={s.browser_inline_popup} onchange={commit} />Felugró ablak a fókuszba kerülő belépőmezőknél</label>
+          <label class="check"><input type="checkbox" bind:checked={s.browser_launch_auto} onchange={commit} />Ha az app nem fut, automatikus kitöltésre beállított oldalon kérdés nélkül induljon el</label>
+        {/if}
+      </section>
+      {#if s.browser_enabled}
+        <section>
+          <h3>A bővítmény telepítése</h3>
+          <ol class="steps">
+            <li>Nyisd meg a Chrome-ban a <span class="mono">chrome://extensions</span> oldalt, és kapcsold be jobb felül a <strong>Fejlesztői módot</strong>.</li>
+            <li>Kattints a <strong>Kicsomagolt bővítmény betöltése</strong> gombra, és válaszd ki ezt a mappát:<br /><span class="mono small">{browser?.extension_dir ?? ''}</span></li>
+            <li>Kattints a bővítmény ikonjára a Chrome-ban, és engedélyezd a párosítást az appban megjelenő ablakban.</li>
+          </ol>
+          <div class="btns"><button class="btn" onclick={openExtDir}>Mappa megnyitása</button></div>
+          <p class="muted small">A fejlesztői módnak bekapcsolva kell maradnia. Az app frissítésekor a bővítmény is frissül, és magától újratölti magát.</p>
+        </section>
+        <section>
+          <h3>Párosított böngészők</h3>
+          {#if browser?.pairings.length}
+            {#each browser.pairings as p}
+              <div class="line"><span>{p.name} · párosítva {new Date(p.created).toLocaleDateString('hu-HU')}{p.last_seen ? `, utoljára ${fmtAgo(p.last_seen)}` : ''}</span><button class="btn" onclick={() => unpair(p.key_hash)}>Visszavonás</button></div>
+            {/each}
+          {:else}
+            <p class="muted">Még nincs párosított böngésző.</p>
+          {/if}
+        </section>
+        {#if shared}
+          <section>
+            <h3>Kizárt oldalak</h3>
+            <p class="muted small">Ezeken az oldalakon (aldomainekkel együtt) a bővítmény semmit nem csinál. Minden gépeden érvényes.</p>
+            {#each shared.autofill_exclusions as r, i}
+              <div class="line"><span class="mono">{r.url}</span><button class="btn" onclick={() => removeRule('autofill_exclusions', i)}>Törlés</button></div>
+            {/each}
+            <form class="line" onsubmit={(e) => { e.preventDefault(); addRule('autofill_exclusions', newExcl); newExcl = ''; }}>
+              <input bind:value={newExcl} placeholder="pelda.hu" spellcheck="false" aria-label="Kizárandó domain" />
+              <button class="btn" disabled={!newExcl.trim()}>Hozzáadás</button>
+            </form>
+          </section>
+          {#if shared.never_save.length}
+            <section>
+              <h3>Mentés nélküli oldalak</h3>
+              <p class="muted small">Ezeken az oldalakon a bővítmény nem ajánlja fel a jelszó mentését.</p>
+              {#each shared.never_save as r, i}
+                <div class="line"><span class="mono">{r.url}</span><button class="btn" onclick={() => removeRule('never_save', i)}>Törlés</button></div>
+              {/each}
+            </section>
+          {/if}
+        {/if}
+      {/if}
     {:else if page === 'import'}
       <h2>Import</h2>
       <section>
@@ -695,5 +785,17 @@
     padding: 10px 14px;
     background: var(--danger-bg);
     border-radius: 9px;
+  }
+  .steps {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    line-height: 1.5;
+  }
+  .steps .mono {
+    font-family: ui-monospace, Consolas, monospace;
+    word-break: break-all;
   }
 </style>

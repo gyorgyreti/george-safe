@@ -16,6 +16,21 @@
   let selected = $state<string | null>(null);
   let editing = $state<string | null>(null); // bejegyzés-azonosító vagy 'new'
   let listKey = $state(0);
+  // A böngészőbővítményből: „new:<cím>” új bejegyzés az oldalhoz, „entry:<id>” egy bejegyzés.
+  let newUrl = $state('');
+  $effect(() => {
+    if (route.startsWith('new:')) {
+      newUrl = route.slice(4);
+      route = 'all';
+      selected = null;
+      editing = 'new';
+    } else if (route.startsWith('entry:')) {
+      const id = route.slice(6);
+      route = 'all';
+      selected = id;
+      editing = null;
+    }
+  });
   let rekeyPw = $state('');
   let rekeyErr = $state('');
   let rekeyBusy = $state(false);
@@ -117,15 +132,18 @@
   {/if}
   {#if isList}
     {#key listKey}
-      <EntryList {view} {selected} onSelect={openEntry} onNew={() => ((editing = 'new'), (selected = null))} />
+      <EntryList {view} {selected} onSelect={openEntry} onNew={() => ((newUrl = ''), (editing = 'new'), (selected = null))} />
     {/key}
     <main class="detail">
       {#if editing}
-        <EntryForm
-          id={editing === 'new' ? null : editing}
-          onSaved={(id) => ((editing = null), (selected = id))}
-          onCancel={() => (editing = null)}
-        />
+        {#key editing + newUrl}
+          <EntryForm
+            id={editing === 'new' ? null : editing}
+            url={editing === 'new' ? newUrl : ''}
+            onSaved={(id) => ((editing = null), (newUrl = ''), (selected = id))}
+            onCancel={() => ((editing = null), (newUrl = ''))}
+          />
+        {/key}
       {:else if selected}
         {#key selected + listKey}
           <EntryDetail id={selected} onEdit={() => (editing = selected)} onGone={() => (selected = null)} />

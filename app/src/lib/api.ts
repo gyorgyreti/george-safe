@@ -86,6 +86,30 @@ export interface Entry {
   deleted: number;
   history: unknown[];
   last_used: number;
+  /** Az urls elemeinek egyezési módja azonos sorrendben */
+  url_modes: UrlMode[];
+  autofill: boolean;
+  autologin: boolean;
+}
+
+export type UrlMode = 'domain' | 'url' | 'exact';
+
+export interface UrlRule {
+  url: string;
+  mode: UrlMode;
+}
+
+export interface BrowserPairing {
+  key_hash: string;
+  name: string;
+  created: number;
+  last_seen: number;
+}
+
+export interface BrowserInfo {
+  extension_dir: string;
+  extension_id: string;
+  pairings: BrowserPairing[];
 }
 
 export interface Counts {
@@ -114,6 +138,8 @@ export interface SharedSettings {
   tab_sort: 'manual' | 'alpha' | 'recent';
   generator: GeneratorSettings;
   quick_unlock_days: number;
+  autofill_exclusions: UrlRule[];
+  never_save: UrlRule[];
   modified: number;
 }
 
@@ -138,6 +164,9 @@ export interface LocalSettings {
   lock_on_screen_lock: boolean;
   autostart: boolean;
   theme: 'light' | 'dark' | 'system';
+  browser_enabled: boolean;
+  browser_inline_popup: boolean;
+  browser_launch_auto: boolean;
   google_email: string;
   sync_enabled: boolean;
   version: number;
@@ -254,6 +283,9 @@ export const api = {
   updateCheck: () => invoke<UpdateInfo | null>('update_check'),
   updatePending: () => invoke<UpdateInfo | null>('update_pending'),
   updateInstall: () => invoke<void>('update_install'),
+  browserInfo: () => invoke<BrowserInfo>('browser_info'),
+  browserUnpair: (keyHash: string) => invoke<void>('browser_unpair', { keyHash }),
+  browserOpenDir: () => invoke<void>('browser_open_dir'),
   syncAdoptPassword: (password: string) => invoke<void>('sync_adopt_password', { password }),
 };
 
