@@ -734,6 +734,9 @@ pub fn set_settings(app: AppHandle, settings: LocalSettings) -> Res<()> {
     if new.browser_enabled != old.browser_enabled {
         crate::bridge::apply(&app);
     }
+    if new.hide_from_capture != old.hide_from_capture {
+        windows::apply_capture_protection(&app);
+    }
     if let Some(tab) = app.get_webview_window(windows::TAB) {
         if new.tab_visible {
             let _ = tab.show();
