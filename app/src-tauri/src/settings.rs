@@ -1,0 +1,111 @@
+//! Gépenkénti (nem szinkronizált) beállítások: a fül helye, megjelenés, időzítések.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LocalSettings {
+    /// left | right | top | bottom
+    pub tab_edge: String,
+    /// A monitor neve, amelyiken a fül van
+    pub tab_monitor: String,
+    /// Az élen belüli hely (0..1, a fül közepe)
+    pub tab_ratio: f64,
+    pub tab_visible: bool,
+    /// hover | click
+    pub open_mode: String,
+    pub open_delay_ms: u32,
+    pub close_delay_ms: u32,
+    pub hotkey: String,
+    pub tab_color: String,
+    pub tab_opacity: f64,
+    pub panel_width: u32,
+    pub font_size: u32,
+    pub show_username: bool,
+    pub user_copy_button: bool,
+    pub totp_button: bool,
+    pub url_button: bool,
+    pub autolock_minutes: u32,
+    pub clipboard_seconds: u32,
+    pub lock_on_screen_lock: bool,
+    pub autostart: bool,
+    /// light | dark | system
+    pub theme: String,
+    pub google_email: String,
+    pub sync_enabled: bool,
+}
+
+pub fn default_hotkey() -> String {
+    if cfg!(target_os = "macos") {
+        "Control+Super+P".into()
+    } else {
+        "Super+Shift+P".into()
+    }
+}
+
+impl Default for LocalSettings {
+    fn default() -> Self {
+        Self {
+            tab_edge: "right".into(),
+            tab_monitor: String::new(),
+            tab_ratio: 0.25,
+            tab_visible: true,
+            open_mode: "hover".into(),
+            open_delay_ms: 150,
+            close_delay_ms: 400,
+            hotkey: default_hotkey(),
+            tab_color: "#0F172A".into(),
+            tab_opacity: 0.85,
+            panel_width: 344,
+            font_size: 14,
+            show_username: true,
+            user_copy_button: false,
+            totp_button: true,
+            url_button: false,
+            autolock_minutes: 5,
+            clipboard_seconds: 15,
+            lock_on_screen_lock: true,
+            autostart: false,
+            theme: "light".into(),
+            google_email: String::new(),
+            sync_enabled: false,
+        }
+    }
+}
+
+impl LocalSettings {
+    pub fn load(path: &Path) -> Self {
+        std::fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
+            .map(|s| s.sanitized())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        crate::store::write_atomic(path, &serde_json::to_vec_pretty(self).unwrap_or_default(), false)
+    }
+
+    pub fn sanitized(mut self) -> Self {
+        if !["left", "right", "top", "bottom"].contains(&self.tab_edge.as_str()) {
+            self.tab_edge = "right".into();
+        }
+        if !["hover", "click"].contains(&self.open_mode.as_str()) {
+            self.open_mode = "hover".into();
+        }
+        if !["light", "dark", "system"].contains(&self.theme.as_str()) {
+            self.theme = "light".into();
+        }
+        self.tab_ratio = if self.tab_ratio.is_finite() { self.tab_ratio.clamp(0.0, 1.0) } else { 0.25 };
+        self.tab_opacity = if self.tab_opacity.is_finite() { self.tab_opacity.clamp(0.2, 1.0) } else { 0.85 };
+        self.open_delay_ms = self.open_delay_ms.min(2000);
+        self.close_delay_ms = self.close_delay_ms.clamp(100, 5000);
+        self.panel_width = self.panel_width.clamp(260, 560);
+        self.font_size = self.font_size.clamp(11, 20);
+        self.autolock_minutes = self.autolock_minutes.min(24 * 60);
+        self.clipboard_seconds = self.clipboard_seconds.min(600);
+        self
+    }
+}

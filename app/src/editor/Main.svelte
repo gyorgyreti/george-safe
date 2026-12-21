@@ -1,0 +1,230 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { api, on, fmtAgo, type Status, type Counts } from '../lib/api';
+  import Icon from '../lib/Icon.svelte';
+  import EntryList from './EntryList.svelte';
+  import EntryDetail from './EntryDetail.svelte';
+  import EntryForm from './EntryForm.svelte';
+  import Audit from './Audit.svelte';
+  import GeneratorPage from './GeneratorPage.svelte';
+  import Settings from './Settings.svelte';
+
+  let { status, route = $bindable('') }: { status: Status; route?: string } = $props();
+
+  let counts = $state<Counts | null>(null);
+  let selected = $state<string | null>(null);
+  let editing = $state<string | null>(null); // bejegyzés-azonosító vagy 'new'
+  let listKey = $state(0);
+
+  const view = $derived(isListRoute(route) ? route || 'all' : '');
+  const isList = $derived(!route || route === 'all' || route === 'favorites' || route === 'tab' || route === 'trash' || route.startsWith('tag:'));
+
+  async function refreshCounts() {
+    try {
+      counts = await api.counts();
+    } catch {
+      counts = null;
+    }
+  }
+
+  function go(r: string) {
+    route = r;
+    editing = null;
+    if (!isListRoute(r)) selected = null;
+  }
+  function isListRoute(r: string) {
+    return !r || r === 'all' || r === 'favorites' || r === 'tab' || r === 'trash' || r.startsWith('tag:');
+  }
+
+  function openEntry(id: string) {
+    route = route && isListRoute(route) ? route : 'all';
+    selected = id;
+    editing = null;
+  }
+
+  onMount(() => {
+    refreshCounts();
+    const subs = [
+      on('vault-changed', () => {
+        refreshCounts();
+        listKey++;
+      }),
+    ];
+    return () => subs.forEach((p) => p.then((u) => u()));
+  });
+
+  const syncText = $derived(
+    !status.sync.signed_in
+      ? 'Szinkron kikapcsolva'
+      : status.sync.state === 'syncing'
+        ? 'Szinkronizálás…'
+        : status.sync.state === 'error' || status.sync.state === 'conflict'
+          ? 'Szinkronhiba – részletek a beállításokban'
+          : `Szinkronizálva ${fmtAgo(status.sync.last_sync)} · Google`,
+  );
+</script>
+
+<div class="shell">
+  <nav aria-label="Nézetek">
+    <div class="brand"><div class="logo"><Icon name="lock" size={15} stroke={2.4} /></div>George Safe</div>
+    <button class="nav" class:active={view === 'all'} onclick={() => go('all')}><Icon name="grid" />Minden elem<span>{counts?.all ?? ''}</span></button>
+    <button class="nav" class:active={view === 'favorites'} onclick={() => go('favorites')}><Icon name="star" />Kedvencek<span>{counts?.favorites ?? ''}</span></button>
+    <button class="nav" class:active={view === 'tab'} onclick={() => go('tab')}><Icon name="tab" />A fülön<span>{counts?.tab ?? ''}</span></button>
+    {#if counts?.tags.length}
+      <div class="sec">Címkék</div>
+      {#each counts.tags as [t, n]}
+        <button class="nav" class:active={view === `tag:${t}`} onclick={() => go(`tag:${t}`)}><Icon name="tag" />#{t}<span>{n}</span></button>
+      {/each}
+    {/if}
+    <div class="sec">Eszközök</div>
+    <button class="nav" class:active={route === 'audit'} onclick={() => go('audit')}><Icon name="shield" />Biztonsági ellenőrzés{#if counts?.findings}<span class="warn">{counts.findings}</span>{/if}</button>
+    <button class="nav" class:active={route === 'generator'} onclick={() => go('generator')}><Icon name="dice" />Jelszógenerátor</button>
+    <button class="nav" class:active={view === 'trash'} onclick={() => go('trash')}><Icon name="trash" />Kuka<span>{counts?.trash || ''}</span></button>
+    <div class="grow"></div>
+    <div class="sync" title={status.sync.error || ''}><Icon name="cloud" size={14} />{syncText}</div>
+    <button class="nav" class:active={route.startsWith('settings')} onclick={() => go('settings')}><Icon name="settings" />Beállítások</button>
+    <button class="nav" onclick={() => api.lock()}><Icon name="lock" />Zárolás</button>
+  </nav>
+
+  {#if isList}
+    {#key listKey}
+      <EntryList {view} {selected} onSelect={openEntry} onNew={() => ((editing = 'new'), (selected = null))} />
+    {/key}
+    <main class="detail">
+      {#if editing}
+        <EntryForm
+          id={editing === 'new' ? null : editing}
+          onTab={view === 'tab'}
+          onSaved={(id) => ((editing = null), (selected = id))}
+          onCancel={() => (editing = null)}
+        />
+      {:else if selected}
+        {#key selected + listKey}
+          <EntryDetail id={selected} onEdit={() => (editing = selected)} onGone={() => (selected = null)} />
+        {/key}
+      {:else}
+        <div class="placeholder">
+          <p>Válassz egy bejegyzést, vagy hozz létre újat.</p>
+          <button class="btn primary" onclick={() => (editing = 'new')}><Icon name="plus" />Új bejegyzés</button>
+        </div>
+      {/if}
+    </main>
+  {:else if route === 'audit'}
+    <main class="page"><Audit onOpen={openEntry} /></main>
+  {:else if route === 'generator'}
+    <main class="page"><GeneratorPage /></main>
+  {:else}
+    <main class="page"><Settings {status} page={route.split('/')[1] || 'general'} onPage={(p) => (route = `settings/${p}`)} /></main>
+  {/if}
+</div>
+
+<style>
+  .shell {
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  nav {
+    width: 236px;
+    flex: none;
+    background: var(--nav-bg);
+    color: var(--nav-text);
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 16px;
+    font-weight: 700;
+    font-size: 16px;
+    color: #f8fafc;
+  }
+  .logo {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: #0f766e;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--nav-text);
+    text-align: left;
+    min-height: 36px;
+  }
+  .nav span {
+    margin-left: auto;
+    color: var(--nav-muted);
+    font-size: 12.5px;
+  }
+  .nav span.warn {
+    color: #fcd34d;
+  }
+  .nav:hover {
+    background: #1e293b;
+  }
+  .nav.active {
+    background: var(--nav-active);
+    color: #f8fafc;
+    font-weight: 600;
+  }
+  .nav.active span {
+    color: #99f6e4;
+  }
+  .sec {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--nav-muted);
+    padding: 16px 10px 4px;
+  }
+  .grow {
+    flex: 1;
+    min-height: 16px;
+  }
+  .sync {
+    font-size: 12px;
+    color: var(--nav-muted);
+    padding: 8px 10px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    line-height: 1.3;
+  }
+  .detail {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+  }
+  .page {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    background: var(--bg);
+  }
+  .placeholder {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: var(--muted);
+  }
+</style>

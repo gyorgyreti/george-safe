@@ -1,0 +1,516 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { save, open } from '@tauri-apps/plugin-dialog';
+  import { api, on, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus } from '../lib/api';
+  import Icon from '../lib/Icon.svelte';
+  import Generator from './Generator.svelte';
+  import Strength from './Strength.svelte';
+
+  let { status, page, onPage }: { status: Status; page: string; onPage: (p: string) => void } = $props();
+
+  let s = $state<LocalSettings | null>(null);
+  let shared = $state<SharedSettings | null>(null);
+  let sync = $state<SyncStatus>(status.sync);
+  let msg = $state('');
+  let error = $state('');
+  let hasRecovery = $state(status.has_recovery);
+
+  // mesterjelszó
+  let oldPw = $state('');
+  let newPw = $state('');
+  let newPw2 = $state('');
+  let recoveryKey = $state('');
+  let busy = $state(false);
+
+  const PAGES = [
+    ['general', 'Általános'],
+    ['tab', 'Fül és panel'],
+    ['security', 'Biztonság'],
+    ['generator', 'Generátor'],
+    ['sync', 'Szinkron'],
+    ['export', 'Export és mentés'],
+    ['about', 'Névjegy'],
+  ];
+
+  onMount(() => {
+    load();
+    const subs = [on('sync-status', (v: SyncStatus) => (sync = v)), on('settings-changed', load)];
+    return () => subs.forEach((p) => p.then((u) => u()));
+  });
+
+  async function load() {
+    s = await api.getSettings();
+    shared = await api.getShared();
+    sync = await api.syncStatus();
+  }
+
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  function commit() {
+    if (!s) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try {
+        await api.setSettings($state.snapshot(s!) as LocalSettings);
+        applyTheme(s!.theme);
+        error = '';
+        flash('Mentve.');
+      } catch (e) {
+        error = errText(e);
+        s = await api.getSettings();
+      }
+    }, 250);
+  }
+
+  async function commitShared() {
+    if (!shared) return;
+    await api.setShared($state.snapshot(shared) as SharedSettings);
+    flash('Mentve.');
+  }
+
+  function flash(t: string) {
+    msg = t;
+    setTimeout(() => msg === t && (msg = ''), 2000);
+  }
+
+  async function changePw(e: Event) {
+    e.preventDefault();
+    error = '';
+    if (newPw.length < 8) return (error = 'Az új mesterjelszó legalább 8 karakter legyen.');
+    if (newPw !== newPw2) return (error = 'A két új jelszó nem egyezik.');
+    busy = true;
+    try {
+      await api.changePassword(oldPw, newPw);
+      oldPw = newPw = newPw2 = '';
+      flash('A mesterjelszó megváltozott. A többi gépeden a következő szinkron után az újat kell használni.');
+    } catch (err) {
+      error = errText(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function makeRecovery() {
+    const { ask } = await import('@tauri-apps/plugin-dialog');
+    if (hasRecovery && !(await ask('Új helyreállító kulcs készül; a régi érvényét veszti. Folytatod?', { title: 'Helyreállító kulcs', okLabel: 'Új kulcs', cancelLabel: 'Mégse' }))) return;
+    recoveryKey = await api.createRecovery();
+    hasRecovery = true;
+  }
+
+  async function removeRecovery() {
+    await api.removeRecovery();
+    hasRecovery = false;
+    recoveryKey = '';
+  }
+
+  async function doExport(kind: 'backup' | 'csv') {
+    if (kind === 'csv') {
+      const { ask } = await import('@tauri-apps/plugin-dialog');
+      const ok = await ask('A CSV-fájlban minden jelszó titkosítatlanul, olvasható szövegként lesz. Csak akkor mentsd, ha tényleg szükséged van rá, és utána töröld.', {
+        title: 'Titkosítatlan export',
+        kind: 'warning',
+        okLabel: 'Megértettem, mentés',
+        cancelLabel: 'Mégse',
+      });
+      if (!ok) return;
+    }
+    const d = new Date().toISOString().slice(0, 10);
+    const path = await save({
+      defaultPath: kind === 'csv' ? `george-safe-${d}.csv` : `george-safe-mentes-${d}.gsafe`,
+      filters: kind === 'csv' ? [{ name: 'CSV', extensions: ['csv'] }] : [{ name: 'George Safe széf', extensions: ['gsafe'] }],
+    });
+    if (!path) return;
+    try {
+      await api.exportTo(kind, path);
+      flash(kind === 'csv' ? 'Exportálva. Ne felejtsd el törölni, ha már nem kell.' : 'A titkosított mentés elkészült.');
+    } catch (e) {
+      error = errText(e);
+    }
+  }
+
+  async function login() {
+    error = '';
+    busy = true;
+    try {
+      await api.syncLogin();
+      flash('Bejelentkezve.');
+      sync = await api.syncStatus();
+    } catch (e) {
+      error = errText(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function loadClient() {
+    const path = await open({ filters: [{ name: 'Google OAuth-kliens', extensions: ['json'] }] });
+    if (typeof path === 'string') {
+      try {
+        await api.installGoogleClient(path);
+        sync = await api.syncStatus();
+        flash('A Google-kliens betöltve.');
+      } catch (e) {
+        error = errText(e);
+      }
+    }
+  }
+
+  async function resolve(keep: 'remote' | 'local') {
+    const { ask } = await import('@tauri-apps/plugin-dialog');
+    const text =
+      keep === 'remote'
+        ? 'A Google-fiókodban lévő széf lesz az érvényes ezen a gépen. A mostani helyi széf egy biztonsági mentésbe kerül az adatmappában. Utána a Drive-on lévő széf mesterjelszavával kell feloldani.'
+        : 'Ennek a gépnek a széfje felülírja a Google-fiókodban lévőt. A többi gépeden lévő eltérő széf ezzel nem szinkronizál tovább.';
+    if (!(await ask(text, { title: 'Melyik széf maradjon?', kind: 'warning', okLabel: 'Folytatás', cancelLabel: 'Mégse' }))) return;
+    try {
+      await api.syncResolve(keep);
+      flash('Kész.');
+    } catch (e) {
+      error = errText(e);
+    }
+  }
+</script>
+
+<div class="wrap">
+  <nav aria-label="Beállítások oldalai">
+    <h1>Beállítások</h1>
+    {#each PAGES as [k, label]}
+      <button class:active={page === k} onclick={() => onPage(k)}>{label}</button>
+    {/each}
+  </nav>
+  <div class="content">
+    {#if msg}<div class="msg" role="status">{msg}</div>{/if}
+    {#if error}<div class="error box" role="alert">{error}</div>{/if}
+
+    {#if s && page === 'general'}
+      <h2>Általános</h2>
+      <section>
+        <label class="line">Téma
+          <select bind:value={s.theme} onchange={commit}><option value="light">Világos</option><option value="dark">Sötét</option><option value="system">A rendszer szerint</option></select>
+        </label>
+        <label class="check"><input type="checkbox" bind:checked={s.autostart} onchange={commit} />Indítás a rendszerrel (bejelentkezéskor)</label>
+      </section>
+    {:else if s && page === 'tab'}
+      <h2>Fül és panel</h2>
+      <p class="muted">Ezek a beállítások csak erre a gépre vonatkoznak, kivéve a lista sorrendjét.</p>
+      <section>
+        <h3>Nyitás és zárás</h3>
+        <div class="radios">
+          <label class:on={s.open_mode === 'hover'}><input type="radio" bind:group={s.open_mode} value="hover" onchange={commit} />Egérrel rámutatva</label>
+          <label class:on={s.open_mode === 'click'}><input type="radio" bind:group={s.open_mode} value="click" onchange={commit} />Kattintásra</label>
+        </div>
+        <div class="grid2">
+          <label class="range">Nyitás késleltetése: {s.open_delay_ms} ms<input type="range" min="0" max="800" step="50" bind:value={s.open_delay_ms} oninput={commit} disabled={s.open_mode === 'click'} /></label>
+          <label class="range">Zárás késleltetése: {s.close_delay_ms} ms<input type="range" min="100" max="1500" step="50" bind:value={s.close_delay_ms} oninput={commit} disabled={s.open_mode === 'click'} /></label>
+        </div>
+        <label class="line">Gyorsbillentyű a panel megnyitásához
+          <input class="mono" bind:value={s.hotkey} onchange={commit} placeholder="pl. Super+Shift+P" style="width:200px" />
+        </label>
+        <p class="muted small">Formátum: Super (Windows-billentyű, Macen Cmd), Control, Alt, Shift és egy betű, pluszjellel elválasztva. Üresen kikapcsolva. Ctrl+Alt kombinációt ne válassz: magyar billentyűzeten az AltGr ugyanaz.</p>
+      </section>
+      <section>
+        <h3>A lista sorai</h3>
+        <label class="check"><input type="checkbox" bind:checked={s.show_username} onchange={commit} />Felhasználónév a megnevezés alatt (kattintásra másolódik)</label>
+        <label class="check"><input type="checkbox" bind:checked={s.user_copy_button} onchange={commit} />Külön gomb a felhasználónév másolásához</label>
+        <label class="check"><input type="checkbox" bind:checked={s.totp_button} onchange={commit} />2FA-kód gomb, ha van kód</label>
+        <label class="check"><input type="checkbox" bind:checked={s.url_button} onchange={commit} />Webcím megnyitása gomb</label>
+        {#if shared}
+          <label class="line">Sorrend
+            <select bind:value={shared.tab_sort} onchange={commitShared}><option value="manual">Kézi (húzással, A fülön nézetben)</option><option value="alpha">Betűrendben</option><option value="recent">Legutóbb használt elöl</option></select>
+          </label>
+        {/if}
+      </section>
+      <section>
+        <h3>Megjelenés</h3>
+        <div class="line">A fül színe
+          <div class="colors">
+            {#each ['#0F172A', '#0F766E', '#1D4ED8', '#B45309', '#6D28D9'] as c}
+              <button class="sw" class:on={s.tab_color.toLowerCase() === c.toLowerCase()} style="background:{c}" aria-label="Szín {c}" onclick={() => ((s!.tab_color = c), commit())}></button>
+            {/each}
+          </div>
+        </div>
+        <div class="grid3">
+          <label class="range">Átlátszóság: {Math.round(s.tab_opacity * 100)}%<input type="range" min="0.2" max="1" step="0.05" bind:value={s.tab_opacity} oninput={commit} /></label>
+          <label class="range">A panel szélessége: {s.panel_width} px<input type="range" min="280" max="520" step="8" bind:value={s.panel_width} oninput={commit} /></label>
+          <label class="range">Betűméret: {s.font_size} px<input type="range" min="12" max="18" bind:value={s.font_size} oninput={commit} /></label>
+        </div>
+        <label class="check"><input type="checkbox" bind:checked={s.tab_visible} onchange={commit} />A fül látszik</label>
+        <div class="line">
+          <span>A fül helye: {({ left: 'bal', right: 'jobb', top: 'felső', bottom: 'alsó' } as Record<string, string>)[s.tab_edge]} szél, {Math.round(s.tab_ratio * 100)}%{s.tab_monitor ? `, ${s.tab_monitor}` : ''}</span>
+          <button class="btn" onclick={() => api.resetTab()}>Hely visszaállítása</button>
+        </div>
+      </section>
+    {:else if s && page === 'security'}
+      <h2>Biztonság</h2>
+      <section>
+        <h3>Automatikus zárolás</h3>
+        <label class="line">Zárolás tétlenség után
+          <select bind:value={s.autolock_minutes} onchange={commit}>
+            {#each [1, 2, 5, 10, 15, 30, 60, 0] as m}<option value={m}>{m ? `${m} perc` : 'soha'}</option>{/each}
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" bind:checked={s.lock_on_screen_lock} onchange={commit} />Zárolás a képernyő zárolásakor (alvás után mindig zárol)</label>
+        <label class="line">Vágólap törlése másolás után
+          <select bind:value={s.clipboard_seconds} onchange={commit}>
+            {#each [10, 15, 30, 60, 120, 0] as m}<option value={m}>{m ? `${m} mp` : 'soha'}</option>{/each}
+          </select>
+        </label>
+        <p class="muted small">A másolt jelszó nem kerül a Windows vágólap-előzményeibe és a felhős vágólapra, macOS-en pedig a vágólapkezelők sem mentik.</p>
+      </section>
+      <section>
+        <h3>Mesterjelszó módosítása</h3>
+        <form class="pwform" onsubmit={changePw}>
+          <label class="field"><span>Jelenlegi</span><input type="password" bind:value={oldPw} autocomplete="current-password" /></label>
+          <label class="field"><span>Új</span><input type="password" bind:value={newPw} autocomplete="new-password" /></label>
+          <Strength password={newPw} />
+          <label class="field"><span>Új még egyszer</span><input type="password" bind:value={newPw2} autocomplete="new-password" /></label>
+          <div><button class="btn primary" type="submit" disabled={busy}>{busy ? 'Módosítás…' : 'Módosítás'}</button></div>
+        </form>
+      </section>
+      <section>
+        <h3>Helyreállító kulcs</h3>
+        <p class="muted">Ha elfelejted a mesterjelszót, ezzel a kulccsal még feloldhatod a széfet. Nyomtasd ki vagy írd fel, és tartsd biztonságos helyen.</p>
+        {#if recoveryKey}
+          <div class="rk mono">{recoveryKey}</div>
+          <p class="warn">Ezt a kulcsot most látod utoljára. Írd fel vagy nyomtasd ki, mielőtt elhagyod ezt az oldalt.</p>
+          <div class="btns"><button class="btn" onclick={() => api.copyText(recoveryKey)}><Icon name="copy" />Másolás</button><button class="btn" onclick={() => window.print()}>Nyomtatás</button></div>
+        {/if}
+        <div class="btns">
+          <button class="btn primary" onclick={makeRecovery}>{hasRecovery ? 'Új helyreállító kulcs' : 'Helyreállító kulcs készítése'}</button>
+          {#if hasRecovery}<button class="btn danger" onclick={removeRecovery}>Kulcs érvénytelenítése</button>{/if}
+        </div>
+      </section>
+      {#if shared}
+        <section>
+          <h3>Gyors feloldás</h3>
+          <p class="muted">Windows Hello és Touch ID támogatás egy későbbi verzióban érkezik. Addig a mesterjelszóval kell feloldani.</p>
+        </section>
+      {/if}
+    {:else if page === 'generator'}
+      <h2>Generátor</h2>
+      <p class="muted">Az alapértelmezett beállítások minden gépeden ugyanezek.</p>
+      <section><Generator saveDefaults /></section>
+    {:else if page === 'sync'}
+      <h2>Szinkron</h2>
+      <section>
+        {#if !sync.client_configured}
+          <p>A Google-bejelentkezéshez kell egy OAuth-kliensfájl (google_client.json). A telepítőbe épített kliens hiányzik, ezért töltsd be kézzel.</p>
+          <div><button class="btn" onclick={loadClient}>google_client.json betöltése…</button></div>
+        {:else if !sync.signed_in}
+          <p>A széf titkosítva a Google Drive-od rejtett alkalmazásmappájába kerül. A Google csak titkosított adatot lát, a program pedig semmi mást nem lát a Drive-odból.</p>
+          <div><button class="btn primary" onclick={login} disabled={busy}>{busy ? 'Várakozás a bejelentkezésre…' : 'Bejelentkezés Google-lel'}</button></div>
+        {:else}
+          <div class="line"><span>Bejelentkezve: <strong>{sync.email || 'Google-fiók'}</strong></span><button class="btn" onclick={() => api.syncLogout()}>Kijelentkezés</button></div>
+          <div class="line">
+            <span>
+              {#if sync.state === 'syncing'}Szinkronizálás…{:else if sync.state === 'error'}<span class="error">Hiba: {sync.error}</span>{:else if sync.state === 'conflict'}<span class="error">{sync.error}</span>{:else}Utolsó szinkron: {fmtAgo(sync.last_sync)}{/if}
+            </span>
+            <button class="btn" onclick={() => api.syncNow()}>Szinkron most</button>
+          </div>
+          {#if sync.state === 'conflict'}
+            <div class="btns">
+              <button class="btn" onclick={() => resolve('remote')}>A Google-fiókban lévőt tartom meg</button>
+              <button class="btn" onclick={() => resolve('local')}>Ennek a gépnek a széfjét tartom meg</button>
+            </div>
+          {/if}
+          <p class="muted small">Helyi módosítás után kb. 1 másodpercen belül feltölt, és 10 másodpercenként megnézi a Drive-ot. Ha ugyanazt a bejegyzést két gépen is módosítod, a később módosított marad meg, a másik jelszava a jelszóelőzményekbe kerül. A fül helye és a gépenkénti beállítások nem szinkronizálódnak.</p>
+        {/if}
+      </section>
+    {:else if page === 'export'}
+      <h2>Export és mentés</h2>
+      <section>
+        <h3>Titkosított mentés</h3>
+        <p class="muted">A széf egy másolata, ugyanazzal a mesterjelszóval. Biztonságosan eltehető pendrive-ra vagy felhőbe.</p>
+        <div><button class="btn primary" onclick={() => doExport('backup')}>Mentés fájlba…</button></div>
+      </section>
+      <section>
+        <h3>CSV-export</h3>
+        <p class="muted">Más jelszókezelőbe költözéshez. A jelszavak titkosítatlanul kerülnek a fájlba.</p>
+        <div><button class="btn danger" onclick={() => doExport('csv')}>Export CSV-be…</button></div>
+      </section>
+    {:else if page === 'about'}
+      <h2>Névjegy</h2>
+      <section>
+        <p><strong>George Safe</strong> {status.version}</p>
+        <p class="muted">Titkosítás: Argon2id kulcsszármaztatás (64 MiB, 3 kör) és XChaCha20-Poly1305. A mesterjelszó és a nyers adatok soha nem hagyják el a gépet.</p>
+        <p class="muted">Licenc: MIT</p>
+        <div><button class="btn" onclick={() => api.quit()}>Kilépés a programból</button></div>
+      </section>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .wrap {
+    display: flex;
+    min-height: 100%;
+  }
+  nav {
+    width: 220px;
+    flex: none;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 24px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  nav h1 {
+    font-size: 18px;
+    margin: 0 10px 12px;
+  }
+  nav button {
+    border: 0;
+    background: none;
+    text-align: left;
+    padding: 9px 10px;
+    border-radius: 8px;
+    color: var(--muted);
+  }
+  nav button:hover {
+    background: var(--surface-2);
+  }
+  nav button.active {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .content {
+    flex: 1;
+    padding: 32px 40px;
+    max-width: 820px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  h2 {
+    margin: 0;
+    font-size: 24px;
+  }
+  h3 {
+    margin: 0;
+    font-size: 16px;
+  }
+  p {
+    margin: 0;
+    line-height: 1.5;
+  }
+  .small {
+    font-size: 12.5px;
+  }
+  section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .line select,
+  .line input {
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  .check {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .radios {
+    display: flex;
+    gap: 10px;
+  }
+  .radios label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .radios label.on {
+    border: 2px solid var(--accent);
+    background: var(--accent-softer);
+  }
+  .grid2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .grid3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .range {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .colors {
+    display: flex;
+    gap: 10px;
+  }
+  .sw {
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
+    border: 0;
+  }
+  .sw.on {
+    outline: 3px solid var(--accent-hover);
+    outline-offset: 2px;
+  }
+  .pwform {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 380px;
+  }
+  .rk {
+    font-size: 17px;
+    padding: 14px;
+    border: 2px dashed var(--accent);
+    border-radius: 10px;
+    background: var(--accent-softer);
+    word-break: break-all;
+    user-select: all;
+  }
+  .warn {
+    color: var(--warn-ink);
+    background: var(--warn-bg);
+    padding: 10px 12px;
+    border-radius: 9px;
+    font-size: 13px;
+  }
+  .btns {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .msg {
+    background: var(--ok-bg);
+    color: var(--ok-ink);
+    padding: 10px 14px;
+    border-radius: 9px;
+    font-size: 13px;
+  }
+  .box {
+    padding: 10px 14px;
+    background: var(--danger-bg);
+    border-radius: 9px;
+  }
+</style>

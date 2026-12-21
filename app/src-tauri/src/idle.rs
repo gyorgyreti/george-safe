@@ -1,0 +1,52 @@
+//! A rendszer tétlenségi ideje és a képernyőzár észlelése.
+
+/// Mióta nem nyúltak a billentyűzethez/egérhez (másodperc), ha a rendszer megmondja.
+pub fn system_idle_secs() -> Option<u64> {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::SystemInformation::GetTickCount;
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+        let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        if GetLastInputInfo(&mut info) != 0 {
+            let now = GetTickCount();
+            return Some((now.wrapping_sub(info.dwTime) / 1000) as u64);
+        }
+        None
+    }
+    #[cfg(target_os = "macos")]
+    unsafe {
+        #[link(name = "ApplicationServices", kind = "framework")]
+        extern "C" {
+            fn CGEventSourceSecondsSinceLastEventType(state: i32, event_type: u32) -> f64;
+        }
+        // kCGEventSourceStateCombinedSessionState = 0, kCGAnyInputEventType = ~0
+        let s = CGEventSourceSecondsSinceLastEventType(0, u32::MAX);
+        if s.is_finite() && s >= 0.0 {
+            Some(s as u64)
+        } else {
+            None
+        }
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        None
+    }
+}
+
+/// Zárolva van-e a képernyő (Windowson: nem nyitható meg a bemeneti asztal).
+pub fn screen_locked() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, DESKTOP_SWITCHDESKTOP};
+        let h = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
+        if h.is_null() {
+            return true;
+        }
+        CloseDesktop(h);
+        false
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}

@@ -1,0 +1,241 @@
+//! George Safe asztali alkalmazás.
+
+mod clipboard;
+mod commands;
+mod idle;
+mod settings;
+mod state;
+mod store;
+mod sync;
+mod windows;
+
+use std::time::{Duration, Instant};
+
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+
+use state::AppState;
+
+pub(crate) fn register_hotkey(app: &AppHandle, new: &str, old: Option<&str>) -> Result<(), String> {
+    let gs = app.global_shortcut();
+    if let Some(o) = old.filter(|o| !o.is_empty()) {
+        if let Ok(s) = o.parse::<Shortcut>() {
+            let _ = gs.unregister(s);
+        }
+    }
+    if new.trim().is_empty() {
+        return Ok(());
+    }
+    let sc: Shortcut = new.parse().map_err(|_| format!("Érvénytelen gyorsbillentyű: {new}"))?;
+    gs.register(sc).map_err(|e| format!("A gyorsbillentyű ({new}) nem foglalható le, talán egy másik program használja: {e}"))
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Szerkesztő megnyitása", true, None::<&str>)?;
+    let panel = MenuItem::with_id(app, "panel", "Panel megnyitása", true, None::<&str>)?;
+    let lock = MenuItem::with_id(app, "lock", "Zárolás", true, None::<&str>)?;
+    let tab = MenuItem::with_id(app, "tab", "Fül megjelenítése vagy elrejtése", true, None::<&str>)?;
+    let reset = MenuItem::with_id(app, "reset", "Fül helyének visszaállítása", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Kilépés", true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&open, &panel, &lock, &sep, &tab, &reset, &sep2, &quit])?;
+    TrayIconBuilder::with_id("main")
+        .icon(app.default_window_icon().cloned().expect("alkalmazásikon"))
+        .tooltip("George Safe")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, ev| match ev.id().as_ref() {
+            "open" => windows::open_editor(app, None),
+            "panel" => windows::toggle_panel_focused(app),
+            "lock" => state::lock(app),
+            "tab" => {
+                let st = app.state::<AppState>();
+                let visible = {
+                    let mut s = st.settings.lock();
+                    s.tab_visible = !s.tab_visible;
+                    s.tab_visible
+                };
+                st.save_settings();
+                if let Some(t) = app.get_webview_window(windows::TAB) {
+                    let _ = if visible { t.show() } else { t.hide() };
+                }
+                if !visible {
+                    windows::hide_panel(app);
+                }
+                let _ = app.emit("settings-changed", ());
+            }
+            "reset" => windows::reset_tab(app),
+            "quit" => {
+                state::lock(app);
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, ev| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                windows::open_editor(tray.app_handle(), None);
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+/// Automatikus zárolás (tétlenség, képernyőzár, alvás) és a vágólap törlése.
+fn spawn_guard(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut last_tick = Instant::now();
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let st = app.state::<AppState>();
+            let gap = last_tick.elapsed();
+            last_tick = Instant::now();
+
+            // Vágólap
+            let due = st.clip.lock().as_ref().map(|r| r.at.elapsed() >= r.clear_after).unwrap_or(false);
+            if due {
+                if let Some(rec) = st.clip.lock().take() {
+                    if clipboard::clear_if_ours(&rec) {
+                        let _ = app.emit("clipboard-cleared", ());
+                    }
+                }
+            }
+
+            if !st.is_unlocked() {
+                continue;
+            }
+            let s = st.settings.lock().clone();
+            let mut reason = None;
+            // Alvás után az óra „ugrik”: ilyenkor mindig zárolunk.
+            if gap > Duration::from_secs(60) {
+                reason = Some("sleep");
+            }
+            if s.lock_on_screen_lock && idle::screen_locked() {
+                reason = Some("screen");
+            }
+            if s.autolock_minutes > 0 {
+                let limit = s.autolock_minutes as u64 * 60;
+                let app_idle = st.last_activity.lock().elapsed().as_secs();
+                let sys_idle = idle::system_idle_secs();
+                // Ha a rendszer megmondja a tétlenséget, az a mérvadó; különben a saját ablakaink.
+                let idle_for = sys_idle.unwrap_or(app_idle);
+                if idle_for >= limit {
+                    reason = Some("idle");
+                }
+            }
+            if let Some(r) = reason {
+                log::info!("automatikus zárolás: {r}");
+                state::lock(&app);
+            }
+        }
+    });
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            windows::open_editor(app, None);
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _sc, ev| {
+                    if ev.state() == ShortcutState::Pressed {
+                        windows::toggle_panel_focused(app);
+                    }
+                })
+                .build(),
+        )
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let data_dir = app.path().data_dir().map(|d| d.join("George Safe")).unwrap_or_else(|_| std::path::PathBuf::from("."));
+            std::fs::create_dir_all(&data_dir).ok();
+            app.manage(AppState::new(data_dir));
+
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            build_tray(&handle)?;
+            windows::create_tab_and_panel(&handle)?;
+            let hotkey = handle.state::<AppState>().settings.lock().hotkey.clone();
+            if let Err(e) = register_hotkey(&handle, &hotkey, None) {
+                log::warn!("{e}");
+            }
+            windows::spawn_hover_watcher(handle.clone());
+            spawn_guard(handle.clone());
+            sync::spawn(handle.clone());
+
+            let autostarted = std::env::args().any(|a| a == "--autostart");
+            let exists = handle.state::<AppState>().vault_path.exists();
+            if !autostarted || !exists {
+                windows::open_editor(&handle, None);
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::status,
+            commands::create_vault,
+            commands::unlock,
+            commands::unlock_recovery,
+            commands::lock,
+            commands::locked_names,
+            commands::activity,
+            commands::list_entries,
+            commands::counts,
+            commands::get_entry,
+            commands::get_entry_for_edit,
+            commands::reveal,
+            commands::save_entry,
+            commands::set_flag,
+            commands::entry_action,
+            commands::empty_trash,
+            commands::set_tab_order,
+            commands::copy,
+            commands::copy_text,
+            commands::totp_code,
+            commands::totp_preview,
+            commands::open_url,
+            commands::generate,
+            commands::strength,
+            commands::run_audit,
+            commands::check_breaches,
+            commands::get_settings,
+            commands::set_settings,
+            commands::get_shared,
+            commands::set_shared,
+            commands::reset_tab,
+            commands::change_password,
+            commands::create_recovery_key,
+            commands::remove_recovery_key,
+            commands::export,
+            commands::open_editor,
+            commands::panel_pin,
+            commands::panel_toggle_from_tab,
+            commands::panel_close,
+            commands::panel_resize,
+            commands::panel_state,
+            commands::quit,
+            commands::sync_login,
+            commands::sync_logout,
+            commands::sync_now,
+            commands::sync_status,
+            commands::sync_resolve,
+            commands::install_google_client,
+        ])
+        .build(tauri::generate_context!())
+        .expect("a George Safe nem indult el")
+        .run(|app, ev| {
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = ev {
+                // Az ablakok bezárása nem lép ki: a program a tálcán fut tovább.
+                if code.is_none() {
+                    api.prevent_exit();
+                }
+                let _ = app;
+            }
+        });
+}

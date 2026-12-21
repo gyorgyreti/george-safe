@@ -1,0 +1,806 @@
+//! A webes felület által hívható parancsok. A jelszavak csak mutatáskor, másoláskor
+//! vagy szerkesztéskor kerülnek át a felülethez; a listák soha nem tartalmazzák őket.
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State};
+use vault_core::crypto::KdfParams;
+use vault_core::{audit, generator, totp, CustomField, Entry, GeneratorSettings, SharedSettings, Vault};
+
+use crate::settings::LocalSettings;
+use crate::state::{persist, AppState};
+use crate::windows;
+
+type Res<T> = Result<T, String>;
+
+fn err<E: std::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
+
+#[derive(Serialize)]
+pub struct Status {
+    pub exists: bool,
+    pub unlocked: bool,
+    pub has_recovery: bool,
+    pub entries: usize,
+    pub sync: crate::sync::SyncStatus,
+    pub platform: &'static str,
+    pub version: &'static str,
+}
+
+#[tauri::command]
+pub fn status(st: State<AppState>) -> Status {
+    let g = st.vault.lock();
+    let exists = st.vault_path.exists();
+    let has_recovery = match g.as_ref() {
+        Some(v) => v.has_recovery(),
+        None => std::fs::read(&st.vault_path).ok().and_then(|b| vault_core::read_header(&b).ok()).map(|h| h.recovery.is_some()).unwrap_or(false),
+    };
+    Status {
+        exists,
+        unlocked: g.is_some(),
+        has_recovery,
+        entries: g.as_ref().map(|v| v.data.active().count()).unwrap_or(0),
+        sync: st.sync.status(),
+        platform: if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
+        version: env!("CARGO_PKG_VERSION"),
+    }
+}
+
+fn after_unlock(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    st.touch();
+    {
+        let mut g = st.vault.lock();
+        if let Some(v) = g.as_mut() {
+            v.data.housekeeping(vault_core::now_ms());
+        }
+    }
+    let _ = app.emit("unlocked", ());
+    crate::state::write_locked_names(app);
+    st.sync.kick();
+}
+
+#[tauri::command]
+pub async fn create_vault(app: AppHandle, password: String) -> Res<()> {
+    let st = app.state::<AppState>();
+    if st.vault_path.exists() {
+        return Err("Már van széf ezen a gépen.".into());
+    }
+    if password.chars().count() < 8 {
+        return Err("A mesterjelszó legalább 8 karakter legyen.".into());
+    }
+    let v = tauri::async_runtime::spawn_blocking(move || Vault::create(&password, KdfParams::desktop())).await.map_err(err)?.map_err(err)?;
+    *st.vault.lock() = Some(v);
+    persist(&app)?;
+    after_unlock(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn unlock(app: AppHandle, password: String) -> Res<()> {
+    let st = app.state::<AppState>();
+    let bytes = std::fs::read(&st.vault_path).map_err(|_| "Nincs széf ezen a gépen.".to_string())?;
+    let v = tauri::async_runtime::spawn_blocking(move || Vault::open(&bytes, &password)).await.map_err(err)?.map_err(err)?;
+    *st.vault.lock() = Some(v);
+    after_unlock(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn unlock_recovery(app: AppHandle, recovery: String, new_password: String) -> Res<()> {
+    let st = app.state::<AppState>();
+    if new_password.chars().count() < 8 {
+        return Err("Az új mesterjelszó legalább 8 karakter legyen.".into());
+    }
+    let bytes = std::fs::read(&st.vault_path).map_err(|_| "Nincs széf ezen a gépen.".to_string())?;
+    let v = tauri::async_runtime::spawn_blocking(move || {
+        let mut v = Vault::open_with_recovery(&bytes, &recovery)?;
+        v.change_password(&new_password)?;
+        Ok::<_, vault_core::Error>(v)
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)?;
+    *st.vault.lock() = Some(v);
+    persist(&app)?;
+    after_unlock(&app);
+    Ok(())
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct LockedName {
+    pub title: String,
+    pub color: String,
+}
+
+#[tauri::command]
+pub fn locked_names(st: State<AppState>) -> Vec<LockedName> {
+    std::fs::read(st.data_dir.join("tab-names.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn lock(app: AppHandle) {
+    crate::state::lock(&app);
+}
+
+#[tauri::command]
+pub fn activity(st: State<AppState>) {
+    st.touch();
+}
+
+// ---------------------------------------------------------------------------
+// Bejegyzések
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+pub struct Summary {
+    pub id: String,
+    pub title: String,
+    pub username: String,
+    pub url: String,
+    pub color: String,
+    pub favorite: bool,
+    pub on_tab: bool,
+    pub has_password: bool,
+    pub has_totp: bool,
+    pub tags: Vec<String>,
+    pub modified: i64,
+    pub deleted: i64,
+    pub last_used: i64,
+}
+
+fn summary(e: &Entry) -> Summary {
+    Summary {
+        id: e.id.clone(),
+        title: e.title.clone(),
+        username: e.username.clone(),
+        url: e.urls.first().cloned().unwrap_or_default(),
+        color: e.color.clone(),
+        favorite: e.favorite,
+        on_tab: e.on_tab,
+        has_password: !e.password.is_empty(),
+        has_totp: !e.totp.trim().is_empty(),
+        tags: e.tags.clone(),
+        modified: e.modified,
+        deleted: e.deleted,
+        last_used: e.last_used,
+    }
+}
+
+fn with_vault<T>(st: &AppState, f: impl FnOnce(&mut Vault) -> Res<T>) -> Res<T> {
+    let mut g = st.vault.lock();
+    let v = g.as_mut().ok_or("A széf zárolva van.")?;
+    st.touch();
+    f(v)
+}
+
+/// view: all | favorites | tab | trash | tag:<név>
+#[tauri::command]
+pub fn list_entries(st: State<AppState>, view: String, query: String) -> Res<Vec<Summary>> {
+    with_vault(&st, |v| {
+        let d = &v.data;
+        let mut out: Vec<Summary> = if view == "tab" {
+            d.tab_entries().into_iter().filter(|e| e.matches(&query)).map(summary).collect()
+        } else {
+            d.entries
+                .iter()
+                .filter(|e| if view == "trash" { e.in_trash() } else { !e.in_trash() })
+                .filter(|e| match view.as_str() {
+                    "favorites" => e.favorite,
+                    v if v.starts_with("tag:") => e.tags.iter().any(|t| t == &v[4..]),
+                    _ => true,
+                })
+                .filter(|e| e.matches(&query))
+                .map(summary)
+                .collect()
+        };
+        if view != "tab" {
+            out.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+        }
+        Ok(out)
+    })
+}
+
+#[derive(Serialize)]
+pub struct Counts {
+    pub all: usize,
+    pub favorites: usize,
+    pub tab: usize,
+    pub trash: usize,
+    pub tags: Vec<(String, usize)>,
+    pub findings: usize,
+}
+
+#[tauri::command]
+pub fn counts(st: State<AppState>) -> Res<Counts> {
+    with_vault(&st, |v| {
+        let d = &v.data;
+        let now = vault_core::now_ms();
+        Ok(Counts {
+            all: d.active().count(),
+            favorites: d.active().filter(|e| e.favorite).count(),
+            tab: d.active().filter(|e| e.on_tab).count(),
+            trash: d.entries.iter().filter(|e| e.in_trash()).count(),
+            tags: d.tags(),
+            findings: audit::audit(d, now, &audit::date_from_ms(now)).iter().map(|f| f.entry_id.clone()).collect::<std::collections::BTreeSet<_>>().len(),
+        })
+    })
+}
+
+#[derive(Serialize)]
+pub struct Detail {
+    pub id: String,
+    pub title: String,
+    pub username: String,
+    pub password_len: usize,
+    pub strength_bits: f64,
+    pub strength_label: String,
+    pub urls: Vec<String>,
+    pub has_totp: bool,
+    pub notes: String,
+    pub tags: Vec<String>,
+    pub favorite: bool,
+    pub on_tab: bool,
+    pub color: String,
+    /// A rejtett mezők értéke üres; a reveal_field adja vissza.
+    pub custom_fields: Vec<CustomField>,
+    pub expires: String,
+    pub created: i64,
+    pub modified: i64,
+    pub password_changed: i64,
+    pub deleted: i64,
+    pub history: Vec<i64>,
+}
+
+#[tauri::command]
+pub fn get_entry(st: State<AppState>, id: String) -> Res<Detail> {
+    with_vault(&st, |v| {
+        let e = v.data.get(&id).ok_or("A bejegyzés nem található.")?;
+        let bits = generator::entropy_bits(&e.password);
+        Ok(Detail {
+            id: e.id.clone(),
+            title: e.title.clone(),
+            username: e.username.clone(),
+            password_len: e.password.chars().count(),
+            strength_bits: bits,
+            strength_label: generator::strength_label(bits).into(),
+            urls: e.urls.clone(),
+            has_totp: !e.totp.trim().is_empty(),
+            notes: e.notes.clone(),
+            tags: e.tags.clone(),
+            favorite: e.favorite,
+            on_tab: e.on_tab,
+            color: e.color.clone(),
+            custom_fields: e.custom_fields.iter().map(|f| CustomField { name: f.name.clone(), value: if f.hidden { String::new() } else { f.value.clone() }, hidden: f.hidden }).collect(),
+            expires: e.expires.clone(),
+            created: e.created,
+            modified: e.modified,
+            password_changed: e.password_changed,
+            deleted: e.deleted,
+            history: e.history.iter().map(|h| h.replaced).collect(),
+        })
+    })
+}
+
+/// A szerkesztőűrlaphoz: a teljes bejegyzés (jelszóval, előzmények nélkül).
+#[tauri::command]
+pub fn get_entry_for_edit(st: State<AppState>, id: String) -> Res<Entry> {
+    with_vault(&st, |v| {
+        let mut e = v.data.get(&id).cloned().ok_or("A bejegyzés nem található.")?;
+        e.history.clear();
+        Ok(e)
+    })
+}
+
+/// field: password | custom:<index> | history:<index>
+#[tauri::command]
+pub fn reveal(st: State<AppState>, id: String, field: String) -> Res<String> {
+    with_vault(&st, |v| {
+        let e = v.data.get(&id).ok_or("A bejegyzés nem található.")?;
+        secret_field(e, &field)
+    })
+}
+
+fn secret_field(e: &Entry, field: &str) -> Res<String> {
+    let idx = |p: &str| field.strip_prefix(p).and_then(|x| x.parse::<usize>().ok());
+    Ok(match field {
+        "password" => e.password.clone(),
+        "username" => e.username.clone(),
+        "url" => e.urls.first().cloned().unwrap_or_default(),
+        "totp" => totp::current(&e.totp).map_err(err)?.code,
+        f if f.starts_with("custom:") => e.custom_fields.get(idx("custom:").ok_or("hibás mező")?).map(|f| f.value.clone()).ok_or("hibás mező")?,
+        f if f.starts_with("history:") => e.history.get(idx("history:").ok_or("hibás mező")?).map(|h| h.password.clone()).ok_or("hibás mező")?,
+        _ => return Err("Ismeretlen mező.".into()),
+    })
+}
+
+#[derive(Deserialize)]
+pub struct SaveInput {
+    pub entry: Entry,
+}
+
+#[tauri::command]
+pub fn save_entry(app: AppHandle, input: SaveInput) -> Res<String> {
+    let st = app.state::<AppState>();
+    let id = with_vault(&st, |v| {
+        let mut e = input.entry;
+        e.title = e.title.trim().to_string();
+        if e.title.is_empty() {
+            return Err("A megnevezés kötelező.".into());
+        }
+        if !e.totp.trim().is_empty() {
+            totp::parse(&e.totp).map_err(err)?;
+        }
+        e.urls = e.urls.into_iter().map(|u| u.trim().to_string()).filter(|u| !u.is_empty()).collect();
+        e.tags = {
+            let mut t: Vec<String> = e.tags.into_iter().map(|t| t.trim().trim_start_matches('#').to_string()).filter(|t| !t.is_empty()).collect();
+            t.sort();
+            t.dedup();
+            t
+        };
+        // Az előzményeket és a meglévő metaadatokat a mag kezeli; a felülettől jöttet nem bízzuk rá.
+        if let Some(old) = v.data.get(&e.id) {
+            e.history = old.history.clone();
+            e.deleted = old.deleted;
+            e.last_used = old.last_used;
+            e.password_changed = old.password_changed;
+        } else {
+            e.history.clear();
+            e.id = String::new();
+        }
+        let was_on_tab = v.data.get(&e.id).map(|x| x.on_tab).unwrap_or(false);
+        let id = v.data.upsert(e).id.clone();
+        let on_tab = v.data.get(&id).map(|x| x.on_tab).unwrap_or(false);
+        if on_tab && !was_on_tab && !v.data.shared.tab_order.contains(&id) {
+            let mut order = v.data.shared.tab_order.clone();
+            order.push(id.clone());
+            v.data.set_tab_order(order);
+        }
+        Ok(id)
+    })?;
+    persist(&app)?;
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn set_flag(app: AppHandle, id: String, flag: String, value: bool) -> Res<()> {
+    let st = app.state::<AppState>();
+    with_vault(&st, |v| {
+        let mut e = v.data.get(&id).cloned().ok_or("A bejegyzés nem található.")?;
+        match flag.as_str() {
+            "favorite" => e.favorite = value,
+            "on_tab" => e.on_tab = value,
+            _ => return Err("Ismeretlen jelző.".into()),
+        }
+        v.data.upsert(e);
+        if flag == "on_tab" {
+            let mut order: Vec<String> = v.data.shared.tab_order.iter().filter(|x| **x != id).cloned().collect();
+            if value {
+                order.push(id.clone());
+            }
+            v.data.set_tab_order(order);
+        }
+        Ok(())
+    })?;
+    persist(&app)
+}
+
+#[tauri::command]
+pub fn entry_action(app: AppHandle, id: String, action: String) -> Res<()> {
+    let st = app.state::<AppState>();
+    with_vault(&st, |v| {
+        let ok = match action.as_str() {
+            "trash" => v.data.trash(&id),
+            "restore" => v.data.restore(&id),
+            "purge" => v.data.purge(&id),
+            _ => return Err("Ismeretlen művelet.".into()),
+        };
+        if ok {
+            Ok(())
+        } else {
+            Err("A bejegyzés nem található.".into())
+        }
+    })?;
+    persist(&app)
+}
+
+#[tauri::command]
+pub fn empty_trash(app: AppHandle) -> Res<usize> {
+    let st = app.state::<AppState>();
+    let n = with_vault(&st, |v| {
+        let ids: Vec<String> = v.data.entries.iter().filter(|e| e.in_trash()).map(|e| e.id.clone()).collect();
+        for id in &ids {
+            v.data.purge(id);
+        }
+        Ok(ids.len())
+    })?;
+    persist(&app)?;
+    Ok(n)
+}
+
+#[tauri::command]
+pub fn set_tab_order(app: AppHandle, ids: Vec<String>) -> Res<()> {
+    let st = app.state::<AppState>();
+    with_vault(&st, |v| {
+        v.data.set_tab_order(ids);
+        Ok(())
+    })?;
+    persist(&app)
+}
+
+/// Másolás a vágólapra. field: password | username | totp | url | custom:<i> | history:<i>
+#[tauri::command]
+pub fn copy(app: AppHandle, id: String, field: String) -> Res<u32> {
+    let st = app.state::<AppState>();
+    let secs = st.settings.lock().clipboard_seconds;
+    let (text, secret) = with_vault(&st, |v| {
+        let e = v.data.get(&id).ok_or("A bejegyzés nem található.")?;
+        let secret = !matches!(field.as_str(), "username" | "url") && !(field.starts_with("custom:") && !e.custom_fields.get(field[7..].parse::<usize>().unwrap_or(usize::MAX)).map(|f| f.hidden).unwrap_or(true));
+        let t = secret_field(e, &field)?;
+        if field == "password" || field == "totp" {
+            v.data.mark_used(&id);
+        }
+        Ok((t, secret))
+    })?;
+    if text.is_empty() {
+        return Err("Ez a mező üres.".into());
+    }
+    let rec = crate::clipboard::copy(&text, secret, secs)?;
+    if rec.is_some() {
+        *st.clip.lock() = rec;
+    }
+    // A „legutóbb használt” sorrendhez csendben mentünk (szinkron nélkül is elég ritka).
+    let bytes = st.vault.lock().as_ref().and_then(|v| v.to_bytes().ok());
+    if let Some(b) = bytes {
+        let _ = crate::store::write_atomic(&st.vault_path, &b, false);
+    }
+    Ok(if secret { secs } else { 0 })
+}
+
+#[tauri::command]
+pub fn copy_text(st: State<AppState>, text: String) -> Res<u32> {
+    let secs = st.settings.lock().clipboard_seconds;
+    let rec = crate::clipboard::copy(&text, true, secs)?;
+    if rec.is_some() {
+        *st.clip.lock() = rec;
+    }
+    Ok(secs)
+}
+
+#[tauri::command]
+pub fn totp_code(st: State<AppState>, id: String) -> Res<totp::TotpCode> {
+    with_vault(&st, |v| {
+        let e = v.data.get(&id).ok_or("A bejegyzés nem található.")?;
+        totp::current(&e.totp).map_err(err)
+    })
+}
+
+#[tauri::command]
+pub fn totp_preview(secret: String) -> Res<totp::TotpCode> {
+    totp::current(&secret).map_err(err)
+}
+
+#[tauri::command]
+pub fn open_url(app: AppHandle, st: State<AppState>, id: String) -> Res<()> {
+    let url = with_vault(&st, |v| Ok(v.data.get(&id).and_then(|e| e.urls.first().cloned()).unwrap_or_default()))?;
+    if url.is_empty() {
+        return Err("Ehhez a bejegyzéshez nincs webcím.".into());
+    }
+    let url = if url.contains("://") { url } else { format!("https://{url}") };
+    let parsed = url::Url::parse(&url).map_err(|_| "Hibás webcím.".to_string())?;
+    if parsed.scheme() != "https" && parsed.scheme() != "http" {
+        return Err("Csak http(s) webcím nyitható meg.".into());
+    }
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url(parsed.as_str(), None::<&str>).map_err(err)
+}
+
+// ---------------------------------------------------------------------------
+// Generátor, ellenőrzés
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+pub struct Generated {
+    pub password: String,
+    pub bits: f64,
+    pub label: String,
+}
+
+#[tauri::command]
+pub fn generate(settings: GeneratorSettings) -> Res<Generated> {
+    let password = generator::generate(&settings).map_err(err)?;
+    let bits = if settings.mode == "words" { generator::words_entropy(settings.words, settings.digits) } else { (settings_pool(&settings) as f64).log2() * settings.length as f64 };
+    Ok(Generated { password, bits, label: generator::strength_label(bits).into() })
+}
+
+fn settings_pool(s: &GeneratorSettings) -> u32 {
+    let mut p = 0;
+    if s.lower {
+        p += if s.avoid_ambiguous { 25 } else { 26 };
+    }
+    if s.upper {
+        p += if s.avoid_ambiguous { 24 } else { 26 };
+    }
+    if s.digits {
+        p += if s.avoid_ambiguous { 8 } else { 10 };
+    }
+    if s.symbols {
+        p += 27;
+    }
+    p.max(2)
+}
+
+#[tauri::command]
+pub fn strength(password: String) -> (f64, String) {
+    let b = generator::entropy_bits(&password);
+    (b, generator::strength_label(b).into())
+}
+
+#[tauri::command]
+pub fn run_audit(st: State<AppState>) -> Res<Vec<audit::Finding>> {
+    with_vault(&st, |v| {
+        let now = vault_core::now_ms();
+        Ok(audit::audit(&v.data, now, &audit::date_from_ms(now)))
+    })
+}
+
+#[derive(Serialize)]
+pub struct Breach {
+    pub entry_id: String,
+    pub title: String,
+    pub count: u64,
+}
+
+/// Have I Been Pwned: csak a jelszó SHA-1 hash-ének első 5 karaktere megy ki.
+#[tauri::command]
+pub async fn check_breaches(app: AppHandle) -> Res<Vec<Breach>> {
+    let st = app.state::<AppState>();
+    let items: Vec<(String, String, String, String)> = with_vault(&st, |v| {
+        Ok(v.data
+            .active()
+            .filter(|e| !e.password.is_empty())
+            .map(|e| {
+                let (p, s) = audit::hibp_parts(&e.password);
+                (e.id.clone(), e.title.clone(), p, s)
+            })
+            .collect())
+    })?;
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).user_agent("GeorgeSafe/0.1").build().map_err(err)?;
+    let mut cache: std::collections::HashMap<String, String> = Default::default();
+    let mut out = vec![];
+    for (id, title, prefix, suffix) in items {
+        if !cache.contains_key(&prefix) {
+            let body = client
+                .get(format!("https://api.pwnedpasswords.com/range/{prefix}"))
+                .header("Add-Padding", "true")
+                .send()
+                .await
+                .map_err(|e| format!("A kiszivárgás-ellenőrző szolgáltatás nem érhető el: {e}"))?
+                .text()
+                .await
+                .map_err(err)?;
+            cache.insert(prefix.clone(), body);
+        }
+        let n = audit::hibp_count(&cache[&prefix], &suffix);
+        if n > 0 {
+            out.push(Breach { entry_id: id, title, count: n });
+        }
+    }
+    Ok(out)
+}
+
+// ---------------------------------------------------------------------------
+// Beállítások, mesterjelszó, helyreállító kulcs, export
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub fn get_settings(st: State<AppState>) -> LocalSettings {
+    st.settings.lock().clone()
+}
+
+#[tauri::command]
+pub fn set_settings(app: AppHandle, settings: LocalSettings) -> Res<()> {
+    let st = app.state::<AppState>();
+    let new = settings.sanitized();
+    let old = st.settings.lock().clone();
+    if new.hotkey != old.hotkey {
+        crate::register_hotkey(&app, &new.hotkey, Some(&old.hotkey))?;
+    }
+    if new.autostart != old.autostart {
+        use tauri_plugin_autostart::ManagerExt;
+        let al = app.autolaunch();
+        let r = if new.autostart { al.enable() } else { al.disable() };
+        r.map_err(|e| format!("Az automatikus indítás nem állítható: {e}"))?;
+    }
+    {
+        let mut s = st.settings.lock();
+        // A Google-fiók adatait nem a felület írja.
+        let (email, sync) = (s.google_email.clone(), s.sync_enabled);
+        *s = new.clone();
+        s.google_email = email;
+        s.sync_enabled = sync;
+    }
+    st.save_settings();
+    if let Some(tab) = app.get_webview_window(windows::TAB) {
+        if new.tab_visible {
+            let _ = tab.show();
+        } else {
+            let _ = tab.hide();
+        }
+    }
+    windows::place_tab(&app);
+    let _ = app.emit("settings-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_shared(st: State<AppState>) -> Res<SharedSettings> {
+    with_vault(&st, |v| Ok(v.data.shared.clone()))
+}
+
+#[tauri::command]
+pub fn set_shared(app: AppHandle, shared: SharedSettings) -> Res<()> {
+    let st = app.state::<AppState>();
+    with_vault(&st, |v| {
+        let mut s = shared;
+        s.modified = vault_core::now_ms();
+        if !["manual", "alpha", "recent"].contains(&s.tab_sort.as_str()) {
+            s.tab_sort = "manual".into();
+        }
+        s.quick_unlock_days = s.quick_unlock_days.clamp(1, 90);
+        v.data.shared = s;
+        Ok(())
+    })?;
+    persist(&app)
+}
+
+#[tauri::command]
+pub fn reset_tab(app: AppHandle) {
+    windows::reset_tab(&app);
+}
+
+#[tauri::command]
+pub async fn change_password(app: AppHandle, old: String, new: String) -> Res<()> {
+    if new.chars().count() < 8 {
+        return Err("Az új mesterjelszó legalább 8 karakter legyen.".into());
+    }
+    let st = app.state::<AppState>();
+    // A kulcsszármaztatás lassú: a széfet erre az időre kivesszük az állapotból.
+    let mut v = st.vault.lock().take().ok_or("A széf zárolva van.")?;
+    let (v, res) = tauri::async_runtime::spawn_blocking(move || {
+        if !v.verify_password(&old) {
+            return (v, Err("A jelenlegi mesterjelszó hibás.".to_string()));
+        }
+        let r = v.change_password(&new).map_err(err);
+        (v, r)
+    })
+    .await
+    .map_err(err)?;
+    *st.vault.lock() = Some(v);
+    res?;
+    persist(&app)
+}
+
+#[tauri::command]
+pub fn create_recovery_key(app: AppHandle) -> Res<String> {
+    let st = app.state::<AppState>();
+    let k = with_vault(&st, |v| v.create_recovery_key().map_err(err))?;
+    persist(&app)?;
+    Ok(k)
+}
+
+#[tauri::command]
+pub fn remove_recovery_key(app: AppHandle) -> Res<()> {
+    let st = app.state::<AppState>();
+    with_vault(&st, |v| {
+        v.remove_recovery_key();
+        Ok(())
+    })?;
+    persist(&app)
+}
+
+/// kind: backup (titkosított másolat) | csv (titkosítatlan!)
+#[tauri::command]
+pub fn export(st: State<AppState>, kind: String, path: String) -> Res<()> {
+    let bytes = with_vault(&st, |v| match kind.as_str() {
+        "backup" => v.to_bytes().map_err(err),
+        "csv" => Ok(vault_core::export_csv(&v.data).into_bytes()),
+        _ => Err("Ismeretlen exportformátum.".into()),
+    })?;
+    crate::store::write_atomic(std::path::Path::new(&path), &bytes, false).map_err(|e| format!("A fájl nem írható: {e}"))
+}
+
+// ---------------------------------------------------------------------------
+// Ablakok
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub fn open_editor(app: AppHandle, route: Option<String>) {
+    windows::hide_panel(&app);
+    windows::open_editor(&app, route.as_deref());
+}
+
+#[tauri::command]
+pub fn panel_pin(app: AppHandle, pinned: bool) {
+    let st = app.state::<AppState>();
+    st.pinned.store(pinned, std::sync::atomic::Ordering::Relaxed);
+    if pinned && !st.panel_open.load(std::sync::atomic::Ordering::Relaxed) {
+        windows::show_panel(&app, true);
+    }
+    let _ = app.emit("pin-state", pinned);
+}
+
+#[tauri::command]
+pub fn panel_toggle_from_tab(app: AppHandle) {
+    // Kattintás a fülre: rögzítés be/ki (hover módban), vagy nyitás/zárás (kattintásos módban).
+    let st = app.state::<AppState>();
+    let open = st.panel_open.load(std::sync::atomic::Ordering::Relaxed);
+    let pinned = st.is_pinned();
+    if open && pinned {
+        windows::hide_panel(&app);
+    } else {
+        st.pinned.store(true, std::sync::atomic::Ordering::Relaxed);
+        windows::show_panel(&app, true);
+        let _ = app.emit("pin-state", true);
+    }
+}
+
+#[tauri::command]
+pub fn panel_close(app: AppHandle) {
+    windows::hide_panel(&app);
+}
+
+#[tauri::command]
+pub fn panel_resize(app: AppHandle, height: f64) {
+    windows::set_panel_height(&app, height);
+}
+
+#[tauri::command]
+pub fn panel_state(st: State<AppState>) -> (bool, bool) {
+    (st.panel_open.load(std::sync::atomic::Ordering::Relaxed), st.is_pinned())
+}
+
+#[tauri::command]
+pub fn quit(app: AppHandle) {
+    crate::state::lock(&app);
+    app.exit(0);
+}
+
+// ---------------------------------------------------------------------------
+// Szinkron
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn sync_login(app: AppHandle) -> Res<String> {
+    crate::sync::login(app).await
+}
+
+#[tauri::command]
+pub fn sync_logout(app: AppHandle) {
+    crate::sync::logout(&app);
+}
+
+#[tauri::command]
+pub fn sync_now(st: State<AppState>) {
+    st.sync.local_changed();
+}
+
+#[tauri::command]
+pub fn sync_status(st: State<AppState>) -> crate::sync::SyncStatus {
+    st.sync.status()
+}
+
+#[tauri::command]
+pub async fn sync_resolve(app: AppHandle, keep: String) -> Res<()> {
+    match keep.as_str() {
+        "remote" => crate::sync::use_remote(app).await,
+        "local" => crate::sync::use_local(app).await,
+        _ => Err("Ismeretlen választás.".into()),
+    }
+}
+
+#[tauri::command]
+pub fn install_google_client(app: AppHandle, path: String) -> Res<()> {
+    let raw = std::fs::read_to_string(&path).map_err(|e| format!("A fájl nem olvasható: {e}"))?;
+    crate::sync::install_client_file(&app, &raw)
+}
