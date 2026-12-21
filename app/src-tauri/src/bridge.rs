@@ -465,13 +465,17 @@ fn hello(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
         "" => "Chrome".to_string(),
         b => b.chars().take(40).collect(),
     };
-    let ok = app
-        .dialog()
-        .message(format!("A George Safe Chrome-bővítménye ({name}) kapcsolódni szeretne.\n\nHa engedélyezed, a bővítmény kitöltheti a jelszavaidat az oldalakon, amelyekre szabályt adtál meg. Ha nem te indítottad, válaszd az Elutasítást."))
+    // A kérdés a többi ablak elé kerüljön: előtérbe hozzuk a szerkesztőablakot, és hozzá kötjük.
+    let mut dlg = app.dialog().message(format!("A George Safe Chrome-bővítménye ({name}) kapcsolódni szeretne.\n\nHa engedélyezed, a bővítmény kitöltheti a jelszavaidat az oldalakon, amelyekre szabályt adtál meg. Ha nem te indítottad, válaszd az Elutasítást."))
         .title("Böngészőbővítmény párosítása")
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom("Engedélyezés".into(), "Elutasítás".into()))
-        .blocking_show();
+        .buttons(MessageDialogButtons::OkCancelCustom("Engedélyezés".into(), "Elutasítás".into()));
+    // Szülő nélkül a Windows a háttérben (a Chrome mögött) nyitná meg, és a felhasználó nem látná.
+    crate::windows::open_editor(app, None);
+    if let Some(w) = app.get_webview_window(crate::windows::EDITOR) {
+        dlg = dlg.parent(&w);
+    }
+    let ok = dlg.blocking_show();
     if !ok {
         return Err("A párosítást elutasítottad az appban.".into());
     }
