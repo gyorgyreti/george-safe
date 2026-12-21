@@ -176,16 +176,27 @@
     if (!f.user && !f.curPw.length && !f.newPw.length && !f.otp.length) return;
     scanning = true;
     try {
-      last = await bg({ type: 'scan' });
+      last = await bg({ type: 'scan', prefer: sessionStorage.getItem('__gs_entry') || '' });
       if (!last || last.error) return;
       // Többlépéses belépésnél (előbb a név, aztán ugyanazon a címen a jelszó, végül a kód)
       // minden lépés külön számít, különben a jelszó lépése kimaradna.
       const stage = f.curPw.length ? 'pw' : f.user ? 'user' : f.otp.length ? 'otp' : 'new';
-      if (last.excluded || !last.auto || autoDoneFor.has(location.href + '#' + stage)) return;
+      if (last.excluded || autoDoneFor.has(location.href + '#' + stage)) return;
+      if (!last.auto) {
+        // Több fiók illik az oldalra: választó a mezőnél (10 mp után az elsővel megy tovább).
+        const target = f.user || f.curPw[0] || f.otp[0];
+        if (last.choose && target && TOP) {
+          autoDoneFor.add(location.href + '#' + stage);
+          target.focus({ preventScroll: true });
+          openPop(target, kindOf(target, f), { chooser: true, stage });
+        }
+        return;
+      }
       // Ne írjuk felül, amit a felhasználó már begépelt.
       if (f.curPw.some((p) => p.value) && !f.curPw.every((p) => filled.has(p))) return;
       if (!f.curPw.length && f.user && f.user.value && !filled.has(f.user) && !f.otp.length) return;
       autoDoneFor.add(location.href + '#' + stage);
+      sessionStorage.setItem('__gs_entry', last.auto.id);
       const r = await bg({ type: 'autofill', entry: last.auto.id, autologin: last.auto.autologin, stage });
       if (!r || !r.creds) return;
       const lastField = fill(r.creds);
@@ -231,10 +242,10 @@
     Object.assign(pop.host.style, { left: `${left}px`, top: `${top + scrollY}px` });
   }
 
-  async function openPop(field, kind) {
-    if (pop && pop.field === field) return;
+  async function openPop(field, kind, opts = {}) {
+    if (pop && pop.field === field && !opts.chooser) return;
     closePop();
-    const { token } = await bg({ type: 'inlineOpen', field: kind });
+    const { token } = await bg({ type: 'inlineOpen', field: kind, chooser: !!opts.chooser, stage: opts.stage || '' });
     if (!token || document.activeElement !== field) return;
     const host = document.createElement('george-safe-popup');
     Object.assign(host.style, { position: 'absolute', zIndex: '2147483647', width: '320px', height: '0px', margin: '0', padding: '0', border: '0', display: 'block' });
@@ -391,10 +402,13 @@
 
   chrome.runtime.onMessage.addListener((m) => {
     switch (m?.type) {
-      case 'gs-fill':
+      case 'gs-fill': {
         closePop();
-        fill(m.creds, m.only);
+        if (m.entry) sessionStorage.setItem('__gs_entry', m.entry);
+        const lf = fill(m.creds, m.only);
+        if (lf && m.submit) setTimeout(() => submitFrom(lf), 600);
         break;
+      }
       case 'gs-generated': {
         const f = scanFields();
         const targets = f.newPw.length ? f.newPw : pop ? [pop.field] : [];
