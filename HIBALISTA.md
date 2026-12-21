@@ -6,6 +6,10 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 - **Beállítások:** minden mentéskor lejjebb ugrik a tartalom (valószínűleg a felül megjelenő „mentve” üzenet tolja le).
 
+## Kész (0.6.3)
+
+- **Chrome-bővítmény, Google-belépés:** a jelszó lépésénél is kitölt és továbblép (a kétlépéses belépést nem veszi egy oldalnak, és megvárja a Tovább gombot).
+
 ## Kész (0.6.2)
 
 - **Elakadt frissítés:** a telepítő nem tudta felülírni a Chrome által futtatott böngészőhidat; most telepítés és eltávolítás előtt leállítja.
