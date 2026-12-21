@@ -308,8 +308,8 @@ async function isAutoPage(url) {
 }
 
 /** Hurok elleni védelem: egy percen belül ugyanarra az oldalra nem lépünk be újra. */
-async function autologinAllowed(tabId, url) {
-  const k = `al:${tabId}:${pageKey(url)}`;
+async function autologinAllowed(tabId, url, stage = '') {
+  const k = `al:${tabId}:${pageKey(url)}:${stage}`;
   const o = await chrome.storage.session.get(k);
   const last = o[k] || 0;
   if (Date.now() - last < 60000) return false;
@@ -326,7 +326,7 @@ async function fillFor(sender, entry, opts = {}) {
   if (opts.auto) {
     rememberAutoPage(url);
     if (opts.autologin) {
-      submit = await autologinAllowed(sender.tab.id, url);
+      submit = await autologinAllowed(sender.tab.id, url, opts.stage);
       failed = !submit;
     }
   }
@@ -383,7 +383,7 @@ const handlers = {
     return { state, entries: r.entries, excluded: !!r.excluded, inline_popup: settings.inline_popup, auto: auto && { id: auto.id, autologin: auto.autologin } };
   },
   async autofill(m, sender) {
-    return fillFor(sender, m.entry, { auto: true, autologin: !!m.autologin });
+    return fillFor(sender, m.entry, { auto: true, autologin: !!m.autologin, stage: String(m.stage || '').slice(0, 8) });
   },
   async capture(m, sender) {
     if (!sender.tab || !m.password) return {};
