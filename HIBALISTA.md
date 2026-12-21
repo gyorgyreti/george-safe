@@ -4,6 +4,10 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 ## Nyitott
 
+(nincs)
+
+## Kész (0.2.1)
+
 8. **Eltávolító: üres feliratok.** Az eltávolító első oldalán egy felirat nélküli jelölőnégyzet (az „Alkalmazásadatok törlése”), eltávolítás közben pedig egy üres szövegű OK/Mégse ablak (a „George Safe fut, az OK-val leállítható” üzenet). Valószínűleg a 0.1-es telepítés eltávolítója volt, amelyben még nem volt magyar fordítás; ellenőrizni kell, hogy a 0.2.0-s eltávolítóban rendben van-e.
 9. **Vágólap törlése alapból „soha”.** A beállítás mellé megjegyzés: bizonyos eszközökön eltérhet (pl. vágólapkezelő programok, Windows vágólap-előzmények). A meglévő 15 mp-es alapértéket is át kell állítani.
 

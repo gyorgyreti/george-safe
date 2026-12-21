@@ -244,10 +244,10 @@
         <label class="check"><input type="checkbox" bind:checked={s.lock_on_screen_lock} onchange={commit} />Zárolás a képernyő zárolásakor (alvás után mindig zárol)</label>
         <label class="line">Vágólap törlése másolás után
           <select bind:value={s.clipboard_seconds} onchange={commit}>
-            {#each [10, 15, 30, 60, 120, 0] as m}<option value={m}>{m ? `${m} mp` : 'soha'}</option>{/each}
+            {#each [0, 10, 15, 30, 60, 120] as m}<option value={m}>{m ? `${m} mp` : 'soha'}</option>{/each}
           </select>
         </label>
-        <p class="muted small">A másolt jelszó nem kerül a Windows vágólap-előzményeibe és a felhős vágólapra, macOS-en pedig a vágólapkezelők sem mentik.</p>
+        <p class="muted small">A másolt jelszó nem kerül a Windows vágólap-előzményeibe és a felhős vágólapra, macOS-en pedig a vágólapkezelők sem mentik. Megjegyzés: bizonyos eszközökön ez eltérhet – egyes vágólapkezelő programok a jelölést figyelmen kívül hagyják, és a törlés előtt elmenthetik a másolt jelszót.</p>
       </section>
       <section>
         <h3>Mesterjelszó módosítása</h3>

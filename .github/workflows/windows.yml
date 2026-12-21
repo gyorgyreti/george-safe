@@ -59,6 +59,18 @@ jobs:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
         run: npx tauri build --bundles nsis
 
+      - name: Magyar fordítás ellenőrzése a telepítőben és az eltávolítóban
+        run: |
+          $files = Get-ChildItem target\release\nsis -Recurse -Include *.nsh,*.nsi
+          $hu = $files | Select-String -Pattern 'LANG_HUNGARIAN' -List
+          if (-not $hu) { echo "::error title=Fordítás::nincs magyar nyelvi fájl a telepítőben"; exit 1 }
+          foreach ($k in "createDesktop", "deleteAppData", "appRunningOkKill", "appRunning") {
+            $m = $files | Select-String -Pattern "LangString $k \$\{LANG_HUNGARIAN\} `"(.+)`"" | Select-Object -First 1
+            if (-not $m) { echo "::error title=Fordítás::hiányzik a magyar szöveg: $k"; exit 1 }
+          }
+          if ($files | Select-String -Pattern '\{\{product_name\}\}' -List | Where-Object { $_ -match 'LANG_HUNGARIAN' }) { echo "::error title=Fordítás::feldolgozatlan sablonjelölés a magyar szövegben"; exit 1 }
+          echo "::notice title=Fordítás::a telepítő és az eltávolító magyar szövegei megvannak"
+
       - name: Próbatelepítés, indítás, eltávolítás
         run: |
           $setup = Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1

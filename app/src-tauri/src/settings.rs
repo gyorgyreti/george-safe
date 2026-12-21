@@ -38,7 +38,7 @@ pub struct LocalSettings {
     pub version: u32,
 }
 
-pub const SETTINGS_VERSION: u32 = 2;
+pub const SETTINGS_VERSION: u32 = 3;
 
 impl Default for LocalSettings {
     fn default() -> Self {
@@ -59,7 +59,7 @@ impl Default for LocalSettings {
             totp_button: true,
             url_button: false,
             autolock_minutes: 5,
-            clipboard_seconds: 15,
+            clipboard_seconds: 0,
             lock_on_screen_lock: true,
             autostart: false,
             theme: "light".into(),
@@ -92,8 +92,12 @@ impl LocalSettings {
             if self.close_delay_ms == 400 {
                 self.close_delay_ms = 100;
             }
-            self.version = SETTINGS_VERSION;
         }
+        // 0.2 → 0.2.1: a vágólap alapból nem törlődik (a régi 15 mp-es alapérték helyett).
+        if self.version < 3 && self.clipboard_seconds == 15 {
+            self.clipboard_seconds = 0;
+        }
+        self.version = SETTINGS_VERSION;
         if !["left", "right", "top", "bottom"].contains(&self.tab_edge.as_str()) {
             self.tab_edge = "right".into();
         }

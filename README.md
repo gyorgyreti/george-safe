@@ -73,7 +73,8 @@ program a háttérben fut tovább.
   vagy weboldal megszólíthatna egy 127.0.0.1-es szervert, ez jelszókezelőnél túl nagy kockázat.
 - A fül, a panel és a szerkesztő **nem látszik képernyőmegosztáskor** és képernyőképen.
 - A másolt jelszó **nem kerül a Windows vágólap-előzményeibe** és a felhős vágólapra, macOS-en a
-  vágólapkezelők sem mentik; alapból 15 másodperc múlva törlődik (csak ha még az van a vágólapon).
+  vágólapkezelők sem mentik (bizonyos eszközökön ez eltérhet). Alapból nem törlődik; a Beállítások › Biztonság
+  alatt beállítható, hogy pl. 15 másodperc múlva törlődjön (csak ha még az van a vágólapon).
 - **Automatikus zárolás:** 5 perc tétlenség, a képernyő zárolása és alvás után.
 - A fülön lévő bejegyzések **neve** titkosítatlanul is mentődik (`tab-names.json`), hogy a zárolt panel is
   mutathassa őket – jelszó, felhasználónév és egyéb adat nincs benne.
