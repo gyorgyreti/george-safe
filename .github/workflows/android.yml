@@ -6,6 +6,11 @@ name: Android-telepítő
 
 on:
   workflow_dispatch:
+    inputs:
+      upload:
+        description: Az APK feltöltése a mostani verzió GitHub-kiadásához
+        type: boolean
+        default: false
   workflow_call:
   push:
     branches: [main, android]
@@ -13,7 +18,7 @@ on:
       - "**.md"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -88,3 +93,11 @@ jobs:
         with:
           name: george-safe-android
           path: out/*.apk
+
+      - name: Feltöltés a kiadáshoz
+        if: ${{ inputs.upload }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          gh release upload "v$version" out/*.apk --clobber --repo "$GITHUB_REPOSITORY"

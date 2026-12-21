@@ -472,6 +472,7 @@ fn hello(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
         .buttons(MessageDialogButtons::OkCancelCustom("Engedélyezés".into(), "Elutasítás".into()));
     // Szülő nélkül a Windows a háttérben (a Chrome mögött) nyitná meg, és a felhasználó nem látná.
     crate::windows::open_editor(app, None);
+    #[cfg(desktop)]
     if let Some(w) = app.get_webview_window(crate::windows::EDITOR) {
         dlg = dlg.parent(&w);
     }

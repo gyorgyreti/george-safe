@@ -1,4 +1,4 @@
-#![cfg_attr(mobile, allow(dead_code))]
+#![cfg_attr(mobile, allow(dead_code, unused_mut))]
 //! George Safe asztali alkalmazás.
 
 mod biometric;
