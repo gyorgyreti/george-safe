@@ -12,6 +12,14 @@
 
   let { status, route = $bindable('') }: { status: Status; route?: string } = $props();
 
+  let locateMsg = $state('');
+  let locateTimer: ReturnType<typeof setTimeout> | undefined;
+  async function locate() {
+    locateMsg = await api.locateTab();
+    clearTimeout(locateTimer);
+    locateTimer = setTimeout(() => (locateMsg = ''), 6000);
+  }
+
   let counts = $state<Counts | null>(null);
   let selected = $state<string | null>(null);
   let editing = $state<string | null>(null); // bejegyzés-azonosító vagy 'new'
@@ -102,6 +110,8 @@
     <button class="nav" class:active={route === 'generator'} onclick={() => go('generator')}><Icon name="dice" />Jelszógenerátor</button>
     <div class="grow"></div>
     <div class="sync" title={status.sync.error || ''}><Icon name="cloud" size={14} />{syncText}</div>
+    <button class="nav" onclick={locate} title={locateMsg}><Icon name="tab" />Hol a fül?</button>
+    {#if locateMsg}<div class="locate" role="status">{locateMsg}</div>{/if}
     <button class="nav" class:active={route.startsWith('settings')} onclick={() => go('settings')}><Icon name="settings" />Beállítások</button>
     <button class="nav" onclick={() => api.lock()}><Icon name="lock" />Zárolás</button>
   </nav>
@@ -147,6 +157,12 @@
 </div>
 
 <style>
+  .locate {
+    font-size: 12px;
+    line-height: 1.4;
+    color: #99f6e4;
+    padding: 2px 12px 8px 38px;
+  }
   .shell {
     display: flex;
     height: 100vh;
