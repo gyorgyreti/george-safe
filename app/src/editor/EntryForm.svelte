@@ -329,4 +329,12 @@
     padding: 12px 0;
     border-top: 1px solid var(--border);
   }
+  @media (max-width: 760px) {
+    .form {
+      padding: 18px 16px 32px;
+    }
+    .mode {
+      width: 110px;
+    }
+  }
 </style>

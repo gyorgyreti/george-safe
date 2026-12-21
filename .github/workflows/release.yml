@@ -1,5 +1,5 @@
 # Kiadás: egy „v*” címke feltöltésekor (pl. v0.3.0) aláírt Windows- és macOS-telepítő készül,
-# és GitHub-kiadásként jelenik meg a latest.json-nal együtt. A programba épített frissítő innen
+# valamint Android-APK, és GitHub-kiadásként jelenik meg a latest.json-nal együtt. A programba épített frissítő innen
 # tölti le az újabb verziót (aláírás-ellenőrzéssel).
 name: Kiadás
 
@@ -52,7 +52,30 @@ jobs:
           projectPath: app
           tagName: v__VERSION__
           releaseName: George Safe __VERSION__
-          releaseBody: "Telepítés: Windowson a *_x64-setup.exe, macOS-en (Apple Silicon) a *.dmg. A már telepített program magától felajánlja a frissítést."
+          releaseBody: "Telepítés: Windowson a *_x64-setup.exe, macOS-en (Apple Silicon) a *.dmg, Androidon a george-safe-*.apk. A már telepített program magától felajánlja a frissítést."
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+  # Android: az APK a kész kiadáshoz kerül (a Windows-feladat hozza létre a kiadást).
+  android:
+    needs: release
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
+  android-upload:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: george-safe-android
+          path: out
+      - name: Feltöltés a kiadáshoz
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          gh release upload "v$version" out/*.apk --clobber --repo "$GITHUB_REPOSITORY"

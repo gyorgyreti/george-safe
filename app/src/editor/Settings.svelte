@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, on, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus, type ImportFile, type ImportPlan, type QuickStatus, type BrowserInfo, type UrlMode } from '../lib/api';
+  import { bubble } from '../lib/bubble';
+  import { api, on, isMobile, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus, type ImportFile, type ImportPlan, type QuickStatus, type BrowserInfo, type UrlMode } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Generator from './Generator.svelte';
   import Strength from './Strength.svelte';
@@ -36,7 +37,7 @@
     }
   }
 
-  const PAGES = [
+  const PAGES = ([
     ['general', 'Általános'],
     ['tab', 'Fül és panel'],
     ['security', 'Biztonság'],
@@ -46,7 +47,51 @@
     ['import', 'Import'],
     ['export', 'Export és mentés'],
     ['about', 'Névjegy'],
-  ];
+  ] as const).filter(([k]) => !isMobile || (k !== 'tab' && k !== 'browser'));
+
+  // Lebegő buborék (csak Androidon)
+  let bubbleOn = $state(bubble.wanted);
+  let bubbleNeedsPermission = $state(false);
+  async function toggleBubble(on: boolean) {
+    bubbleOn = on;
+    bubble.wanted = on;
+    try {
+      if (!on) {
+        bubbleNeedsPermission = false;
+        await bubble.hide();
+        return;
+      }
+      const st = await bubble.status();
+      if (!st.permission) {
+        bubbleNeedsPermission = true;
+        await bubble.permit();
+        return;
+      }
+      bubbleNeedsPermission = false;
+      await bubble.show();
+      flash('A buborék akkor látszik, amikor a George Safe a háttérben van.');
+    } catch (e) {
+      error = errText(e);
+    }
+  }
+  onMount(() => {
+    if (!isMobile) return;
+    const f = async () => {
+      if (document.visibilityState !== 'visible' || !bubbleOn) return;
+      const st = await bubble.status().catch(() => null);
+      if (st?.permission && bubbleNeedsPermission) {
+        bubbleNeedsPermission = false;
+        await bubble.show().catch(() => {});
+        flash('A buborék bekapcsolva.');
+      }
+    };
+    document.addEventListener('visibilitychange', f);
+    const h = bubble.onHidden(() => (bubbleOn = false));
+    return () => {
+      document.removeEventListener('visibilitychange', f);
+      h.then((x) => x.unregister()).catch(() => {});
+    };
+  });
 
   onMount(() => {
     load();
@@ -320,8 +365,19 @@
         <label class="line">Téma
           <select bind:value={s.theme} onchange={commit}><option value="light">Világos</option><option value="dark">Sötét</option><option value="system">A rendszer szerint</option></select>
         </label>
-        <label class="check"><input type="checkbox" bind:checked={s.autostart} onchange={commit} />Indítás a rendszerrel (bejelentkezéskor)</label>
+        {#if !isMobile}<label class="check"><input type="checkbox" bind:checked={s.autostart} onchange={commit} />Indítás a rendszerrel (bejelentkezéskor)</label>{/if}
       </section>
+      {#if isMobile}
+        <section>
+          <h3>Lebegő buborék</h3>
+          <label class="check"><input type="checkbox" checked={bubbleOn} onchange={(e) => toggleBubble((e.currentTarget as HTMLInputElement).checked)} />Lebegő lakat más alkalmazások fölött</label>
+          <p class="muted small">Koppintásra előjön a George Safe a fülre tett bejegyzésekkel; a jelszó másolása után visszakerülsz az előző alkalmazásba. Húzással áthelyezheted, hosszan nyomva kikapcsol.</p>
+          {#if bubbleNeedsPermission}
+            <p class="warn">Engedélyezd a George Safe-nek a „Megjelenítés más alkalmazások fölött” lehetőséget, majd gyere vissza ide.</p>
+            <div class="btns"><button class="btn" onclick={() => bubble.permit()}>Engedély megadása</button></div>
+          {/if}
+        </section>
+      {/if}
     {:else if s && page === 'tab'}
       <h2>Fül és panel</h2>
       <p class="muted">Ezek a beállítások csak erre a gépre vonatkoznak, kivéve a lista sorrendjét.</p>
@@ -386,8 +442,8 @@
             {#each [0, 10, 15, 30, 60, 120] as m}<option value={m}>{m ? `${m} mp` : 'soha'}</option>{/each}
           </select>
         </label>
-        <label class="check"><input type="checkbox" bind:checked={s.hide_from_capture} onchange={commit} />Az ablakok rejtése képernyőmegosztáskor és képernyőképen</label>
-        <p class="muted small">Bekapcsolva a fül, a panel és a szerkesztő nem látszik képernyőmegosztáskor (Teams, Zoom), képernyőképen és távoli elérésnél (pl. TeamViewer) sem. Alapból ki van kapcsolva.</p>
+        {#if !isMobile}<label class="check"><input type="checkbox" bind:checked={s.hide_from_capture} onchange={commit} />Az ablakok rejtése képernyőmegosztáskor és képernyőképen</label>
+        <p class="muted small">Bekapcsolva a fül, a panel és a szerkesztő nem látszik képernyőmegosztáskor (Teams, Zoom), képernyőképen és távoli elérésnél (pl. TeamViewer) sem. Alapból ki van kapcsolva.</p>{/if}
         <p class="muted small">A másolt jelszó nem kerül a Windows vágólap-előzményeibe és a felhős vágólapra, macOS-en pedig a vágólapkezelők sem mentik. Megjegyzés: bizonyos eszközökön ez eltérhet – egyes vágólapkezelő programok a jelölést figyelmen kívül hagyják, és a törlés előtt elmenthetik a másolt jelszót.</p>
       </section>
       <section>
@@ -614,6 +670,7 @@
     display: flex;
     min-height: 100%;
   }
+
   nav {
     width: 220px;
     flex: none;
@@ -794,6 +851,30 @@
   .steps .mono {
     font-family: ui-monospace, Consolas, monospace;
     word-break: break-all;
+  }
+  @media (max-width: 760px) {
+    .wrap {
+      flex-direction: column;
+    }
+    nav {
+      width: auto;
+      flex-direction: row;
+      overflow-x: auto;
+      padding: 8px;
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+      gap: 4px;
+    }
+    nav h1 {
+      display: none;
+    }
+    nav button {
+      white-space: nowrap;
+      flex: none;
+    }
+    .content {
+      padding: 18px 16px 32px;
+    }
   }
   .selectable {
     user-select: all;

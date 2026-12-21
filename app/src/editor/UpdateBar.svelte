@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, on, errText, type UpdateInfo } from '../lib/api';
+  import { api, on, errText, isMobile, type UpdateInfo } from '../lib/api';
 
   let upd = $state<UpdateInfo | null>(null);
   let busy = $state(false);
@@ -27,6 +27,7 @@
     error = '';
     try {
       await api.updateInstall();
+      if (isMobile) busy = false;
     } catch (e) {
       error = errText(e);
       busy = false;
@@ -37,11 +38,15 @@
 {#if upd && !hidden}
   <div class="bar" role="status">
     <strong>Elérhető a George Safe {upd.version}</strong>
-    <span>(most: {upd.current}). A frissítés a meglévőre települ, a széf és a beállítások megmaradnak; utána a program újraindul.</span>
+    {#if isMobile}
+      <span>(most: {upd.current}). Töltsd le az új APK-t, és nyisd meg: a meglévőre települ, a széf és a beállítások megmaradnak.</span>
+    {:else}
+      <span>(most: {upd.current}). A frissítés a meglévőre települ, a széf és a beállítások megmaradnak; utána a program újraindul.</span>
+    {/if}
     {#if error}<span class="error">{error}</span>{/if}
     <span class="grow"></span>
     {#if !busy}<button class="btn small" onclick={() => (hidden = true)}>Később</button>{/if}
-    <button class="btn small primary" onclick={install} disabled={busy}>{busy ? `Frissítés… ${progress}` : 'Frissítés most'}</button>
+    <button class="btn small primary" onclick={install} disabled={busy}>{isMobile ? 'Letöltés' : busy ? `Frissítés… ${progress}` : 'Frissítés most'}</button>
   </div>
 {/if}
 

@@ -1,0 +1,42 @@
+//! Androidon egyetlen ablak van (a szerkesztő); a fül és a panel helyét később a lebegő buborék
+//! veszi át. Ezek a függvények az asztali `windows` modul felületét adják, hatás nélkül.
+
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+pub const TAB: &str = "tab";
+pub const PANEL: &str = "panel";
+pub const EDITOR: &str = "editor";
+pub const HINT: &str = "hint";
+
+pub fn create_tab_and_panel(_app: &AppHandle) -> tauri::Result<()> {
+    Ok(())
+}
+
+pub fn open_editor(app: &AppHandle, route: Option<&str>) {
+    let url = match route {
+        Some(r) => format!("index.html#editor/{r}"),
+        None => "index.html#editor".to_string(),
+    };
+    if let Some(w) = app.get_webview_window(EDITOR) {
+        if let Some(r) = route {
+            let _ = tauri::Emitter::emit(&w, "navigate", r.to_string());
+        }
+        return;
+    }
+    let _ = WebviewWindowBuilder::new(app, EDITOR, WebviewUrl::App(url.into())).build();
+}
+
+pub fn place_tab(_app: &AppHandle) {}
+pub fn start_drag(_app: &AppHandle) {}
+pub fn end_drag(_app: &AppHandle) {}
+pub fn apply_capture_protection(_app: &AppHandle) {}
+pub fn locate_tab(_app: &AppHandle) -> String {
+    "Androidon nincs fül.".into()
+}
+pub fn reset_tab(_app: &AppHandle) {}
+pub fn show_panel(_app: &AppHandle, _focus: bool) {}
+pub fn hide_panel(_app: &AppHandle) {}
+pub fn toggle_from_tab(_app: &AppHandle) {}
+pub fn toggle_panel_focused(_app: &AppHandle) {}
+pub fn spawn_hover_watcher(_app: AppHandle) {}
+pub fn set_panel_height(_app: &AppHandle, _h: f64) {}

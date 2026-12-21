@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterSecretCopy } from '../lib/bubble';
   import { onMount } from 'svelte';
   import { api, errText, colorFor, initial, fmtDate, type Detail, type TotpCode } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
@@ -43,6 +44,7 @@
   async function copy(field: string) {
     try {
       await api.copy(id, field);
+      if (field === 'password' || field === 'totp') afterSecretCopy();
       flash = field;
       clearTimeout(flashTimer);
       flashTimer = setTimeout(() => (flash = null), 2000);
@@ -280,5 +282,17 @@
   }
   .hrow .mono {
     flex: 1;
+  }
+  @media (max-width: 760px) {
+    .detail {
+      padding: 18px 16px 32px;
+    }
+    .f {
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: 4px;
+    }
+    .l {
+      grid-column: 1 / -1;
+    }
   }
 </style>

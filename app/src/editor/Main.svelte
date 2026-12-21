@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, on, fmtAgo, type Status, type Counts } from '../lib/api';
+  import { api, on, fmtAgo, isMobile, type Status, type Counts } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import EntryList from './EntryList.svelte';
   import EntryDetail from './EntryDetail.svelte';
@@ -20,6 +20,40 @@
     locateTimer = setTimeout(() => (locateMsg = ''), 6000);
   }
 
+  // Keskeny képernyőn (telefon) a navigáció fiókként csúszik be, és a lista meg a részletek
+  // nem egymás mellett, hanem egymás után látszanak.
+  const mq = matchMedia('(max-width: 760px)');
+  let narrow = $state(mq.matches);
+  let drawer = $state(false);
+  onMount(() => {
+    const f = () => (narrow = mq.matches);
+    mq.addEventListener('change', f);
+    return () => mq.removeEventListener('change', f);
+  });
+  function back() {
+    if (editing) editing = null;
+    else selected = null;
+    newUrl = '';
+  }
+  // Androidon a rendszer vissza gombja: előbb a fiók, aztán a részletek záródnak be.
+  onMount(() => {
+    if (!isMobile) return;
+    history.replaceState({ gs: 'root' }, '');
+    history.pushState({ gs: 'in' }, '');
+    const f = () => {
+      if (drawer) drawer = false;
+      else if (editing || selected) back();
+      else if (route && route !== 'all') go('all');
+      else {
+        history.back();
+        return;
+      }
+      history.pushState({ gs: 'in' }, '');
+    };
+    addEventListener('popstate', f);
+    return () => removeEventListener('popstate', f);
+  });
+
   let counts = $state<Counts | null>(null);
   let selected = $state<string | null>(null);
   let editing = $state<string | null>(null); // bejegyzés-azonosító vagy 'new'
@@ -27,7 +61,13 @@
   // A böngészőbővítményből: „new:<cím>” új bejegyzés az oldalhoz, „entry:<id>” egy bejegyzés.
   let newUrl = $state('');
   $effect(() => {
-    if (route.startsWith('new:')) {
+    if (route === 'bubble') {
+      // A lebegő buborékról: a fülre tett bejegyzések listája, tisztán.
+      route = 'tab';
+      selected = null;
+      editing = null;
+      drawer = false;
+    } else if (route.startsWith('new:')) {
       newUrl = route.slice(4);
       route = 'all';
       selected = null;
@@ -69,6 +109,7 @@
   }
 
   function go(r: string) {
+    drawer = false;
     route = r;
     editing = null;
     if (!isListRoute(r)) selected = null;
@@ -94,6 +135,24 @@
     return () => subs.forEach((p) => p.then((u) => u()));
   });
 
+  const title = $derived(
+    isList && editing
+      ? editing === 'new' ? 'Új bejegyzés' : 'Szerkesztés'
+      : route === 'audit'
+        ? 'Biztonsági ellenőrzés'
+        : route === 'generator'
+          ? 'Jelszógenerátor'
+          : route.startsWith('settings')
+            ? 'Beállítások'
+            : view === 'favorites'
+              ? 'Kedvencek'
+              : view === 'tab'
+                ? 'A fülön'
+                : view.startsWith('tag:')
+                  ? `#${view.slice(4)}`
+                  : 'George Safe',
+  );
+
   const syncText = $derived(
     !status.sync.signed_in
       ? 'Szinkron kikapcsolva'
@@ -108,8 +167,20 @@
 </script>
 
 <UpdateBar />
-<div class="shell">
-  <nav aria-label="Nézetek">
+<div class="shell" class:narrow>
+  {#if narrow}
+    <header class="topbar">
+      {#if isList && (editing || selected)}
+        <button class="ib" aria-label="Vissza" onclick={back}><Icon name="back" size={20} /></button>
+      {:else}
+        <button class="ib" aria-label="Menü" onclick={() => (drawer = true)}><Icon name="menu" size={20} /></button>
+      {/if}
+      <div class="ttl">{title}</div>
+      <button class="ib" aria-label="Zárolás" onclick={() => api.lock()}><Icon name="lock" size={18} /></button>
+    </header>
+    {#if drawer}<button class="scrim" aria-label="Menü bezárása" onclick={() => (drawer = false)}></button>{/if}
+  {/if}
+  <nav aria-label="Nézetek" class:open={drawer}>
     <div class="brand"><div class="logo"><Icon name="lock" size={15} stroke={2.4} /></div>George Safe</div>
     <button class="nav" class:active={view === 'all'} onclick={() => go('all')}><Icon name="grid" />Minden elem<span>{counts?.all ?? ''}</span></button>
     <button class="nav" class:active={view === 'favorites'} onclick={() => go('favorites')}><Icon name="star" />Kedvencek<span>{counts?.favorites ?? ''}</span></button>
@@ -125,7 +196,7 @@
     <button class="nav" class:active={route === 'generator'} onclick={() => go('generator')}><Icon name="dice" />Jelszógenerátor</button>
     <div class="grow"></div>
     <div class="sync" title={status.sync.error || ''}><Icon name="cloud" size={14} />{syncText}</div>
-    <button class="nav" onclick={locate} title={locateMsg}><Icon name="tab" />Hol a fül?</button>
+    {#if !isMobile}<button class="nav" onclick={locate} title={locateMsg}><Icon name="tab" />Hol a fül?</button>{/if}
     {#if locateMsg}<div class="locate" role="status">{locateMsg}</div>{/if}
     <button class="nav" class:active={route.startsWith('settings')} onclick={() => go('settings')}><Icon name="settings" />Beállítások</button>
     <button class="nav" onclick={() => api.lock()}><Icon name="lock" />Zárolás</button>
@@ -142,9 +213,9 @@
   {/if}
   {#if isList}
     {#key listKey}
-      <EntryList {view} {selected} onSelect={openEntry} onNew={() => ((newUrl = ''), (editing = 'new'), (selected = null))} />
+      <EntryList hidden={narrow && !!(editing || selected)} {view} {selected} onSelect={openEntry} onNew={() => ((newUrl = ''), (editing = 'new'), (selected = null))} />
     {/key}
-    <main class="detail">
+    <main class="detail" class:hide={narrow && !editing && !selected}>
       {#if editing}
         {#key editing + newUrl}
           <EntryForm
@@ -175,6 +246,81 @@
 </div>
 
 <style>
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 52px;
+    flex: none;
+    padding: 0 6px;
+    background: var(--nav-bg);
+    color: #f8fafc;
+    padding-top: env(safe-area-inset-top);
+  }
+  .topbar .ttl {
+    flex: 1;
+    font-weight: 600;
+    font-size: 16px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ib {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    border: 0;
+    background: rgb(0 0 0 / 0.45);
+  }
+  .shell.narrow {
+    flex-direction: column;
+  }
+  .shell.narrow nav {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 31;
+    width: min(290px, 84vw);
+    transform: translateX(-105%);
+    transition: transform 0.18s ease;
+    box-shadow: var(--shadow);
+  }
+  .shell.narrow nav.open {
+    transform: none;
+  }
+  .shell.narrow .nav {
+    min-height: 44px;
+  }
+  .shell.narrow :global(.list) {
+    width: auto;
+    flex: 1;
+    min-height: 0;
+    border-right: 0;
+  }
+  .shell.narrow .detail,
+  .shell.narrow .page {
+    flex: 1;
+    min-height: 0;
+  }
+  .shell.narrow .hide {
+    display: none;
+  }
+  .shell.narrow .rekey {
+    left: 12px;
+    right: 12px;
+  }
   .locate {
     font-size: 12px;
     line-height: 1.4;

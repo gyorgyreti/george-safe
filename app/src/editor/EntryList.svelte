@@ -2,7 +2,7 @@
   import { api, errText, colorFor, initial, type Summary } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
 
-  let { view, selected, onSelect, onNew }: { view: string; selected: string | null; onSelect: (id: string) => void; onNew: () => void } = $props();
+  let { view, selected, onSelect, onNew, hidden = false }: { view: string; selected: string | null; onSelect: (id: string) => void; onNew: () => void; hidden?: boolean } = $props();
 
   let items = $state<Summary[]>([]);
   let query = $state('');
@@ -44,7 +44,7 @@
 
 </script>
 
-<section class="list" aria-label={title}>
+<section class="list" aria-label={title} class:gone={hidden}>
   <div class="top">
     <label class="search">
       <Icon name="search" size={15} />
@@ -93,6 +93,9 @@
 </section>
 
 <style>
+  .gone {
+    display: none !important;
+  }
   .list {
     width: 340px;
     flex: none;
