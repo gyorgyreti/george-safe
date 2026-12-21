@@ -152,3 +152,7 @@ pub fn write_locked_names(app: &AppHandle) {
     };
     let _ = crate::store::write_atomic(&st.data_dir.join("tab-names.json"), &serde_json::to_vec(&names).unwrap_or_default(), false);
 }
+
+/// Frissítés telepítése közben igaz: a széf ilyenkor zárolódik, de a feloldó ablak ne kérjen
+/// gyors feloldást (Windows Hello), mert a program mindjárt újraindul és magától felold.
+pub static UPDATING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

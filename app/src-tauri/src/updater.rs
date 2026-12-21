@@ -62,6 +62,7 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
             log::warn!("a feloldott állapot nem vihető át a frissítésen: {e}");
         }
     }
+    crate::state::UPDATING.store(true, std::sync::atomic::Ordering::SeqCst);
     crate::state::lock(&app);
     let a = app.clone();
     let mut got: u64 = 0;
@@ -74,6 +75,7 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
     )
     .await
     .map_err(|e| {
+        crate::state::UPDATING.store(false, std::sync::atomic::Ordering::SeqCst);
         crate::resume::clear();
         format!("A frissítés nem sikerült: {e}")
     })?;

@@ -165,7 +165,11 @@ pub async fn quick_status(app: AppHandle) -> QuickStatus {
         available,
         enabled: file.is_some(),
         method: crate::biometric::method_name(),
-        blocked: file.as_ref().and_then(|f| crate::biometric::blocked_reason(f, vault_core::now_ms())),
+        blocked: if crate::state::UPDATING.load(std::sync::atomic::Ordering::SeqCst) {
+            Some("Frissítés folyamatban…".into())
+        } else {
+            file.as_ref().and_then(|f| crate::biometric::blocked_reason(f, vault_core::now_ms()))
+        },
     }
 }
 
@@ -194,6 +198,9 @@ pub async fn unlock_quick(app: AppHandle) -> Res<()> {
     let st = app.state::<AppState>();
     if st.is_unlocked() {
         return Ok(());
+    }
+    if crate::state::UPDATING.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err("Frissítés folyamatban…".into());
     }
     let bytes = std::fs::read(&st.vault_path).map_err(|_| "Nincs széf ezen a gépen.".to_string())?;
     let dir = st.data_dir.clone();
