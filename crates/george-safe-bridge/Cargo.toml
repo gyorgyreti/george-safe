@@ -7,3 +7,6 @@ description = "George Safe: híd a Chrome-bővítmény és az asztali app közö
 
 [dependencies]
 serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util"] }

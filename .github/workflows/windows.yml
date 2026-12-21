@@ -96,23 +96,28 @@ jobs:
           $reg = (Get-ItemProperty "HKCU:\Software\Google\Chrome\NativeMessagingHosts\hu.gyorgyreti.georgesafe" -ErrorAction SilentlyContinue)."(default)"
           if (-not $reg -or -not (Test-Path $reg)) { echo "::error title=Böngészőhíd::nincs regisztrálva a Chrome-nál"; exit 1 }
           if (-not (Test-Path (Join-Path $data "chrome-extension\manifest.json"))) { echo "::error title=Böngészőhíd::a bővítmény nem került az adatmappába"; exit 1 }
-          # A híd a Chrome natív üzenetküldési formátumában kap egy bemutatkozást, és az apptól kell választ adnia.
-          $msg = [Text.Encoding]::UTF8.GetBytes('{"id":1,"type":"hello","key":"0123456789abcdef0123456789abcdef","pair":false}')
+          # A híd a Chrome natív üzenetküldési formátumában kap két bemutatkozást egymás után
+          # (a második egy már nyitott kapcsolaton megy), és mindkettőre az apptól kell választ adnia.
           $psi = New-Object Diagnostics.ProcessStartInfo $bridge, "chrome-extension://hddmibpmdhgncihjhnadmlcbkfadobni/"
           $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false
           $b = [Diagnostics.Process]::Start($psi)
           $in = $b.StandardInput.BaseStream
-          $in.Write([BitConverter]::GetBytes([int]$msg.Length), 0, 4); $in.Write($msg, 0, $msg.Length); $in.Flush()
           $out = $b.StandardOutput.BaseStream
-          $len = New-Object byte[] 4; $null = $out.Read($len, 0, 4)
-          $n = [BitConverter]::ToInt32($len, 0); $buf = New-Object byte[] $n; $got = 0
-          while ($got -lt $n) { $got += $out.Read($buf, $got, $n - $got) }
-          $resp = [Text.Encoding]::UTF8.GetString($buf)
+          foreach ($i in 1..2) {
+            $msg = [Text.Encoding]::UTF8.GetBytes("{`"id`":$i,`"type`":`"hello`",`"key`":`"0123456789abcdef0123456789abcdef`",`"pair`":false}")
+            $in.Write([BitConverter]::GetBytes([int]$msg.Length), 0, 4); $in.Write($msg, 0, $msg.Length); $in.Flush()
+            $len = New-Object byte[] 4
+            $rt = $out.ReadAsync($len, 0, 4)
+            if (-not $rt.Wait(10000)) { echo "::error title=Böngészőhíd::a(z) $i. kérésre nem jött válasz"; exit 1 }
+            $n = [BitConverter]::ToInt32($len, 0); $buf = New-Object byte[] $n; $got = 0
+            while ($got -lt $n) { $got += $out.Read($buf, $got, $n - $got) }
+            $resp = [Text.Encoding]::UTF8.GetString($buf)
+            echo "Híd válasza ($i): $resp"
+            $j = $resp | ConvertFrom-Json
+            if ($j.id -ne $i -or $j.paired -ne $false -or -not $j.state) { echo "::error title=Böngészőhíd::váratlan válasz: $resp"; exit 1 }
+          }
           $b.StandardInput.Close(); $b.WaitForExit(5000) | Out-Null
-          echo "Híd válasza: $resp"
-          $j = $resp | ConvertFrom-Json
-          if ($j.paired -ne $false -or -not $j.state) { echo "::error title=Böngészőhíd::váratlan válasz: $resp"; exit 1 }
-          echo "::notice title=Böngészőhíd (Windows)::a híd elérte az appot (állapot: $($j.state))"
+          echo "::notice title=Böngészőhíd (Windows)::a híd két egymás utáni kérést is továbbított (állapot: $($j.state))"
           Stop-Process -Id $proc.Id -Force
           Start-Sleep 2
           $un = Join-Path $dir "uninstall.exe"

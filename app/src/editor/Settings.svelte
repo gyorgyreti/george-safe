@@ -545,7 +545,7 @@
         <section>
           <h3>A bővítmény telepítése</h3>
           <ol class="steps">
-            <li>Nyisd meg a Chrome-ban a <span class="mono">chrome://extensions</span> oldalt, és kapcsold be jobb felül a <strong>Fejlesztői módot</strong>.</li>
+            <li>Nyisd meg a Chrome-ban a <span class="mono selectable" title="Kattints rá a kijelöléshez, majd Ctrl+C vagy jobb klikk › Másolás">chrome://extensions</span> oldalt, és kapcsold be jobb felül a <strong>Fejlesztői módot</strong>.</li>
             <li>Kattints a <strong>Kicsomagolt bővítmény betöltése</strong> gombra, és válaszd ki ezt a mappát (másold ki, és illeszd be a megnyíló ablak címsorába):<br /><span class="mono small selectable" title="Kattints rá a kijelöléshez, majd Ctrl+C vagy jobb klikk › Másolás">{browser?.extension_dir ?? ''}</span></li>
             <li>Kattints a bővítmény ikonjára a Chrome-ban, és engedélyezd a párosítást az appban megjelenő ablakban.</li>
           </ol>
