@@ -738,6 +738,7 @@ pub fn set_settings(app: AppHandle, settings: LocalSettings) -> Res<()> {
     let st = app.state::<AppState>();
     let new = settings.sanitized();
     let old = st.settings.lock().clone();
+    #[cfg(desktop)]
     if new.autostart != old.autostart {
         use tauri_plugin_autostart::ManagerExt;
         let al = app.autolaunch();

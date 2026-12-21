@@ -15,16 +15,10 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 vault-core = { path = "../../crates/vault-core" }
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
-tauri-plugin-autostart = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
-tauri-plugin-single-instance = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-arboard = "3"
-keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
 tokio = { version = "1", features = ["sync", "time", "net", "io-util", "macros", "rt"] }
 sha2 = "0.10"
@@ -34,6 +28,17 @@ url = "2"
 parking_lot = "0.12"
 zeroize = "1"
 log = "0.4"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+arboard = "3"
+keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-clipboard-manager = "2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

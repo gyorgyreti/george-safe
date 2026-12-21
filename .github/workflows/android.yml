@@ -1,0 +1,89 @@
+# Android-telepítő (APK): a George Safe fordítása telefonra. A kész APK a futás oldalán,
+# az „Artifacts” résznél tölthető le. Ha van ANDROID_KEYSTORE titkos beállítás, azzal
+# írjuk alá (így a frissítés a telefonon a régi változat fölé települ); ha nincs, egy
+# futásonként új próbakulccsal, ami csak kipróbálásra jó.
+name: Android-telepítő
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, android]
+    paths-ignore:
+      - "**.md"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+
+      - name: NDK
+        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      - name: Felület
+        working-directory: app
+        run: npm ci
+
+      - name: Android-projekt
+        working-directory: app
+        run: |
+          if [ ! -d src-tauri/gen/android ]; then npx tauri android init --ci; fi
+
+      - name: APK
+        working-directory: app
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: npx tauri android build --apk --target aarch64 --target armv7 --ci
+
+      - name: Aláírás
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=$(find app/src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' | head -1)
+          [ -n "$apk" ] || { echo "::error title=APK::nincs aláíratlan APK"; find app/src-tauri/gen/android/app/build/outputs; exit 1; }
+          if [ -n "$ANDROID_KEYSTORE" ]; then
+            echo "$ANDROID_KEYSTORE" | base64 -d > ks.jks
+            pass="$ANDROID_KEYSTORE_PASSWORD"
+          else
+            echo "::warning title=Aláírás::nincs ANDROID_KEYSTORE – próbakulccsal aláírva, frissítésnél előbb törölni kell a régit"
+            pass=probakulcs
+            keytool -genkeypair -keystore ks.jks -storepass "$pass" -keypass "$pass" -alias george-safe \
+              -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=George Safe"
+          fi
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          mkdir -p out
+          "$bt/zipalign" -f -p 4 "$apk" aligned.apk
+          "$bt/apksigner" sign --ks ks.jks --ks-pass "pass:$pass" --ks-key-alias george-safe \
+            --out "out/george-safe-$version.apk" aligned.apk
+          "$bt/apksigner" verify "out/george-safe-$version.apk"
+          rm -f ks.jks
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: george-safe-android
+          path: out/*.apk

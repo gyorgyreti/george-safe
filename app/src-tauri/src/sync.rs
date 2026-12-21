@@ -113,8 +113,8 @@ pub fn install_client_file(app: &AppHandle, raw: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn keyring_entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).map_err(|e| e.to_string())
+fn keyring_entry() -> Result<crate::keystore::Entry, String> {
+    crate::keystore::Entry::new(KEYRING_SERVICE, KEYRING_USER).map_err(|e| e.to_string())
 }
 
 fn refresh_token() -> Option<String> {

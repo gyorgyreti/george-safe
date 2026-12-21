@@ -1,26 +1,36 @@
+#![cfg_attr(mobile, allow(dead_code))]
 //! George Safe asztali alkalmazás.
 
 mod biometric;
 mod bridge;
+#[cfg_attr(mobile, path = "mobile/clipboard.rs")]
 mod clipboard;
 mod commands;
+#[cfg_attr(mobile, path = "mobile/idle.rs")]
 mod idle;
+mod keystore;
+#[cfg_attr(mobile, path = "mobile/resume.rs")]
 mod resume;
 mod settings;
 mod state;
 mod store;
 mod sync;
+#[cfg_attr(mobile, path = "mobile/updater.rs")]
 mod updater;
+#[cfg_attr(mobile, path = "mobile/windows.rs")]
 mod windows;
 
 use std::time::{Duration, Instant};
 
+#[cfg(desktop)]
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+#[cfg(desktop)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
 use state::AppState;
 
+#[cfg(desktop)]
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Szerkesztő megnyitása", true, None::<&str>)?;
     let panel = MenuItem::with_id(app, "panel", "Panel megnyitása", true, None::<&str>)?;
@@ -129,40 +139,54 @@ fn spawn_guard(app: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             windows::open_editor(app, None);
         }))
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])));
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_clipboard_manager::init());
+    builder
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
         .setup(|app| {
             let handle = app.handle().clone();
             let data_dir = app.path().data_dir().map(|d| d.join("George Safe")).unwrap_or_else(|_| std::path::PathBuf::from("."));
             std::fs::create_dir_all(&data_dir).ok();
+            #[cfg(mobile)]
+            {
+                keystore::init(data_dir.clone());
+                clipboard::init(handle.clone());
+            }
             app.manage(AppState::new(data_dir));
             app.manage(updater::UpdateState::default());
 
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            #[cfg(desktop)]
             build_tray(&handle)?;
             windows::create_tab_and_panel(&handle)?;
             windows::spawn_hover_watcher(handle.clone());
             spawn_guard(handle.clone());
             sync::spawn(handle.clone());
             updater::spawn(handle.clone());
-            bridge::listen(&handle);
-            bridge::apply(&handle);
+            #[cfg(desktop)]
+            {
+                bridge::listen(&handle);
+                bridge::apply(&handle);
+            }
 
             let autostarted = std::env::args().any(|a| a == "--autostart");
             let exists = handle.state::<AppState>().vault_path.exists();
             // Frissítés utáni újraindítás: feloldva folytatjuk, ha a kulcs még érvényes.
             if exists && commands::resume_after_update(&handle) {
                 windows::open_editor(&handle, None);
-            } else if !autostarted || !exists {
+            } else if !autostarted || !exists || cfg!(mobile) {
                 windows::open_editor(&handle, None);
             }
             Ok(())

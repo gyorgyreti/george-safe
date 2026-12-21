@@ -258,8 +258,8 @@ mod platform {
 
     const SERVICE: &str = "George Safe gyors feloldás";
 
-    fn entry(vault_id: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(SERVICE, vault_id).map_err(|e| e.to_string())
+    fn entry(vault_id: &str) -> Result<crate::keystore::Entry, String> {
+        crate::keystore::Entry::new(SERVICE, vault_id).map_err(|e| e.to_string())
     }
 
     pub fn available() -> bool {

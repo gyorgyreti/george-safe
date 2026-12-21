@@ -21,8 +21,8 @@ struct Token {
     expires: i64,
 }
 
-fn entry() -> Option<keyring::Entry> {
-    keyring::Entry::new(SERVICE, USER).ok()
+fn entry() -> Option<crate::keystore::Entry> {
+    crate::keystore::Entry::new(SERVICE, USER).ok()
 }
 
 pub fn save(vault_id: &str, key: &[u8]) -> Result<(), String> {
