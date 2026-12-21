@@ -1,9 +1,17 @@
-//! Androidon a frissítés az új APK telepítésével történik (egyelőre kézzel).
+//! Androidon a frissítés az új APK letöltésével és telepítésével történik. Az app a GitHub-kiadás
+//! latest.json-jából tudja meg, van-e újabb verzió; a „Letöltés” a böngészőben nyitja meg az APK-t.
+use std::time::Duration;
+
+use parking_lot::Mutex;
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter, Manager};
+
+const LATEST: &str = "https://github.com/gyorgyreti/george-safe/releases/latest/download/latest.json";
 
 #[derive(Default)]
-pub struct UpdateState;
+pub struct UpdateState {
+    pending: Mutex<Option<UpdateInfo>>,
+}
 
 #[derive(Clone, Serialize)]
 pub struct UpdateInfo {
@@ -12,13 +20,76 @@ pub struct UpdateInfo {
     pub notes: String,
 }
 
-pub async fn check(_app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
-    Ok(None)
+fn parse(v: &str) -> Vec<u64> {
+    v.trim_start_matches('v').split(['.', '-']).take(3).map(|p| p.parse().unwrap_or(0)).collect()
 }
-pub fn pending(_app: &AppHandle) -> Option<UpdateInfo> {
-    None
+
+fn newer(remote: &str, current: &str) -> bool {
+    parse(remote) > parse(current)
 }
-pub async fn install(_app: AppHandle) -> Result<(), String> {
-    Err("Androidon az új verzió APK-ként telepíthető.".into())
+
+pub async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
+    let current = app.package_info().version.to_string();
+    let body: serde_json::Value = reqwest::Client::new()
+        .get(LATEST)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("A frissítés nem ellenőrizhető: {e}"))?
+        .json()
+        .await
+        .map_err(|e| format!("A frissítés nem ellenőrizhető: {e}"))?;
+    let version = body.get("version").and_then(|v| v.as_str()).unwrap_or("").trim_start_matches('v').to_string();
+    let out = (!version.is_empty() && newer(&version, &current)).then(|| UpdateInfo {
+        version,
+        current,
+        notes: body.get("notes").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+    });
+    *app.state::<UpdateState>().pending.lock() = out.clone();
+    if let Some(i) = &out {
+        let _ = app.emit("update-available", i.clone());
+    }
+    Ok(out)
 }
-pub fn spawn(_app: AppHandle) {}
+
+pub fn pending(app: &AppHandle) -> Option<UpdateInfo> {
+    app.state::<UpdateState>().pending.lock().clone()
+}
+
+/// Az új APK megnyitása a böngészőben; a letöltés után az Android kérdezi meg, telepítse-e.
+pub async fn install(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let info = match pending(&app) {
+        Some(i) => i,
+        None => check(&app).await?.ok_or("Nincs elérhető frissítés.")?,
+    };
+    let url = format!(
+        "https://github.com/gyorgyreti/george-safe/releases/download/v{0}/george-safe-{0}.apk",
+        info.version
+    );
+    app.opener().open_url(url, None::<&str>).map_err(|e| format!("A böngésző nem nyitható meg: {e}"))
+}
+
+pub fn spawn(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(15)).await;
+        loop {
+            if let Err(e) = check(&app).await {
+                log::warn!("{e}");
+            }
+            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn version_compare() {
+        assert!(super::newer("0.6.0", "0.5.9"));
+        assert!(super::newer("1.0.0", "0.9.9"));
+        assert!(!super::newer("0.5.0", "0.5.0"));
+        assert!(!super::newer("0.4.9", "0.5.0"));
+    }
+}

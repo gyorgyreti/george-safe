@@ -6,6 +6,7 @@ name: Android-telepítő
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [main, android]
     paths-ignore:
