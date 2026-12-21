@@ -4,6 +4,8 @@
   import Setup from '../editor/Setup.svelte';
   import Unlock from '../editor/Unlock.svelte';
   import Main from '../editor/Main.svelte';
+  import { isMobile } from '../lib/api';
+  import { bubble, startBubbleIfWanted } from '../lib/bubble';
 
   let { route = '' }: { route?: string } = $props();
 
@@ -15,6 +17,23 @@
     const s = await api.getSettings();
     applyTheme(s.theme);
   }
+
+  // Androidon a buborékra koppintva a fülre tett bejegyzések listája jön elő.
+  function fromBubble() {
+    bubble.fromBubble = true;
+    nav = 'bubble';
+  }
+  onMount(() => {
+    if (!isMobile) return;
+    startBubbleIfWanted();
+    bubble.status().then((s) => s.tapped && fromBubble()).catch(() => {});
+    const l = bubble.onTap(() => bubble.status().then(fromBubble).catch(fromBubble));
+    const h = bubble.onHidden(() => (bubble.wanted = false));
+    return () => {
+      l.then((x) => x.unregister()).catch(() => {});
+      h.then((x) => x.unregister()).catch(() => {});
+    };
+  });
 
   onMount(() => {
     refresh();

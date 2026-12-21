@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile",
+  "description": "Csak telefonon: a lebegő buborék",
+  "platforms": ["android", "iOS"],
+  "windows": ["editor"],
+  "permissions": ["gs-bubble:default"]
+}

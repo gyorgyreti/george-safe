@@ -61,7 +61,13 @@
   // A böngészőbővítményből: „new:<cím>” új bejegyzés az oldalhoz, „entry:<id>” egy bejegyzés.
   let newUrl = $state('');
   $effect(() => {
-    if (route.startsWith('new:')) {
+    if (route === 'bubble') {
+      // A lebegő buborékról: a fülre tett bejegyzések listája, tisztán.
+      route = 'tab';
+      selected = null;
+      editing = null;
+      drawer = false;
+    } else if (route.startsWith('new:')) {
       newUrl = route.slice(4);
       route = 'all';
       selected = null;

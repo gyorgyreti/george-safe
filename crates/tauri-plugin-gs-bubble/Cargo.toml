@@ -1,0 +1,13 @@
+[package]
+name = "tauri-plugin-gs-bubble"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "George Safe: lebegő buborék Androidon"
+links = "tauri-plugin-gs-bubble"
+
+[dependencies]
+tauri = "2"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

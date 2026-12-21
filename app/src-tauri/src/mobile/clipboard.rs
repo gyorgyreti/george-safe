@@ -24,7 +24,9 @@ fn hash(s: &str) -> [u8; 32] {
 
 pub fn copy(text: &str, secret: bool, clear_after_secs: u32) -> Result<Option<ClipRecord>, String> {
     let app = APP.get().ok_or("A vágólap nem érhető el.")?;
-    app.clipboard().write_text(text.to_string()).map_err(|e| e.to_string())?;
+    // A titkot érzékenynek jelöljük: az Android 13+ nem mutatja a vágólap-előnézetben.
+    if secret { app.clipboard().write_secret(text.to_string()) } else { app.clipboard().write_text(text.to_string()) }
+        .map_err(|e| e.to_string())?;
     if secret && clear_after_secs > 0 {
         Ok(Some(ClipRecord { hash: hash(text), at: Instant::now(), clear_after: Duration::from_secs(clear_after_secs as u64) }))
     } else {
@@ -35,7 +37,10 @@ pub fn copy(text: &str, secret: bool, clear_after_secs: u32) -> Result<Option<Cl
 pub fn clear_if_ours(rec: &ClipRecord) -> bool {
     let Some(app) = APP.get() else { return false };
     match app.clipboard().read_text() {
-        Ok(cur) if hash(&cur) == rec.hash => app.clipboard().write_text(String::new()).is_ok(),
-        _ => false,
+        Ok(cur) if hash(&cur) == rec.hash => app.clipboard().clear().is_ok(),
+        Ok(_) => false,
+        // Háttérben az Android nem engedi olvasni a vágólapot: ilyenkor feltételezzük, hogy
+        // még a mi másolatunk van rajta, és töröljük.
+        Err(_) => app.clipboard().clear().is_ok(),
     }
 }

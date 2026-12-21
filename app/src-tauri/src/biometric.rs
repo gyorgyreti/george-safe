@@ -9,6 +9,9 @@
 //! - **macOS:** a széfkulcs a felhasználó kulcskarikájába kerül, és csak egy sikeres Touch ID-
 //!   (vagy Mac-jelszó-) ellenőrzés után olvassuk ki.
 //!
+//! - **Android:** a széfkulcsot az Android Keystore egy biometriához kötött kulcsával titkosítjuk
+//!   (a `quick-unlock.json`-ban), és csak sikeres ujjlenyomat- vagy arcellenőrzés után fejtjük vissza.
+//!
 //! A mesterjelszót `max_days` naponként így is kérjük (a közös beállításokból).
 
 use std::path::{Path, PathBuf};
@@ -72,6 +75,8 @@ pub fn method_name() -> &'static str {
         "Windows Hello"
     } else if cfg!(target_os = "macos") {
         "Touch ID"
+    } else if cfg!(target_os = "android") {
+        "ujjlenyomat"
     } else {
         ""
     }
@@ -318,7 +323,81 @@ mod platform {
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+// ---------------------------------------------------------------------------
+// Android: ujjlenyomat (vagy arc) + az Android Keystore biometriához kötött kulcsa
+// ---------------------------------------------------------------------------
+
+#[cfg(target_os = "android")]
+pub use platform::init;
+
+#[cfg(target_os = "android")]
+mod platform {
+    use super::QuickUnlockFile;
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+    use std::sync::OnceLock;
+    use tauri::AppHandle;
+    use tauri_plugin_biometric::{AuthOptions, BiometricExt};
+    use zeroize::Zeroizing;
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+
+    pub fn init(app: &AppHandle) {
+        let _ = APP.set(app.clone());
+    }
+
+    fn app() -> Result<&'static AppHandle, String> {
+        APP.get().ok_or_else(|| "Az alkalmazás még nem indult el.".to_string())
+    }
+
+    pub fn available() -> bool {
+        app().ok().and_then(|a| a.biometric().status().ok()).map(|s| s.is_available).unwrap_or(false)
+    }
+
+    fn opts(reason: &str) -> AuthOptions {
+        AuthOptions {
+            title: Some("George Safe".into()),
+            subtitle: Some(reason.into()),
+            cancel_title: Some("Mégse".into()),
+            ..Default::default()
+        }
+    }
+
+    fn msg(e: tauri_plugin_biometric::Error) -> String {
+        let t = e.to_string();
+        if t.contains("cancel") || t.contains("Cancel") {
+            "Megszakítva.".into()
+        } else if t.contains("invalidated") || t.contains("KeyPermanentlyInvalidated") {
+            "Megváltoztak az ujjlenyomatok: kapcsold be újra a gyors feloldást.".into()
+        } else {
+            format!("Az ujjlenyomatos feloldás nem sikerült: {t}")
+        }
+    }
+
+    pub fn store(f: &mut QuickUnlockFile, key: &[u8]) -> Result<(), String> {
+        let plain = Zeroizing::new(STANDARD.encode(key));
+        let mut o = opts("A gyors feloldás bekapcsolása");
+        o.data_to_encrypt = Some(plain.to_string());
+        let r = app()?.biometric().biometric_cipher("A gyors feloldás bekapcsolása".into(), o).map_err(msg)?;
+        f.sealed = r.data;
+        Ok(())
+    }
+
+    pub fn load(f: &QuickUnlockFile) -> Result<Zeroizing<Vec<u8>>, String> {
+        if f.sealed.is_empty() {
+            return Err("Kapcsold be újra a gyors feloldást.".into());
+        }
+        let mut o = opts("A széf feloldása");
+        o.data_to_decrypt = Some(f.sealed.clone());
+        let r = app()?.biometric().biometric_cipher("A széf feloldása".into(), o).map_err(msg)?;
+        let s = Zeroizing::new(r.data);
+        STANDARD.decode(s.as_bytes()).map(Zeroizing::new).map_err(|e| e.to_string())
+    }
+
+    pub fn remove() {}
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "android")))]
 mod platform {
     use super::QuickUnlockFile;
     use zeroize::Zeroizing;

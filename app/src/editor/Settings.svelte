@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { bubble } from '../lib/bubble';
   import { api, on, isMobile, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus, type ImportFile, type ImportPlan, type QuickStatus, type BrowserInfo, type UrlMode } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Generator from './Generator.svelte';
@@ -47,6 +48,50 @@
     ['export', 'Export és mentés'],
     ['about', 'Névjegy'],
   ] as const).filter(([k]) => !isMobile || (k !== 'tab' && k !== 'browser'));
+
+  // Lebegő buborék (csak Androidon)
+  let bubbleOn = $state(bubble.wanted);
+  let bubbleNeedsPermission = $state(false);
+  async function toggleBubble(on: boolean) {
+    bubbleOn = on;
+    bubble.wanted = on;
+    try {
+      if (!on) {
+        bubbleNeedsPermission = false;
+        await bubble.hide();
+        return;
+      }
+      const st = await bubble.status();
+      if (!st.permission) {
+        bubbleNeedsPermission = true;
+        await bubble.permit();
+        return;
+      }
+      bubbleNeedsPermission = false;
+      await bubble.show();
+      flash('A buborék akkor látszik, amikor a George Safe a háttérben van.');
+    } catch (e) {
+      error = errText(e);
+    }
+  }
+  onMount(() => {
+    if (!isMobile) return;
+    const f = async () => {
+      if (document.visibilityState !== 'visible' || !bubbleOn) return;
+      const st = await bubble.status().catch(() => null);
+      if (st?.permission && bubbleNeedsPermission) {
+        bubbleNeedsPermission = false;
+        await bubble.show().catch(() => {});
+        flash('A buborék bekapcsolva.');
+      }
+    };
+    document.addEventListener('visibilitychange', f);
+    const h = bubble.onHidden(() => (bubbleOn = false));
+    return () => {
+      document.removeEventListener('visibilitychange', f);
+      h.then((x) => x.unregister()).catch(() => {});
+    };
+  });
 
   onMount(() => {
     load();
@@ -329,6 +374,17 @@
         </label>
         {#if !isMobile}<label class="check"><input type="checkbox" bind:checked={s.autostart} onchange={commit} />Indítás a rendszerrel (bejelentkezéskor)</label>{/if}
       </section>
+      {#if isMobile}
+        <section>
+          <h3>Lebegő buborék</h3>
+          <label class="check"><input type="checkbox" checked={bubbleOn} onchange={(e) => toggleBubble((e.currentTarget as HTMLInputElement).checked)} />Lebegő lakat más alkalmazások fölött</label>
+          <p class="muted small">Koppintásra előjön a George Safe a fülre tett bejegyzésekkel; a jelszó másolása után visszakerülsz az előző alkalmazásba. Húzással áthelyezheted, hosszan nyomva kikapcsol.</p>
+          {#if bubbleNeedsPermission}
+            <p class="warn">Engedélyezd a George Safe-nek a „Megjelenítés más alkalmazások fölött” lehetőséget, majd gyere vissza ide.</p>
+            <div class="btns"><button class="btn" onclick={() => bubble.permit()}>Engedély megadása</button></div>
+          {/if}
+        </section>
+      {/if}
     {:else if s && page === 'tab'}
       <h2>Fül és panel</h2>
       <p class="muted">Ezek a beállítások csak erre a gépre vonatkoznak, kivéve a lista sorrendjét.</p>

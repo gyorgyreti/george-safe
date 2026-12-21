@@ -1,0 +1,103 @@
+package hu.gyorgyreti.georgesafe.bubble
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.webkit.WebView
+import androidx.core.content.ContextCompat
+import app.tauri.annotation.Command
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+
+/**
+ * A lebegő buborék vezérlése a felületről. A buborék csak akkor látszik, amikor a George Safe
+ * a háttérben van; koppintásra előjön az app, és a felület „tap” eseményt kap.
+ */
+@TauriPlugin
+class BubblePlugin(private val activity: Activity) : Plugin(activity) {
+    companion object {
+        var instance: BubblePlugin? = null
+        @Volatile var foreground = true
+        /** A buborékra koppintottak, de a felület még nem kérdezte le (pl. éppen indul az app). */
+        @Volatile var pendingTap = false
+    }
+
+    override fun load(webView: WebView) {
+        instance = this
+    }
+
+    private fun canDraw(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(activity)
+
+    @Command
+    fun status(invoke: Invoke) {
+        val r = JSObject()
+        r.put("permission", canDraw())
+        r.put("running", BubbleService.instance != null)
+        r.put("tapped", pendingTap)
+        pendingTap = false
+        invoke.resolve(r)
+    }
+
+    /** A „Megjelenítés más alkalmazások fölött” beállítás megnyitása. */
+    @Command
+    fun permit(invoke: Invoke) {
+        try {
+            val i = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + activity.packageName))
+            activity.startActivity(i)
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject("A beállítás nem nyitható meg: ${e.message}")
+        }
+    }
+
+    @Command
+    fun show(invoke: Invoke) {
+        if (!canDraw()) {
+            invoke.reject("Nincs engedély a más alkalmazások fölötti megjelenítéshez.")
+            return
+        }
+        try {
+            ContextCompat.startForegroundService(activity, Intent(activity, BubbleService::class.java))
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject("A buborék nem indítható: ${e.message}")
+        }
+    }
+
+    @Command
+    fun hide(invoke: Invoke) {
+        activity.stopService(Intent(activity, BubbleService::class.java))
+        invoke.resolve()
+    }
+
+    /** Vissza az előző alkalmazáshoz (másolás után). */
+    @Command
+    fun back(invoke: Invoke) {
+        activity.moveTaskToBack(true)
+        invoke.resolve()
+    }
+
+    override fun onResume() {
+        foreground = true
+        BubbleService.instance?.setShown(false)
+    }
+
+    override fun onPause() {
+        foreground = false
+        BubbleService.instance?.setShown(true)
+    }
+
+    fun tapped() {
+        pendingTap = true
+        trigger("tap", JSObject())
+    }
+
+    fun hiddenByUser() {
+        trigger("hidden", JSObject())
+    }
+}

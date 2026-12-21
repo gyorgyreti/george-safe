@@ -149,7 +149,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])));
     #[cfg(mobile)]
-    let builder = builder.plugin(tauri_plugin_clipboard_manager::init());
+    let builder = builder.plugin(tauri_plugin_clipboard_manager::init()).plugin(tauri_plugin_biometric::init()).plugin(tauri_plugin_gs_bubble::init());
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
@@ -162,6 +162,8 @@ pub fn run() {
             {
                 keystore::init(data_dir.clone());
                 clipboard::init(handle.clone());
+                #[cfg(target_os = "android")]
+                biometric::init(&handle);
             }
             app.manage(AppState::new(data_dir));
             app.manage(updater::UpdateState::default());
