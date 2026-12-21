@@ -15,6 +15,23 @@
   let selected = $state<string | null>(null);
   let editing = $state<string | null>(null); // bejegyzés-azonosító vagy 'new'
   let listKey = $state(0);
+  let rekeyPw = $state('');
+  let rekeyErr = $state('');
+  let rekeyBusy = $state(false);
+
+  async function rekey(e: Event) {
+    e.preventDefault();
+    rekeyBusy = true;
+    rekeyErr = '';
+    try {
+      await api.syncAdoptPassword(rekeyPw);
+      rekeyPw = '';
+    } catch (err) {
+      rekeyErr = String(err);
+    } finally {
+      rekeyBusy = false;
+    }
+  }
 
   const view = $derived(isListRoute(route) ? route || 'all' : '');
   const isList = $derived(!route || route === 'all' || route === 'favorites' || route === 'tab' || route === 'trash' || route.startsWith('tag:'));
@@ -58,7 +75,9 @@
       ? 'Szinkron kikapcsolva'
       : status.sync.state === 'syncing'
         ? 'Szinkronizálás…'
-        : status.sync.state === 'error' || status.sync.state === 'conflict'
+        : status.sync.state === 'rekey'
+          ? 'Új mesterjelszó szükséges'
+          : status.sync.state === 'error' || status.sync.state === 'conflict'
           ? 'Szinkronhiba – részletek a beállításokban'
           : `Szinkronizálva ${fmtAgo(status.sync.last_sync)} · Google`,
   );
@@ -86,6 +105,15 @@
     <button class="nav" onclick={() => api.lock()}><Icon name="lock" />Zárolás</button>
   </nav>
 
+  {#if status.sync.state === 'rekey'}
+    <form class="rekey" onsubmit={rekey}>
+      <strong>A mesterjelszó egy másik gépen megváltozott.</strong>
+      <span>Add meg az új mesterjelszót a szinkron folytatásához. Az itteni, még fel nem töltött változások megmaradnak.</span>
+      <input type="password" bind:value={rekeyPw} placeholder="Új mesterjelszó" aria-label="Új mesterjelszó" autocomplete="current-password" />
+      <button class="btn primary" disabled={rekeyBusy || !rekeyPw}>{rekeyBusy ? 'Folyamatban…' : 'Folytatás'}</button>
+      {#if rekeyErr}<span class="error">{rekeyErr}</span>{/if}
+    </form>
+  {/if}
   {#if isList}
     {#key listKey}
       <EntryList {view} {selected} onSelect={openEntry} onNew={() => ((editing = 'new'), (selected = null))} />
@@ -206,6 +234,30 @@
     gap: 6px;
     align-items: center;
     line-height: 1.3;
+  }
+  .rekey {
+    position: fixed;
+    left: 252px;
+    right: 16px;
+    bottom: 16px;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+    box-shadow: var(--shadow);
+  }
+  .rekey input {
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
   }
   .detail {
     flex: 1;

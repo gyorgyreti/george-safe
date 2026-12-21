@@ -11,7 +11,13 @@ pub fn write_atomic(path: &Path, bytes: &[u8], keep_backup: bool) -> std::io::Re
         let bak = backup_path(path);
         let _ = std::fs::copy(path, bak);
     }
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    let tmp = {
+        use rand::RngCore;
+        let mut r = [0u8; 8];
+        rand::rngs::OsRng.fill_bytes(&mut r);
+        let name = format!(".{}.{:016x}.tmp", path.file_name().and_then(|n| n.to_str()).unwrap_or("gsafe"), u64::from_le_bytes(r));
+        path.with_file_name(name)
+    };
     {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(bytes)?;

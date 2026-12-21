@@ -190,7 +190,7 @@ fn merge_union_and_tombstones() {
 }
 
 #[test]
-fn vault_merge_from_adopts_newer_header() {
+fn password_change_on_other_device_needs_new_password() {
     let mut a = Vault::create("pw", kdf()).unwrap();
     a.data.upsert(entry("A", "1"));
     let bytes = a.to_bytes().unwrap();
@@ -199,11 +199,73 @@ fn vault_merge_from_adopts_newer_header() {
     std::thread::sleep(std::time::Duration::from_millis(2));
     b.change_password("uj").unwrap();
     let b_bytes = b.to_bytes().unwrap();
-    a.merge_from(&b_bytes).unwrap();
-    assert_eq!(a.data.active().count(), 2);
-    let saved = a.to_bytes().unwrap();
+    // A régi kulccsal nem fésülhető: új jelszó kell.
+    assert!(matches!(a.merge_from(&b_bytes), Err(Error::KeyRotated)));
+    // Közben „a” gépen is készült egy új bejegyzés, ez nem veszhet el.
+    a.data.upsert(entry("Csak A-n", "3"));
+    assert!(a.adopt_rotated(&b_bytes, "pw").is_err());
+    let (n, out) = a.adopt_rotated(&b_bytes, "uj").unwrap();
+    assert_eq!(n.data.active().count(), 3);
+    assert!(out.remote_outdated);
+    let saved = n.to_bytes().unwrap();
     assert!(Vault::open(&saved, "uj").is_ok());
     assert!(Vault::open(&saved, "pw").is_err());
+}
+
+#[test]
+fn old_password_and_old_file_cannot_open_new_content() {
+    let mut v = Vault::create("regi", kdf()).unwrap();
+    v.data.upsert(entry("A", "x"));
+    let old_file = v.to_bytes().unwrap();
+    v.change_password("uj").unwrap();
+    v.data.upsert(entry("Új titok", "y"));
+    let new_file = v.to_bytes().unwrap();
+    // A régi fájlból a régi jelszóval kinyert kulcs nem nyitja az új tartalmat.
+    let old = Vault::open(&old_file, "regi").unwrap();
+    let k = old.export_key();
+    assert!(Vault::open_with_key(&new_file, &k).is_err());
+}
+
+#[test]
+fn tampered_header_rejected_on_merge() {
+    let mut a = Vault::create("pw", kdf()).unwrap();
+    a.create_recovery_key().unwrap();
+    let bytes = a.to_bytes().unwrap();
+    let mut doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    doc["recovery"] = serde_json::Value::Null;
+    doc["recovery_changed"] = serde_json::json!(i64::MAX);
+    doc["key_changed"] = serde_json::json!(i64::MAX - 1);
+    let evil = serde_json::to_vec(&doc).unwrap();
+    assert!(a.merge_from(&evil).is_err());
+    assert!(a.has_recovery());
+    // Gyengített KDF-paraméterek: már a feloldás elutasítja.
+    let mut doc2: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    doc2["kdf"]["m_kib"] = serde_json::json!(1);
+    assert!(Vault::open(&serde_json::to_vec(&doc2).unwrap(), "pw").is_err());
+}
+
+#[test]
+fn recovery_and_password_wraps_merge_separately() {
+    let mut a = Vault::create("pw", kdf()).unwrap();
+    let bytes = a.to_bytes().unwrap();
+    let mut b = Vault::open(&bytes, "pw").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    let rk = a.create_recovery_key().unwrap();
+    let out = b.merge_from(&a.to_bytes().unwrap()).unwrap();
+    assert!(out.local_changed);
+    assert!(b.has_recovery());
+    assert!(Vault::open_with_recovery(&b.to_bytes().unwrap(), &rk).is_ok());
+}
+
+#[test]
+fn merge_reports_local_change_for_tombstones() {
+    let mut a = Vault::create("pw", kdf()).unwrap();
+    let id = a.data.upsert(entry("Törlendő", "x")).id.clone();
+    let mut b = Vault::open(&a.to_bytes().unwrap(), "pw").unwrap();
+    b.data.purge(&id);
+    let out = a.merge_from(&b.to_bytes().unwrap()).unwrap();
+    assert!(out.local_changed);
+    assert!(a.data.get(&id).is_none());
 }
 
 #[test]

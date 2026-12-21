@@ -198,10 +198,10 @@ export const api = {
   getShared: () => invoke<SharedSettings>('get_shared'),
   setShared: (shared: SharedSettings) => invoke<void>('set_shared', { shared }),
   resetTab: () => invoke<void>('reset_tab'),
-  changePassword: (old: string, nw: string) => invoke<void>('change_password', { old, new: nw }),
+  changePassword: (old: string, nw: string) => invoke<boolean>('change_password', { old, new: nw }),
   createRecovery: () => invoke<string>('create_recovery_key'),
   removeRecovery: () => invoke<void>('remove_recovery_key'),
-  exportTo: (kind: 'backup' | 'csv', path: string) => invoke<void>('export', { kind, path }),
+  exportTo: (kind: 'backup' | 'csv') => invoke<boolean>('export', { kind }),
   openEditor: (route?: string) => invoke<void>('open_editor', { route }),
   panelPin: (pinned: boolean) => invoke<void>('panel_pin', { pinned }),
   panelToggleFromTab: () => invoke<void>('panel_toggle_from_tab'),
@@ -215,7 +215,8 @@ export const api = {
   syncNow: () => invoke<void>('sync_now'),
   syncStatus: () => invoke<SyncStatus>('sync_status'),
   syncResolve: (keep: 'remote' | 'local') => invoke<void>('sync_resolve', { keep }),
-  installGoogleClient: (path: string) => invoke<void>('install_google_client', { path }),
+  installGoogleClient: () => invoke<boolean>('install_google_client'),
+  syncAdoptPassword: (password: string) => invoke<void>('sync_adopt_password', { password }),
 };
 
 export function on(event: string, cb: (payload: any) => void): Promise<UnlistenFn> {

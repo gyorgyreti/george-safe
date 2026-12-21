@@ -16,6 +16,8 @@ pub struct AppState {
     pub vault_path: PathBuf,
     pub settings_path: PathBuf,
     pub vault: Mutex<Option<Vault>>,
+    /// Egyszerre csak egy író a széffájlhoz (pillanatkép → írás → csere egy egységben)
+    pub file_lock: Mutex<()>,
     pub settings: Mutex<LocalSettings>,
     pub clip: Mutex<Option<ClipRecord>>,
     pub last_activity: Mutex<Instant>,
@@ -43,6 +45,7 @@ impl AppState {
             settings_path,
             data_dir,
             vault: Mutex::new(None),
+            file_lock: Mutex::new(()),
             settings: Mutex::new(settings),
             clip: Mutex::new(None),
             last_activity: Mutex::new(Instant::now()),
@@ -74,15 +77,27 @@ impl AppState {
     }
 }
 
+/// A feloldott széf mentése lemezre (szinkronjelzés nélkül). Hamis, ha zárolva van.
+pub fn write_vault_file(app: &AppHandle) -> Result<bool, String> {
+    let st = app.state::<AppState>();
+    let _w = st.file_lock.lock();
+    let bytes = {
+        let guard = st.vault.lock();
+        match guard.as_ref() {
+            Some(v) => v.to_bytes().map_err(|e| e.to_string())?,
+            None => return Ok(false),
+        }
+    };
+    crate::store::write_atomic(&st.vault_path, &bytes, true).map_err(|e| format!("Mentés sikertelen: {e}"))?;
+    Ok(true)
+}
+
 /// A feloldott széf mentése lemezre, és jelzés a szinkronnak és az ablakoknak.
 pub fn persist(app: &AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
-    let bytes = {
-        let guard = st.vault.lock();
-        let v = guard.as_ref().ok_or("A széf zárolva van.")?;
-        v.to_bytes().map_err(|e| e.to_string())?
-    };
-    crate::store::write_atomic(&st.vault_path, &bytes, true).map_err(|e| format!("Mentés sikertelen: {e}"))?;
+    if !write_vault_file(app)? {
+        return Err("A széf zárolva van.".into());
+    }
     write_locked_names(app);
     st.sync.local_changed();
     let _ = app.emit("vault-changed", ());
@@ -92,6 +107,12 @@ pub fn persist(app: &AppHandle) -> Result<(), String> {
 pub fn lock(app: &AppHandle) {
     let st = app.state::<AppState>();
     let was = st.vault.lock().take().is_some();
+    // A vágólapon hagyott titok zároláskor (és kilépéskor) azonnal törlődik.
+    if let Some(rec) = st.clip.lock().take() {
+        if crate::clipboard::clear_if_ours(&rec) {
+            let _ = app.emit("clipboard-cleared", ());
+        }
+    }
     if was {
         st.pinned.store(false, Ordering::Relaxed);
         let _ = app.emit("locked", ());

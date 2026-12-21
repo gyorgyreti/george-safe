@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { open } from '@tauri-apps/plugin-dialog';
   import { api, on, errText, type Status } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Strength from './Strength.svelte';
@@ -45,14 +44,10 @@
   }
 
   async function loadClient() {
-    const path = await open({ filters: [{ name: 'Google OAuth-kliens', extensions: ['json'] }] });
-    if (typeof path === 'string') {
-      try {
-        await api.installGoogleClient(path);
-        onDone();
-      } catch (err) {
-        error = errText(err);
-      }
+    try {
+      if (await api.installGoogleClient()) onDone();
+    } catch (err) {
+      error = errText(err);
     }
   }
 

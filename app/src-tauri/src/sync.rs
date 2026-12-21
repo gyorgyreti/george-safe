@@ -32,7 +32,7 @@ pub struct SyncStatus {
     pub client_configured: bool,
     pub signed_in: bool,
     pub email: String,
-    /// off | idle | syncing | error | conflict
+    /// off | idle | syncing | error | conflict | rekey
     pub state: String,
     pub last_sync: i64,
     pub error: String,
@@ -46,7 +46,9 @@ struct Inner {
     /// A legutóbb látott (letöltött vagy feltöltött) távoli tartalom md5-je
     seen_md5: Option<String>,
     burst: usize,
-    local_dirty: bool,
+    /// Minden helyi módosítás növeli; a legutóbb feltöltött értéket a synced_gen őrzi.
+    dirty_gen: u64,
+    synced_gen: u64,
 }
 
 #[derive(Default)]
@@ -58,7 +60,7 @@ pub struct SyncHandle {
 
 impl SyncHandle {
     pub fn local_changed(&self) {
-        self.inner.lock().local_dirty = true;
+        self.inner.lock().dirty_gen += 1;
         self.notify.notify_one();
     }
     pub fn kick(&self) {
@@ -254,26 +256,27 @@ async fn wait_for_code(listener: tokio::net::TcpListener, expected_state: &str) 
     loop {
         let (mut sock, _) = listener.accept().await.map_err(|e| e.to_string())?;
         let mut buf = vec![0u8; 8192];
-        let n = sock.read(&mut buf).await.unwrap_or(0);
+        let n = match tokio::time::timeout(Duration::from_secs(5), sock.read(&mut buf)).await {
+            Ok(Ok(n)) => n,
+            _ => continue,
+        };
         let req = String::from_utf8_lossy(&buf[..n]).to_string();
         let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
         let url = url::Url::parse(&format!("http://127.0.0.1{path}")).ok();
         let q = |k: &str| url.as_ref().and_then(|u| u.query_pairs().find(|(a, _)| a == k).map(|(_, v)| v.to_string()));
         let (code, state, err) = (q("code"), q("state"), q("error"));
-        if code.is_none() && err.is_none() {
+        // Csak a saját (helyes state-tel érkező) válaszunkat fogadjuk el; minden mást figyelmen kívül hagyunk.
+        if state.as_deref() != Some(expected_state) || (code.is_none() && err.is_none()) {
             let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
             continue;
         }
-        let ok = err.is_none() && state.as_deref() == Some(expected_state);
+        let ok = err.is_none();
         let msg = if ok { "Sikeres bejelentkezés. Bezárhatod ezt a lapot, és visszatérhetsz a George Safe-be." } else { "A bejelentkezés nem sikerült. Zárd be ezt a lapot, és próbáld újra a George Safe-ben." };
         let body = format!("<!doctype html><meta charset=utf-8><title>George Safe</title><body style=\"font-family:system-ui;padding:48px;color:#0F172A\"><h2>George Safe</h2><p>{msg}</p></body>");
         let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
         let _ = sock.write_all(resp.as_bytes()).await;
         if let Some(e) = err {
             return Err(format!("A Google-bejelentkezés megszakadt: {e}"));
-        }
-        if state.as_deref() != Some(expected_state) {
-            return Err("Érvénytelen válasz érkezett a bejelentkezéskor.".into());
         }
         return code.ok_or_else(|| "Hiányzó engedélykód.".to_string());
     }
@@ -361,6 +364,14 @@ async fn download(token: &str, id: &str) -> Result<Vec<u8>, String> {
 }
 
 async fn upload(token: &str, existing: Option<&str>, bytes: Vec<u8>) -> Result<Remote, String> {
+    match upload_once(token, existing, bytes.clone()).await {
+        // A korábban ismert fájl időközben véglegesen törlődött: újat hozunk létre.
+        Err(e) if existing.is_some() && e.contains("(404") => upload_once(token, None, bytes).await,
+        r => r,
+    }
+}
+
+async fn upload_once(token: &str, existing: Option<&str>, bytes: Vec<u8>) -> Result<Remote, String> {
     let resp = match existing {
         Some(id) => http()
             .patch(format!("{UPLOAD}/{id}"))
@@ -457,22 +468,33 @@ pub fn spawn(app: AppHandle) {
 /// Egy szinkronlépés. Igazat ad, ha bármi változott (helyben vagy a Drive-on).
 async fn run_once(app: &AppHandle) -> Result<bool, String> {
     let st = app.state::<AppState>();
+    if st.sync.status().state == "rekey" && st.is_unlocked() {
+        // Az új mesterjelszóra várunk; addig nem írunk felül semmit.
+        return Ok(false);
+    }
     set_status(app, |s| s.state = "syncing".into());
     let token = access_token(app).await?;
     let remote = find_remote(&token).await?;
     let mut changed = false;
     let seen = st.sync.inner.lock().seen_md5.clone();
     let remote_changed = remote.as_ref().map(|r| Some(&r.md5) != seen.as_ref()).unwrap_or(false);
+    st.sync.inner.lock().file_id = remote.as_ref().map(|r| r.id.clone());
 
-    let unlocked = st.is_unlocked();
-    if !unlocked {
+    if !st.is_unlocked() {
         // Zárolt állapotban csak egy új gépre töltjük le a széfet.
         if let Some(r) = &remote {
-            if !st.vault_path.exists() {
-                let bytes = download(&token, &r.id).await?;
-                vault_core::read_header(&bytes).map_err(|e| e.to_string())?;
-                crate::store::write_atomic(&st.vault_path, &bytes, false).map_err(|e| e.to_string())?;
-                st.sync.inner.lock().file_id = Some(r.id.clone());
+            let bytes = download(&token, &r.id).await?;
+            vault_core::read_header(&bytes).map_err(|e| e.to_string())?;
+            let wrote = {
+                let _w = st.file_lock.lock();
+                if !st.vault_path.exists() {
+                    crate::store::write_atomic(&st.vault_path, &bytes, false).map_err(|e| e.to_string())?;
+                    true
+                } else {
+                    false
+                }
+            };
+            if wrote {
                 st.sync.inner.lock().seen_md5 = Some(r.md5.clone());
                 let _ = app.emit("vault-available", ());
                 changed = true;
@@ -482,36 +504,38 @@ async fn run_once(app: &AppHandle) -> Result<bool, String> {
         return Ok(changed);
     }
 
-    let mut need_upload = st.sync.inner.lock().local_dirty || remote.is_none();
+    let (dirty_gen, synced_gen) = {
+        let i = st.sync.inner.lock();
+        (i.dirty_gen, i.synced_gen)
+    };
+    let mut need_upload = dirty_gen != synced_gen || remote.is_none();
     if let Some(r) = &remote {
-        st.sync.inner.lock().file_id = Some(r.id.clone());
         if remote_changed {
             let bytes = download(&token, &r.id).await?;
-            let stats = {
+            let outcome = {
                 let mut g = st.vault.lock();
                 let Some(v) = g.as_mut() else { return Ok(false) };
-                let before = v.header().clone();
                 match v.merge_from(&bytes) {
-                    Ok(stats) => {
-                        if stats.from_local > 0 {
-                            need_upload = true;
-                        }
-                        // Ha a mi fejlécünk újabb (itt változott a mesterjelszó), azt is fel kell tölteni.
-                        if let Ok(h) = vault_core::read_header(&bytes) {
-                            if before.key_changed > h.key_changed {
-                                need_upload = true;
-                            }
-                        }
-                        stats
-                    }
+                    Ok(o) => o,
                     Err(vault_core::Error::DifferentVault) => {
                         return Err("CONFLICT:A Google-fiókodban egy másik George Safe széf van. Válaszd ki a Beállítások › Szinkron oldalon, melyiket tartod meg.".into());
+                    }
+                    Err(vault_core::Error::KeyRotated) => {
+                        drop(g);
+                        set_status(app, |s| {
+                            s.state = "rekey".into();
+                            s.error = "A mesterjelszó egy másik gépen megváltozott. Add meg az újat a szinkron folytatásához.".into();
+                        });
+                        return Ok(false);
                     }
                     Err(e) => return Err(format!("A Drive-on lévő széf nem nyitható meg: {e}")),
                 }
             };
             st.sync.inner.lock().seen_md5 = Some(r.md5.clone());
-            if stats.from_remote > 0 {
+            if outcome.remote_outdated {
+                need_upload = true;
+            }
+            if outcome.local_changed {
                 write_local(app)?;
                 changed = true;
             }
@@ -519,6 +543,7 @@ async fn run_once(app: &AppHandle) -> Result<bool, String> {
     }
 
     if need_upload {
+        let gen = st.sync.inner.lock().dirty_gen;
         let bytes = {
             let g = st.vault.lock();
             let Some(v) = g.as_ref() else { return Ok(changed) };
@@ -529,7 +554,8 @@ async fn run_once(app: &AppHandle) -> Result<bool, String> {
         let mut i = st.sync.inner.lock();
         i.file_id = Some(up.id);
         i.seen_md5 = Some(up.md5);
-        i.local_dirty = false;
+        // Csak a feltöltött pillanatkép állapotáig számít szinkronizáltnak.
+        i.synced_gen = gen.max(i.synced_gen);
         changed = true;
     }
     finish(app, true);
@@ -546,16 +572,18 @@ fn finish(app: &AppHandle, remote_exists: bool) {
 }
 
 fn write_local(app: &AppHandle) -> Result<(), String> {
-    let st = app.state::<AppState>();
-    let bytes = {
-        let g = st.vault.lock();
-        let v = g.as_ref().ok_or("zárolva")?;
-        v.to_bytes().map_err(|e| e.to_string())?
-    };
-    crate::store::write_atomic(&st.vault_path, &bytes, true).map_err(|e| e.to_string())?;
+    crate::state::write_vault_file(app)?;
     crate::state::write_locked_names(app);
     let _ = app.emit("vault-changed", ());
     Ok(())
+}
+
+fn mark_synced(app: &AppHandle, id: String, md5: String) {
+    let st = app.state::<AppState>();
+    let mut i = st.sync.inner.lock();
+    i.file_id = Some(id);
+    i.seen_md5 = Some(md5);
+    i.synced_gen = i.dirty_gen;
 }
 
 /// Ütközés feloldása: a Drive-on lévő széf megtartása (a helyi biztonsági mentésbe kerül).
@@ -565,24 +593,24 @@ pub async fn use_remote(app: AppHandle) -> Result<(), String> {
     let r = find_remote(&token).await?.ok_or("A Drive-on nincs széf.")?;
     let bytes = download(&token, &r.id).await?;
     vault_core::read_header(&bytes).map_err(|e| e.to_string())?;
-    if st.vault_path.exists() {
-        let ts = vault_core::now_ms();
-        let _ = std::fs::copy(&st.vault_path, st.data_dir.join(format!("vault-helyi-{ts}.gsafe")));
-    }
     crate::state::lock(&app);
-    crate::store::write_atomic(&st.vault_path, &bytes, false).map_err(|e| e.to_string())?;
     {
-        let mut i = st.sync.inner.lock();
-        i.file_id = Some(r.id);
-        i.seen_md5 = Some(r.md5);
-        i.local_dirty = false;
+        let _w = st.file_lock.lock();
+        if st.vault_path.exists() {
+            let ts = vault_core::now_ms();
+            std::fs::copy(&st.vault_path, st.data_dir.join(format!("vault-helyi-{ts}.gsafe")))
+                .map_err(|e| format!("A helyi széf biztonsági mentése nem sikerült, ezért nem írtam felül: {e}"))?;
+        }
+        crate::store::write_atomic(&st.vault_path, &bytes, false).map_err(|e| e.to_string())?;
     }
+    mark_synced(&app, r.id, r.md5);
+    set_status(&app, |s| s.error.clear());
     finish(&app, true);
     let _ = app.emit("vault-available", ());
     Ok(())
 }
 
-/// Ütközés feloldása: a helyi széf felülírja a Drive-on lévőt.
+/// Ütközés feloldása: a helyi széf felülírja a Drive-on lévőt (annak másolata helyben megmarad).
 pub async fn use_local(app: AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     let bytes = {
@@ -591,13 +619,59 @@ pub async fn use_local(app: AppHandle) -> Result<(), String> {
     };
     let token = access_token(&app).await?;
     let existing = find_remote(&token).await?;
-    let up = upload(&token, existing.as_ref().map(|r| r.id.as_str()), bytes).await?;
-    {
-        let mut i = st.sync.inner.lock();
-        i.file_id = Some(up.id);
-        i.seen_md5 = Some(up.md5);
-        i.local_dirty = false;
+    if let Some(r) = &existing {
+        let old = download(&token, &r.id).await?;
+        let ts = vault_core::now_ms();
+        crate::store::write_atomic(&st.data_dir.join(format!("vault-drive-{ts}.gsafe")), &old, false)
+            .map_err(|e| format!("A Drive-on lévő széf biztonsági mentése nem sikerült, ezért nem írtam felül: {e}"))?;
     }
+    let up = upload(&token, existing.as_ref().map(|r| r.id.as_str()), bytes).await?;
+    mark_synced(&app, up.id, up.md5);
+    set_status(&app, |s| s.error.clear());
     finish(&app, true);
+    Ok(())
+}
+
+/// Egy másik gépen megváltozott a mesterjelszó: a Drive-on lévő széf megnyitása az új
+/// jelszóval, a helyi (még fel nem töltött) változások átvétele, majd mentés és feltöltés.
+pub async fn adopt_new_password(app: AppHandle, new_password: String) -> Result<(), String> {
+    let st = app.state::<AppState>();
+    let token = access_token(&app).await?;
+    let r = find_remote(&token).await?.ok_or("A Drive-on nincs széf.")?;
+    let bytes = download(&token, &r.id).await?;
+    let current = {
+        let g = st.vault.lock();
+        let v = g.as_ref().ok_or("A széf zárolva van.")?;
+        // A helyi tartalom pillanatképe a lassú kulcsszármaztatás idejére (zár nélkül).
+        v.to_bytes().map_err(|e| e.to_string())?
+    };
+    let key = st.vault.lock().as_ref().map(|v| v.export_key()).ok_or("A széf zárolva van.")?;
+    let (newv, outcome) = tauri::async_runtime::spawn_blocking(move || {
+        let local = vault_core::Vault::open_with_key(&current, &key)?;
+        local.adopt_rotated(&bytes, &new_password)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    {
+        let mut g = st.vault.lock();
+        // A köztes időben készült helyi módosítások se vesszenek el.
+        let mut newv = newv;
+        if let Some(old) = g.as_ref() {
+            let (merged, _) = vault_core::merge::merge(&old.data, &newv.data);
+            newv.data = merged;
+        }
+        *g = Some(newv);
+    }
+    write_local(&app)?;
+    st.sync.inner.lock().seen_md5 = Some(r.md5.clone());
+    if outcome.remote_outdated {
+        st.sync.local_changed();
+    }
+    set_status(&app, |s| {
+        s.state = "idle".into();
+        s.error.clear();
+    });
+    st.sync.kick();
     Ok(())
 }

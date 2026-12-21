@@ -226,6 +226,7 @@ pub fn run() {
             commands::sync_status,
             commands::sync_resolve,
             commands::install_google_client,
+            commands::sync_adopt_password,
         ])
         .build(tauri::generate_context!())
         .expect("a George Safe nem indult el")

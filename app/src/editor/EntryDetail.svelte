@@ -115,7 +115,7 @@
           <div class="l">Jelszó</div>
           <div class="v">
             <div class="mono pw">{shown.password ?? '•'.repeat(Math.min(d.password_len, 24))}</div>
-            <div class="str"><div class="bar"><div style="width:{Math.min(100, d.strength_bits)}%"></div></div><span>{d.strength_label} · {Math.round(d.strength_bits)} bit</span></div>
+            <div class="str" style="color:{d.strength_bits < 40 ? 'var(--danger)' : d.strength_bits < 60 ? '#b45309' : 'var(--accent-ink)'}"><div class="bar"><div style="width:{Math.min(100, d.strength_bits)}%;background:currentColor"></div></div><span>{d.strength_label} · {Math.round(d.strength_bits)} bit</span></div>
           </div>
           <div class="b">
             <button class="btn small" onclick={() => toggle('password')}>{shown.password !== undefined ? 'Elrejt' : 'Mutat'}</button>

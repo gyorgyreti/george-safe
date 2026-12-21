@@ -19,6 +19,11 @@ use crate::{b64, Error, Result};
 
 pub type Key = Zeroizing<[u8; 32]>;
 
+/// A legalább elvárt Argon2id-paraméterek (19 MiB, 2 kör – az OWASP ajánlása szerint).
+/// Csak a crate saját tesztjei futhatnak gyengébbel.
+pub const MIN_M_KIB: u32 = if cfg!(test) { 8 } else { 19 * 1024 };
+pub const MIN_T: u32 = if cfg!(test) { 1 } else { 2 };
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct KdfParams {
     pub alg: String,
@@ -48,6 +53,15 @@ impl KdfParams {
     pub fn with_new_salt(&self) -> Self {
         Self { salt: random_bytes(16), ..self.clone() }
     }
+
+    /// Mesterjelszó-cseréhez: a jelenlegi és az asztali alapérték közül az erősebb, új sóval.
+    pub fn strengthened(&self) -> Self {
+        let d = Self::desktop();
+        if cfg!(test) {
+            return self.with_new_salt();
+        }
+        Self::new(self.m_kib.max(d.m_kib), self.t.max(d.t), self.p.max(1))
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -74,8 +88,8 @@ pub fn derive_password_key(password: &str, p: &KdfParams) -> Result<Key> {
     if p.alg != "argon2id" {
         return Err(Error::Format(format!("ismeretlen kulcsszármaztatás: {}", p.alg)));
     }
-    // Ésszerűtlen (pl. szándékosan felfújt) paraméterek elutasítása.
-    if p.m_kib > 4 * 1024 * 1024 || p.t > 64 || p.p > 16 || p.salt.len() < 8 {
+    // Ésszerűtlen (túl gyenge vagy szándékosan felfújt) paraméterek elutasítása.
+    if p.m_kib < MIN_M_KIB || p.t < MIN_T || p.m_kib > 1024 * 1024 || p.t > 32 || p.p == 0 || p.p > 16 || p.salt.len() < 8 {
         return Err(Error::Format("érvénytelen kulcsszármaztatási paraméterek".into()));
     }
     let params = Params::new(p.m_kib, p.t, p.p, Some(32)).map_err(|e| Error::Format(e.to_string()))?;

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { save, open } from '@tauri-apps/plugin-dialog';
   import { api, on, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Generator from './Generator.svelte';
@@ -79,9 +78,16 @@
     if (newPw !== newPw2) return (error = 'A két új jelszó nem egyezik.');
     busy = true;
     try {
-      await api.changePassword(oldPw, newPw);
+      const hadRecovery = await api.changePassword(oldPw, newPw);
       oldPw = newPw = newPw2 = '';
-      flash('A mesterjelszó megváltozott. A többi gépeden a következő szinkron után az újat kell használni.');
+      if (hadRecovery) {
+        hasRecovery = false;
+        recoveryKey = '';
+      }
+      flash(
+        'A mesterjelszó megváltozott, és a széf új kulcsot kapott. A többi gépeden a következő szinkronkor az újat kell megadni.' +
+          (hadRecovery ? ' A régi helyreállító kulcs érvényét vesztette: készíts újat!' : ''),
+      );
     } catch (err) {
       error = errText(err);
     } finally {
@@ -113,15 +119,8 @@
       });
       if (!ok) return;
     }
-    const d = new Date().toISOString().slice(0, 10);
-    const path = await save({
-      defaultPath: kind === 'csv' ? `george-safe-${d}.csv` : `george-safe-mentes-${d}.gsafe`,
-      filters: kind === 'csv' ? [{ name: 'CSV', extensions: ['csv'] }] : [{ name: 'George Safe széf', extensions: ['gsafe'] }],
-    });
-    if (!path) return;
     try {
-      await api.exportTo(kind, path);
-      flash(kind === 'csv' ? 'Exportálva. Ne felejtsd el törölni, ha már nem kell.' : 'A titkosított mentés elkészült.');
+      if (await api.exportTo(kind)) flash(kind === 'csv' ? 'Exportálva. Ne felejtsd el törölni, ha már nem kell.' : 'A titkosított mentés elkészült.');
     } catch (e) {
       error = errText(e);
     }
@@ -142,15 +141,13 @@
   }
 
   async function loadClient() {
-    const path = await open({ filters: [{ name: 'Google OAuth-kliens', extensions: ['json'] }] });
-    if (typeof path === 'string') {
-      try {
-        await api.installGoogleClient(path);
+    try {
+      if (await api.installGoogleClient()) {
         sync = await api.syncStatus();
         flash('A Google-kliens betöltve.');
-      } catch (e) {
-        error = errText(e);
       }
+    } catch (e) {
+      error = errText(e);
     }
   }
 
