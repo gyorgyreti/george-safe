@@ -6,6 +6,10 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 (nincs)
 
+## Kész (0.4.3)
+
+- **Frissítés után nem kell újra mesterjelszó:** telepítés előtt a széfkulcs legfeljebb 5 percre a rendszer kulcstárába kerül, az új verzió indításkor ezzel old fel, és azonnal törli.
+
 ## Kész (0.4.2)
 
 - **Képernyőmegosztás:** az ablakok rejtése alapból ki van kapcsolva (TeamViewerrel sem látszottak); a Beállítások › Biztonság alatt bekapcsolható.

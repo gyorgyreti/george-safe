@@ -50,7 +50,18 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
             app.state::<UpdateState>().pending.lock().take().ok_or("Nincs elérhető frissítés.")?
         }
     };
-    // Telepítés előtt zárolunk (a vágólapon hagyott titok is törlődik).
+    // A feloldott állapot átvitele az újraindításon (legfeljebb 5 percig érvényes), majd zárolás
+    // (a vágólapon hagyott titok is törlődik).
+    let resume = {
+        let st = app.state::<crate::state::AppState>();
+        let g = st.vault.lock();
+        g.as_ref().map(|v| (v.vault_id().to_string(), v.export_key()))
+    };
+    if let Some((id, key)) = resume {
+        if let Err(e) = crate::resume::save(&id, &key) {
+            log::warn!("a feloldott állapot nem vihető át a frissítésen: {e}");
+        }
+    }
     crate::state::lock(&app);
     let a = app.clone();
     let mut got: u64 = 0;
@@ -62,7 +73,10 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
         || {},
     )
     .await
-    .map_err(|e| format!("A frissítés nem sikerült: {e}"))?;
+    .map_err(|e| {
+        crate::resume::clear();
+        format!("A frissítés nem sikerült: {e}")
+    })?;
     app.restart();
 }
 
