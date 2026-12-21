@@ -6,6 +6,12 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 (nincs)
 
+## Kész (0.6.0)
+
+- **Android-alkalmazás:** telefonra igazított felület, Google-szinkron, import és export, ujjlenyomatos gyors feloldás, érzékenynek jelölt vágólap.
+- **Lebegő buborék Androidon:** húzható lakat más alkalmazások fölött; koppintásra a fülre tett bejegyzések, jelszómásolás után vissza az előző alkalmazásba.
+- **Böngésző beállítás:** a bővítmény mappájának útvonala kijelölhető és másolható.
+
 ## Kész (0.4.3)
 
 - **Frissítés után nem kell újra mesterjelszó:** telepítés előtt a széfkulcs legfeljebb 5 percre a rendszer kulcstárába kerül, az új verzió indításkor ezzel old fel, és azonnal törli.

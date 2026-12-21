@@ -35,6 +35,20 @@ A frissítés aláírt: a program csak a saját aláírókulccsal készült fris
    **Megnyitás mindenképp**. Ezt csak egyszer kell.
 4. A program a menüsorban fut (Dock-ikon nincs). Az adatok helye: `~/Library/Application Support/George Safe`.
 
+### Android
+
+1. A telefonon nyisd meg a **Releases** oldalt, és töltsd le a `george-safe-<verzió>.apk`-t.
+2. Nyisd meg a letöltött fájlt. Ha a telefon kéri, engedélyezd a böngészőnek az „ismeretlen
+   alkalmazások telepítését”.
+3. Első indításkor új széfet hozhatsz létre, vagy a **Beállítások › Szinkron** oldalon bejelentkezel
+   a Google-fiókodba, és a gépeiden lévő széf töltődik le.
+4. **Lebegő buborék:** Beállítások › Általános › „Lebegő lakat más alkalmazások fölött”. Az engedély
+   megadása után a lakat akkor látszik, amikor a George Safe a háttérben van. Koppintásra a fülre tett
+   bejegyzések jönnek elő; a jelszó másolása után visszakerülsz az előző alkalmazásba. Húzással
+   áthelyezhető, hosszan nyomva kikapcsol.
+5. **Ujjlenyomatos feloldás:** Beállítások › Biztonság › Gyors feloldás.
+6. Új verziónál az app jelez; a „Letöltés” után az új APK a régire települ, az adatok megmaradnak.
+
 ## Használat
 
 **Első indítás:** új széf létrehozása mesterjelszóval, vagy – ha egy másik gépeden már használod –
