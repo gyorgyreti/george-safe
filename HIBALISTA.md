@@ -6,6 +6,11 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 (nincs)
 
+## Kész (0.4.0)
+
+- **Import** más jelszókezelőkből (KeePass KDBX/CSV, Bitwarden JSON/CSV, 1Password, Chrome, Edge, Firefox, LastPass), előnézettel és az ismétlődők kihagyásával.
+- **Gyors feloldás** Windows Hellóval és Touch ID-val; a mesterjelszót a beállított időnként (alapból 14 naponta) így is kéri.
+
 ## Kész (0.2.1)
 
 8. **Eltávolító: üres feliratok.** Az eltávolító első oldalán egy felirat nélküli jelölőnégyzet (az „Alkalmazásadatok törlése”), eltávolítás közben pedig egy üres szövegű OK/Mégse ablak (a „George Safe fut, az OK-val leállítható” üzenet). Valószínűleg a 0.1-es telepítés eltávolítója volt, amelyben még nem volt magyar fordítás; ellenőrizni kell, hogy a 0.2.0-s eltávolítóban rendben van-e.
