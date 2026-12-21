@@ -4,8 +4,13 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 ## Nyitott
 
-- **Frissítéskor egy pillanatra feljön a Windows Hello PIN-kérés:** a telepítés előtti zároláskor a feloldó ablak azonnal gyors feloldást kért. Javítva a main ágon (frissítés közben nincs gyors feloldás), a következő kiadásba kerül.
 - **Beállítások:** minden mentéskor lejjebb ugrik a tartalom (valószínűleg a felül megjelenő „mentve” üzenet tolja le).
+
+## Kész (0.6.4)
+
+- **Frissítés futó Chrome mellett:** a telepítő a futó böngészőhidat átnevezi, az app indításkor törli a régit; a frissítés nem akad el.
+- **Fiókválasztó a bővítményben:** ha több fiók illik az oldalra, választhatsz; 10 mp után az elsővel megy tovább.
+- **Frissítéskor nem villan fel a Windows Hello PIN-kérés:** telepítés közben nincs gyors feloldás.
 
 ## Kész (0.6.3)
 
