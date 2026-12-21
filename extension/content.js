@@ -18,7 +18,13 @@
   // ---------------------------------------------------------------------------
 
   function visible(el) {
-    if (!el.isConnected || el.disabled || el.readOnly) return false;
+    if (el.disabled || el.readOnly) return false;
+    return shown(el);
+  }
+
+  /** Látszik-e (a letiltott gomb is látszik, csak még nem nyomható). */
+  function shown(el) {
+    if (!el.isConnected) return false;
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return false;
     const cs = getComputedStyle(el);
@@ -129,15 +135,22 @@
     return last;
   }
 
-  function submitFrom(field) {
+  /** Az oldal a kitöltés után gyakran csak kis késéssel engedélyezi a gombot (ellenőrzés). */
+  function submitFrom(field, tries = 0) {
+    if (!field.isConnected) return;
     const form = field.form;
     const scope = form || field.closest('div, section, main') || document;
-    const btns = Array.from(scope.querySelectorAll('button, input[type=submit], input[type=button], [role=button]')).filter(visible);
+    const btns = Array.from(scope.querySelectorAll('button, input[type=submit], input[type=button], [role=button]')).filter(shown);
     const btn =
       btns.find((b) => b.type === 'submit' && b.tagName !== 'DIV') ||
       btns.find((b) => SUBMIT_RE.test(b.textContent || b.value || b.getAttribute('aria-label') || '')) ||
       (form && btns.find((b) => b.tagName === 'BUTTON' && !b.getAttribute('type')));
     if (btn) {
+      const off = btn.disabled || btn.getAttribute('aria-disabled') === 'true';
+      if (off && tries < 15) {
+        setTimeout(() => submitFrom(field, tries + 1), 200);
+        return;
+      }
       btn.click();
       return;
     }
@@ -154,7 +167,7 @@
   // ---------------------------------------------------------------------------
 
   let last = { state: 'not_running', entries: [], inline_popup: true };
-  let autoDoneFor = '';
+  const autoDoneFor = new Set();
   let scanning = false;
 
   async function scan() {
@@ -165,15 +178,18 @@
     try {
       last = await bg({ type: 'scan' });
       if (!last || last.error) return;
-      if (last.excluded || !last.auto || autoDoneFor === location.href) return;
+      // Többlépéses belépésnél (előbb a név, aztán ugyanazon a címen a jelszó, végül a kód)
+      // minden lépés külön számít, különben a jelszó lépése kimaradna.
+      const stage = f.curPw.length ? 'pw' : f.user ? 'user' : f.otp.length ? 'otp' : 'new';
+      if (last.excluded || !last.auto || autoDoneFor.has(location.href + '#' + stage)) return;
       // Ne írjuk felül, amit a felhasználó már begépelt.
       if (f.curPw.some((p) => p.value) && !f.curPw.every((p) => filled.has(p))) return;
       if (!f.curPw.length && f.user && f.user.value && !filled.has(f.user) && !f.otp.length) return;
-      autoDoneFor = location.href;
-      const r = await bg({ type: 'autofill', entry: last.auto.id, autologin: last.auto.autologin });
+      autoDoneFor.add(location.href + '#' + stage);
+      const r = await bg({ type: 'autofill', entry: last.auto.id, autologin: last.auto.autologin, stage });
       if (!r || !r.creds) return;
       const lastField = fill(r.creds);
-      if (lastField && r.submit) setTimeout(() => submitFrom(lastField), 350);
+      if (lastField && r.submit) setTimeout(() => submitFrom(lastField), 600);
       if (r.failed) toast('Az automatikus belépés nem sikerült, ezért most nem próbálkozom újra.');
     } finally {
       scanning = false;
@@ -406,7 +422,7 @@
         break;
       case 'gs-state':
       case 'gs-changed':
-        autoDoneFor = m.type === 'gs-state' && m.state === 'unlocked' ? '' : autoDoneFor;
+        if (m.type === 'gs-state' && m.state === 'unlocked') autoDoneFor.clear();
         setTimeout(scan, 100);
         break;
     }
