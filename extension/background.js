@@ -32,7 +32,11 @@ function setState(s) {
   broadcast({ type: 'gs-state', state });
 }
 
+let lastDrop = 0;
+
 function connect() {
+  // Ha az app épp kilépett (pl. frissít), ne indíttassuk újra a hidat minden oldalváltozásra.
+  if (state === 'not_running' && Date.now() - lastDrop < 3000) return;
   try {
     port = chrome.runtime.connectNative(HOST);
   } catch (e) {
@@ -45,6 +49,7 @@ function connect() {
     const err = chrome.runtime.lastError?.message || '';
     port = null;
     helloPromise = null;
+    lastDrop = Date.now();
     const s = /not found|forbidden/i.test(err) ? 'not_installed' : 'not_running';
     for (const [, p] of pending) p.reject(new Error(s));
     pending.clear();

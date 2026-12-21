@@ -75,10 +75,24 @@ fn hash_key(k: &str) -> String {
 // ---------------------------------------------------------------------------
 
 /// Az app indulásakor és a beállítás változásakor: ha be van kapcsolva, regisztrál és figyel.
+/// A telepítő frissítéskor félreteszi a Chrome által épp futtatott hidat
+/// (george-safe-bridge.old1.exe …), mert a futó fájl nem írható felül; itt töröljük őket.
+fn remove_old_bridges() {
+    let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) else { return };
+    let Ok(rd) = std::fs::read_dir(&dir) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_lowercase();
+        if name.starts_with("george-safe-bridge.old") && name.ends_with(".exe") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 pub fn apply(app: &AppHandle) {
     let enabled = app.state::<AppState>().settings.lock().browser_enabled;
     let mut srv = SERVER.lock();
     if enabled {
+        remove_old_bridges();
         if let Err(e) = register(app) {
             log::error!("a böngészőbővítmény regisztrációja sikertelen: {e}");
         }
