@@ -135,8 +135,10 @@ jobs:
           # Megjelöljük a régi fájlt, hogy lássuk, felülírta-e a telepítő.
           (Get-Item $bridge).LastWriteTimeUtc = [datetime]'2000-01-01'
           $rp = Start-Process powershell -ArgumentList '-NoProfile','-File',$respawn -WindowStyle Hidden -PassThru
-          Start-Sleep 3
+          $t0 = Get-Date
+          while (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 300 }
           if (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue)) { echo "::error title=Frissítés::a próbahíd nem indult el"; exit 1 }
+          Start-Sleep 2
           $p2 = Start-Process $setup.FullName -ArgumentList "/S" -PassThru
           if (-not $p2.WaitForExit(180000)) { echo "::error title=Frissítés::a telepítő elakadt futó híd mellett"; $p2 | Stop-Process -Force; exit 1 }
           New-Item $stop -ItemType File | Out-Null
