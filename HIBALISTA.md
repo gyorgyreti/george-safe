@@ -6,6 +6,12 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 - **Beállítások:** minden mentéskor lejjebb ugrik a tartalom (valószínűleg a felül megjelenő „mentve” üzenet tolja le).
 
+## Kész (0.6.1)
+
+- **Chrome-párosítás Windowson:** a böngészőhíd az első válasz után elakadt; most aszinkron csővel megy, a párosítás működik.
+- **Párosítási kérdés:** a szerkesztőablakhoz kötve, előtérben jön fel (nem a Chrome mögött).
+- **Böngésző beállítás:** a chrome://extensions szöveg is kijelölhető.
+
 ## Kész (0.6.0)
 
 - **Android-alkalmazás:** telefonra igazított felület, Google-szinkron, import és export, ujjlenyomatos gyors feloldás, érzékenynek jelölt vágólap.

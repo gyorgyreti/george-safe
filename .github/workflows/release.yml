@@ -66,6 +66,7 @@ jobs:
 
   android-upload:
     needs: android
+    if: ${{ !cancelled() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
