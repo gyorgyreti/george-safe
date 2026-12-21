@@ -4,7 +4,12 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 ## Nyitott
 
-- **Beállítások:** minden mentéskor lejjebb ugrik a tartalom (valószínűleg a felül megjelenő „mentve” üzenet tolja le).
+(nincs)
+
+## Kész (0.6.5)
+
+- **Beállítások:** mentéskor nem ugrik le a tartalom, a „Mentve” üzenet a sarokban lebeg.
+- **Chrome-bővítmény:** a George Safe ablaka a mező fölött nyílik, hogy a Chrome jelszólistája ne takarja el.
 
 ## Kész (0.6.4)
 
