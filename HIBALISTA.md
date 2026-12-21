@@ -4,7 +4,7 @@ A felhasználói tesztelés során gyűjtött hibák és módosítási kérések
 
 ## Nyitott
 
-(nincs)
+- **Beállítások:** minden mentéskor lejjebb ugrik a tartalom (valószínűleg a felül megjelenő „mentve” üzenet tolja le).
 
 ## Kész (0.6.0)
 
