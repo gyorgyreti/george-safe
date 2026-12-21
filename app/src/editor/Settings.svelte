@@ -828,12 +828,20 @@
     gap: 8px;
     flex-wrap: wrap;
   }
+  /* Lebegő visszajelzés: nem tolja le a tartalmat mentéskor. */
   .msg {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 50;
+    max-width: min(460px, calc(100vw - 40px));
     background: var(--ok-bg);
     color: var(--ok-ink);
     padding: 10px 14px;
     border-radius: 9px;
     font-size: 13px;
+    box-shadow: var(--shadow);
+    pointer-events: none;
   }
   .box {
     padding: 10px 14px;
