@@ -135,7 +135,10 @@ pub fn lock(app: &AppHandle) {
             let _ = app.emit("clipboard-cleared", ());
         }
     }
-    if was {
+    // Frissítés közben a felület nem vált a feloldó képernyőre: a program pár másodperc múlva
+    // újraindul és magától felold, a villanás csak zavarna. Ha a frissítés mégis elbukik, az
+    // updater küldi el utólag a „locked” eseményt.
+    if was && !UPDATING.load(Ordering::SeqCst) {
         st.pinned.store(false, Ordering::Relaxed);
         let _ = app.emit("locked", ());
     }
@@ -153,6 +156,6 @@ pub fn write_locked_names(app: &AppHandle) {
     let _ = crate::store::write_atomic(&st.data_dir.join("tab-names.json"), &serde_json::to_vec(&names).unwrap_or_default(), false);
 }
 
-/// Frissítés telepítése közben igaz: a széf ilyenkor zárolódik, de a feloldó ablak ne kérjen
-/// gyors feloldást (Windows Hello), mert a program mindjárt újraindul és magától felold.
+/// Frissítés telepítése közben igaz: a széf ilyenkor zárolódik, de a felület nem mutatja a
+/// feloldó képernyőt és nem kér gyors feloldást, mert a program mindjárt újraindul és magától felold.
 pub static UPDATING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

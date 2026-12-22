@@ -77,6 +77,8 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
     .map_err(|e| {
         crate::state::UPDATING.store(false, std::sync::atomic::Ordering::SeqCst);
         crate::resume::clear();
+        app.state::<crate::state::AppState>().pinned.store(false, std::sync::atomic::Ordering::Relaxed);
+        let _ = app.emit("locked", ());
         format!("A frissítés nem sikerült: {e}")
     })?;
     app.restart();
