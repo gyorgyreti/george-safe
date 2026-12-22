@@ -1,19 +1,20 @@
 :root {
-  --bg: #f8f8f6;
+  --bg: #f7f7f6;
   --surface: #ffffff;
   --surface-2: #f4f4f2;
-  --border: #e2e2de;
-  --border-strong: #cbcbc6;
-  --text: #141414;
-  --muted: #54544f;
+  --border: #e6e6e3;
+  --border-strong: #d5d5d1;
+  --text: #26282b;
+  --muted: #5b5f64;
   --faint: #696964;
-  --accent: #1fa971;
-  --accent-hover: #2bb87f;
-  /* Szöveg a zöldön: fekete (a fehér nem lenne elég olvasható). Zöld szöveg világoson: --accent-ink. */
-  --on-accent: #141414;
-  --accent-soft: #d5f1e4;
-  --accent-softer: #f0faf5;
-  --accent-ink: #0f6b46;
+  --accent: #4e7364;
+  --accent-hover: #436557;
+  /* Vonal, keret, fókusz: sötét témában világosabb, mint a gomb, hogy látsszon. */
+  --accent-line: #4e7364;
+  --on-accent: #ffffff;
+  --accent-soft: #dfeae4;
+  --accent-softer: #eff5f2;
+  --accent-ink: #3a5a4d;
   --ok-bg: #ebf8f2;
   --ok-ink: #0f6b46;
   --ok-border: #8bd6b4;
@@ -21,10 +22,12 @@
   --warn-ink: #92400e;
   --danger: #b91c1c;
   --danger-bg: #fef2f2;
-  --nav-bg: #141414;
-  --nav-text: #f2f2ef;
-  --nav-muted: #a6a8a6;
-  --nav-active: #2c2f2d;
+  --nav-bg: #f6f6f4;
+  --nav-text: #26282b;
+  --nav-muted: #666a6e;
+  --nav-active: var(--accent-soft);
+  --nav-hover: #ecece9;
+  --nav-border: #e6e6e3;
   --shadow: 0 12px 32px rgba(20, 20, 20, 0.18);
   --radius: 10px;
   font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
@@ -42,11 +45,13 @@
   --text: #f2f2ef;
   --muted: #b4b6b4;
   --faint: #9a9c9a;
-  --accent: #3ccb8b;
-  --accent-hover: #5ad7a0;
-  --accent-soft: #1b4733;
-  --accent-softer: #1c2f27;
-  --accent-ink: #8fe6be;
+  --accent: #3f5e52;
+  --accent-hover: #4a6d5f;
+  --accent-line: #7fa997;
+  --on-accent: #e8f2ed;
+  --accent-soft: #2b3d36;
+  --accent-softer: #232e2a;
+  --accent-ink: #a9cdbe;
   --ok-bg: #16301f;
   --ok-ink: #8fe6be;
   --ok-border: #2a7a55;
@@ -54,7 +59,11 @@
   --warn-ink: #fcd34d;
   --danger: #f87171;
   --danger-bg: #2a1215;
-  --nav-bg: #101214;
+  --nav-bg: #17191c;
+  --nav-text: #f2f2ef;
+  --nav-muted: #a6a8a6;
+  --nav-hover: #22262b;
+  --nav-border: #2c3036;
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
@@ -85,7 +94,7 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-line);
   outline-offset: 1px;
 }
 

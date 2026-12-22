@@ -435,16 +435,16 @@
     width: 32px;
     height: 32px;
     border-radius: 8px;
-    border: 1px solid var(--accent);
-    background: var(--accent);
-    color: var(--on-accent);
+    border: 1px solid transparent;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
     display: flex;
     align-items: center;
     justify-content: center;
     flex: none;
   }
   .pw:hover {
-    background: var(--accent-hover);
+    border-color: var(--accent-line);
   }
   .pw.done {
     background: var(--ok-bg);

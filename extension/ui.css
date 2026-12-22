@@ -1,12 +1,12 @@
 /* Perecix Safe bővítmény – közös felületi stílus (felugró ablak, mentési sáv, panel) */
 :root {
   --bg: #ffffff;
-  --text: #141414;
-  --muted: #62625e;
-  --line: #e2e2de;
+  --text: #26282b;
+  --muted: #5b5f64;
+  --line: #e6e6e3;
   --hover: #f4f4f2;
-  --primary: #1fa971;
-  --primary-text: #141414;
+  --primary: #4e7364;
+  --primary-text: #ffffff;
   --warn: #b45309;
   color-scheme: light;
 }
@@ -17,8 +17,8 @@
     --muted: #a6a8a6;
     --line: #33373d;
     --hover: #282c32;
-    --primary: #3ccb8b;
-    --primary-text: #141414;
+    --primary: #3f5e52;
+    --primary-text: #e8f2ed;
     --warn: #f59e0b;
     color-scheme: dark;
   }

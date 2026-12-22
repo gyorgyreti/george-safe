@@ -255,7 +255,8 @@
     flex: none;
     padding: 0 6px;
     background: var(--nav-bg);
-    color: #f2f2ef;
+    color: var(--nav-text);
+    border-bottom: 1px solid var(--nav-border);
     padding-top: env(safe-area-inset-top);
   }
   .topbar .ttl {
@@ -325,7 +326,7 @@
   .locate {
     font-size: 12px;
     line-height: 1.4;
-    color: #8fe6be;
+    color: var(--accent-ink);
     padding: 2px 12px 8px 38px;
   }
   .shell {
@@ -339,6 +340,7 @@
     flex: none;
     background: var(--nav-bg);
     color: var(--nav-text);
+    border-right: 1px solid var(--nav-border);
     padding: 14px 10px;
     display: flex;
     flex-direction: column;
@@ -352,7 +354,7 @@
     padding: 4px 8px 16px;
     font-weight: 700;
     font-size: 16px;
-    color: #f2f2ef;
+    color: var(--nav-text);
   }
   .nav {
     display: flex;
@@ -372,18 +374,18 @@
     font-size: 12.5px;
   }
   .nav span.warn {
-    color: #fcd34d;
+    color: var(--warn-ink);
   }
   .nav:hover {
-    background: #262826;
+    background: var(--nav-hover);
   }
   .nav.active {
     background: var(--nav-active);
-    color: #f2f2ef;
+    color: var(--accent-ink);
     font-weight: 600;
   }
   .nav.active span {
-    color: #8fe6be;
+    color: var(--accent-ink);
   }
   .sec {
     font-size: 11.5px;

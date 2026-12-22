@@ -167,7 +167,7 @@
     gap: 4px;
   }
   .choice:hover {
-    border-color: var(--accent);
+    border-color: var(--accent-line);
     background: var(--accent-softer);
   }
   .choice span {
