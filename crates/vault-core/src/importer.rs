@@ -1,5 +1,5 @@
 //! Import más jelszókezelőkből: KeePass (KDBX és CSV), Bitwarden (JSON és CSV),
-//! 1Password (CSV), Chrome, Edge, Firefox (CSV), LastPass (CSV) és a George Safe saját CSV-je.
+//! 1Password (CSV), Chrome, Edge, Firefox (CSV), LastPass (CSV) és a Perecix Safe saját CSV-je.
 //!
 //! A formátumot a fájl tartalmából ismeri fel (a CSV-nél a fejlécsorból). Az eredmény
 //! új `Entry` lista; a széfbe tenni az [`plan`] és a [`VaultData::import`] dolga.
@@ -283,7 +283,7 @@ fn source_name(h: &[String]) -> &'static str {
     } else if has("name") && has("url") && has("note") {
         "Chrome / Edge (CSV)"
     } else if has("name") && has("totp") && has("tags") {
-        "George Safe (CSV)"
+        "Perecix Safe (CSV)"
     } else {
         "CSV"
     }
@@ -336,7 +336,7 @@ fn parse_csv(text: &str) -> Result<Parsed> {
         e.password = col(c.password);
         e.totp = col(c.totp);
         e.notes = col(c.notes);
-        let tag_sep: &[char] = if source.starts_with("George") { &[';'] } else { &[';', ','] };
+        let tag_sep: &[char] = if source.starts_with("Perecix") { &[';'] } else { &[';', ','] };
         e.tags = col(c.tags).split(tag_sep).map(str::to_string).collect();
         let group = col(c.group);
         let group = group.trim().trim_start_matches("Root/").trim_start_matches("Gyökér/");

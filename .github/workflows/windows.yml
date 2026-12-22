@@ -1,10 +1,13 @@
-# Windows-telepítő: mag-tesztek, felület-ellenőrzés, George Safe telepítő (NSIS),
+# Windows-telepítő: mag-tesztek, felület-ellenőrzés, Perecix Safe telepítő (NSIS),
 # majd próbatelepítés, -indítás és -eltávolítás. A kész telepítő a futás oldalán,
 # az „Artifacts” résznél tölthető le (GitHub-bejelentkezéssel).
 name: Windows-telepítő
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths-ignore:
+      - "**.md"
   push:
     branches: [main]
     paths-ignore:
@@ -79,20 +82,21 @@ jobs:
           echo "Telepítő: $($setup.Name) ($([math]::Round($setup.Length/1MB,1)) MB)"
           $p = Start-Process $setup.FullName -ArgumentList "/S" -Wait -PassThru
           if ($p.ExitCode) { echo "::error title=Telepítés::kilépési kód $($p.ExitCode)"; exit 1 }
-          $dir = Join-Path $env:LOCALAPPDATA "George Safe"
+          $dir = Join-Path $env:LOCALAPPDATA "Perecix Safe"
           $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notlike "uninstall*" -and $_.Name -notlike "*bridge*" } | Select-Object -First 1
           if (-not $exe) { echo "::error title=Telepítés::nincs meg a program a $dir mappában"; Get-ChildItem $dir; exit 1 }
           $bridge = Join-Path $dir "george-safe-bridge.exe"
           if (-not (Test-Path $bridge)) { echo "::error title=Telepítés::hiányzik a böngészőhíd (george-safe-bridge.exe)"; Get-ChildItem $dir; exit 1 }
           if (-not (Test-Path (Join-Path $dir "extension\manifest.json"))) { echo "::error title=Telepítés::hiányzik a Chrome-bővítmény"; Get-ChildItem $dir -Recurse; exit 1 }
           # A böngészőbővítmény bekapcsolva indul, hogy a híd is kipróbálható legyen.
+          # Az adatmappa neve a régi maradt.
           $data = Join-Path $env:APPDATA "George Safe"
           New-Item -ItemType Directory -Force $data | Out-Null
           [IO.File]::WriteAllText((Join-Path $data "settings.json"), '{"browser_enabled": true}')
           $proc = Start-Process $exe.FullName -PassThru
           Start-Sleep 15
           if ($proc.HasExited) { echo "::error title=Próbaindítás::a program kilépett ($($proc.ExitCode))"; exit 1 }
-          echo "::notice title=Próbaindítás (Windows)::a George Safe elindult és fut (adatmappa: $data)"
+          echo "::notice title=Próbaindítás (Windows)::a Perecix Safe elindult és fut (adatmappa: $data)"
           $reg = (Get-ItemProperty "HKCU:\Software\Google\Chrome\NativeMessagingHosts\hu.gyorgyreti.georgesafe" -ErrorAction SilentlyContinue)."(default)"
           if (-not $reg -or -not (Test-Path $reg)) { echo "::error title=Böngészőhíd::nincs regisztrálva a Chrome-nál"; exit 1 }
           if (-not (Test-Path (Join-Path $data "chrome-extension\manifest.json"))) { echo "::error title=Böngészőhíd::a bővítmény nem került az adatmappába"; exit 1 }
@@ -163,8 +167,63 @@ jobs:
             echo "Eltávolítás kilépési kódja: $($u.ExitCode)"
           }
 
+      # A 0.6.7 még George Safe néven települt. A frissítő pontosan ezekkel a kapcsolókkal indítja az
+      # új telepítőt (tauri-plugin-updater, passzív mód); a régi mappába kell települnie, egy példányban.
+      - name: Átállás a George Safe 0.6.7-ről
+        run: |
+          function Fail($m) { echo "::error title=Átállás::$m"; exit 1 }
+          $old = Join-Path $env:RUNNER_TEMP "george-safe-0.6.7.exe"
+          Invoke-WebRequest "https://github.com/gyorgyreti/perecix-safe/releases/download/v0.6.7/George.Safe_0.6.7_x64-setup.exe" -OutFile $old
+          $new = Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1
+          $dir = Join-Path $env:LOCALAPPDATA "George Safe"
+          $exe = Join-Path $dir "george-safe.exe"
+          $data = Join-Path $env:APPDATA "George Safe"
+          $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+          $uninst = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
+          $menu = [Environment]::GetFolderPath("Programs")
+          Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+          $p = Start-Process $old -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -or -not (Test-Path $exe)) { Fail "a 0.6.7 nem települt" }
+          if (-not (Test-Path "$menu\George Safe.lnk")) { Fail "a 0.6.7 nem tett parancsikont a Start menübe" }
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Copy-Item crates\vault-core\tests-data\george-safe-0.6.7.json "$data\vault.gsafe"
+          [IO.File]::WriteAllText("$data\settings.json", '{"version": 3, "browser_enabled": true, "autolock_minutes": 7}')
+          $hash = (Get-FileHash "$data\vault.gsafe").Hash
+          if (-not (Test-Path $run)) { New-Item $run | Out-Null }
+          Set-ItemProperty $run "George Safe" "`"$exe`" --autostart"
+          $a = Start-Process $exe -PassThru
+          Start-Sleep 8
+          if ($a.HasExited) { Fail "a 0.6.7 nem fut" }
+          $p = Start-Process $new.FullName -ArgumentList "/P","/UPDATE","/R","/ARGS" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p | Stop-Process -Force; Fail "az új telepítő elakadt" }
+          if ($p.ExitCode) { Fail "az új telepítő hibával állt le ($($p.ExitCode))" }
+          Start-Sleep 12
+          $version = (Get-Content app\src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
+          $info = (Get-Item $exe).VersionInfo
+          if ($info.ProductName -ne "Perecix Safe" -or $info.ProductVersion -notlike "$version*") { Fail "a régi mappában nem az új program van: $($info.ProductName) $($info.ProductVersion)" }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA "Perecix Safe")) { Fail "második példány települt" }
+          $running = Get-Process george-safe -ErrorAction SilentlyContinue
+          if (-not $running) { Fail "az új program nem indult újra a frissítés után" }
+          if ($running.Path -ne $exe) { Fail "nem a frissített program fut: $($running.Path)" }
+          if (Test-Path "$uninst\George Safe") { Fail "a régi név ott maradt a telepített programok között" }
+          if ((Get-ItemProperty "$uninst\Perecix Safe").InstallLocation.Trim('"') -ne $dir) { Fail "hibás telepítési hely a rendszerleíróban" }
+          if ((Test-Path "$menu\George Safe.lnk") -or -not (Test-Path "$menu\Perecix Safe.lnk")) { Fail "a Start menü parancsikonja nem kapta meg az új nevet" }
+          if ((Get-ItemProperty $run)."George Safe" -ne "`"$exe`" --autostart") { Fail "az automatikus indítás megváltozott" }
+          if ((Get-FileHash "$data\vault.gsafe").Hash -ne $hash) { Fail "a széffájl megváltozott" }
+          $s = Get-Content "$data\settings.json" -Raw | ConvertFrom-Json
+          if ($s.autolock_minutes -ne 7 -or -not $s.browser_enabled) { Fail "a beállítások nem maradtak meg" }
+          if ((Get-Content "$data\chrome-extension\manifest.json" -Raw | ConvertFrom-Json).version -ne $version) { Fail "a bővítmény nem frissült" }
+          echo "::notice title=Átállás::a George Safe 0.6.7 helyére települt a Perecix Safe $version, a széf, a beállítások és az automatikus indítás megmaradt"
+          # Eltávolítás: a program és a bejegyzései eltűnnek, a széf marad.
+          $running | Stop-Process -Force
+          Start-Process (Join-Path $dir "uninstall.exe") -ArgumentList "/S" -Wait
+          Start-Sleep 8
+          if (Test-Path $exe) { Fail "az eltávolító ott hagyta a programot" }
+          if ((Get-ItemProperty $run)."George Safe") { Fail "az eltávolító ott hagyta az automatikus indítást" }
+          if (-not (Test-Path "$data\vault.gsafe")) { Fail "az eltávolító törölte a széfet" }
+
       - uses: actions/upload-artifact@v4
         with:
-          name: George-Safe-windows
+          name: Perecix-Safe-windows
           path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error

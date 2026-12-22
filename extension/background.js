@@ -1,4 +1,4 @@
-// George Safe Chrome-bővítmény – háttérszkript.
+// Perecix Safe Chrome-bővítmény – háttérszkript.
 //
 // Az asztali apphoz a Chrome natív üzenetküldésén keresztül kapcsolódik (a „híd” programon át).
 // Jelszót nem tárol: a kitöltéshez mindig az apptól kéri le, és csak annak a keretnek adja át,
@@ -228,23 +228,23 @@ async function setBadge(tabId, url) {
     await chrome.action.setIcon({ tabId, path: grey ? GREY_ICONS : ICONS });
   } catch {}
   let text = '';
-  let title = 'George Safe';
-  let color = '#0F766E';
+  let title = 'Perecix Safe';
+  let color = '#17855A';
   if (state === 'locked') {
     text = '•';
     color = '#B45309';
-    title = 'George Safe – zárolva';
+    title = 'Perecix Safe – zárolva';
   } else if (grey) {
-    title = state === 'not_installed' || state === 'disabled' ? 'George Safe – kapcsold be a Böngésző beállítást az appban' : 'George Safe – az app nem fut';
+    title = state === 'not_installed' || state === 'disabled' ? 'Perecix Safe – kapcsold be a Böngésző beállítást az appban' : 'Perecix Safe – az app nem fut';
   } else if (state === 'not_paired') {
     text = '?';
     color = '#B45309';
-    title = 'George Safe – párosítás szükséges';
+    title = 'Perecix Safe – párosítás szükséges';
   } else if (state === 'unlocked' && SITE_RE.test(url || '')) {
     const m = await match(url);
     if (m.entries.length) {
       text = String(m.entries.length);
-      title = `George Safe – ${m.entries.length} bejegyzés illik erre az oldalra`;
+      title = `Perecix Safe – ${m.entries.length} bejegyzés illik erre az oldalra`;
     }
   }
   try {

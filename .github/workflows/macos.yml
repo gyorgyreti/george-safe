@@ -4,6 +4,9 @@ name: macOS-telepítő
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths-ignore:
+      - "**.md"
   push:
     branches: [main]
     paths-ignore:
@@ -48,11 +51,33 @@ jobs:
           PID=$!
           sleep 15
           if ! kill -0 $PID 2>/dev/null; then echo "::error title=Próbaindítás::a program kilépett"; exit 1; fi
-          echo "::notice title=Próbaindítás (macOS)::a George Safe elindult és fut"
+          echo "::notice title=Próbaindítás (macOS)::a Perecix Safe elindult és fut"
           kill $PID || true
+
+      # A frissítő a régi nevű csomag (George Safe.app) helyére teszi az új tartalmát, majd az open
+      # paranccsal indítja újra.
+      - name: Átállás a George Safe 0.6.7-ről
+        run: |
+          fail() { echo "::error title=Átállás::$1"; exit 1; }
+          D="$RUNNER_TEMP/atallas"; mkdir -p "$D"
+          curl -sfL -o "$D/old.tar.gz" https://github.com/gyorgyreti/perecix-safe/releases/download/v0.6.7/George.Safe_aarch64.app.tar.gz
+          tar -xzf "$D/old.tar.gz" -C "$D"
+          APP="$D/George Safe.app"
+          [ -d "$APP" ] || fail "nincs meg a 0.6.7"
+          DATA="$HOME/Library/Application Support/George Safe"; mkdir -p "$DATA"
+          cp crates/vault-core/tests-data/george-safe-0.6.7.json "$DATA/vault.gsafe"
+          rm -rf "$APP"; mkdir "$APP"
+          tar -xzf target/release/bundle/macos/*.app.tar.gz -C "$APP" --strip-components 1
+          open -n -g "$APP"; sleep 12
+          pgrep -f "$APP/Contents/MacOS/george-safe" || fail "az új program nem indul el a régi nevű csomagból"
+          cmp crates/vault-core/tests-data/george-safe-0.6.7.json "$DATA/vault.gsafe" || fail "a széffájl megváltozott"
+          [ "$(plutil -extract CFBundleDisplayName raw "$APP/Contents/Info.plist")" = "Perecix Safe" ] || fail "nem az új név"
+          [ "$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" = "hu.gyorgyreti.georgesafe" ] || fail "megváltozott az azonosító"
+          echo "::notice title=Átállás (macOS)::az új program a régi nevű csomagból is elindul, a széf a helyén maradt"
+          pkill -f "$APP/Contents/MacOS/george-safe" || true
 
       - uses: actions/upload-artifact@v4
         with:
-          name: George-Safe-mac-apple-silicon
+          name: Perecix-Safe-mac-apple-silicon
           path: target/release/bundle/dmg/*.dmg
           if-no-files-found: error

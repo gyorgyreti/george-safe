@@ -1,5 +1,5 @@
-//! George Safe híd: a Chrome ezt a kis programot indítja el, amikor a bővítmény kapcsolódik
-//! (natív üzenetküldés). A híd a gépen futó George Safe apphoz csatlakozik egy csak a
+//! Perecix Safe híd: a Chrome ezt a kis programot indítja el, amikor a bővítmény kapcsolódik
+//! (natív üzenetküldés). A híd a gépen futó Perecix Safe apphoz csatlakozik egy csak a
 //! felhasználónak elérhető helyi csatornán (Windowson elnevezett cső, máshol Unix-socket),
 //! és soronként továbbítja az üzeneteket. Semmit nem tárol, a széfhez nem fér hozzá.
 //!
@@ -130,7 +130,7 @@ fn launch_app() -> io::Result<()> {
     }
     #[cfg(target_os = "macos")]
     {
-        // …/George Safe.app/Contents/MacOS/george-safe-bridge → …/George Safe.app
+        // …/Perecix Safe.app/Contents/MacOS/george-safe-bridge → …/Perecix Safe.app
         let bundle = dir.parent().and_then(|p| p.parent()).ok_or_else(|| io::Error::other("nincs alkalmazáscsomag"))?;
         std::process::Command::new("open").arg(bundle).arg("--args").arg("--from-browser").spawn()?;
         Ok(())

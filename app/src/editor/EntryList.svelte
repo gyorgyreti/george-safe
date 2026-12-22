@@ -136,7 +136,7 @@
     border: 0;
     border-radius: 9px;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -210,7 +210,7 @@
     text-overflow: ellipsis;
   }
   .tabmark {
-    color: var(--accent);
+    color: var(--accent-ink);
     display: flex;
   }
   .empty {

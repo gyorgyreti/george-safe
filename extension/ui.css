@@ -1,24 +1,24 @@
-/* George Safe bővítmény – közös felületi stílus (felugró ablak, mentési sáv, panel) */
+/* Perecix Safe bővítmény – közös felületi stílus (felugró ablak, mentési sáv, panel) */
 :root {
   --bg: #ffffff;
-  --text: #0f172a;
-  --muted: #64748b;
-  --line: #e2e8f0;
-  --hover: #f1f5f9;
-  --primary: #0f766e;
-  --primary-text: #ffffff;
+  --text: #141414;
+  --muted: #62625e;
+  --line: #e2e2de;
+  --hover: #f4f4f2;
+  --primary: #1fa971;
+  --primary-text: #141414;
   --warn: #b45309;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1e293b;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --line: #334155;
-    --hover: #273449;
-    --primary: #14b8a6;
-    --primary-text: #042f2e;
+    --bg: #1d2024;
+    --text: #f2f2ef;
+    --muted: #a6a8a6;
+    --line: #33373d;
+    --hover: #282c32;
+    --primary: #3ccb8b;
+    --primary-text: #141414;
     --warn: #f59e0b;
     color-scheme: dark;
   }
@@ -42,7 +42,7 @@ body {
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 8px 28px rgba(20, 20, 20, 0.18);
   overflow: hidden;
 }
 .head {
@@ -179,5 +179,5 @@ body {
 .countdown {
   padding: 4px 12px 8px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--muted);
 }

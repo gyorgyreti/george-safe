@@ -1,29 +1,31 @@
 :root {
-  --bg: #f8fafc;
+  --bg: #f8f8f6;
   --surface: #ffffff;
-  --surface-2: #f1f5f9;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text: #0f172a;
-  --muted: #475569;
-  --faint: #64748b;
-  --accent: #0f766e;
-  --accent-hover: #115e59;
-  --accent-soft: #ccfbf1;
-  --accent-softer: #f0fdfa;
-  --accent-ink: #115e59;
-  --ok-bg: #ecfdf5;
-  --ok-ink: #065f46;
-  --ok-border: #6ee7b7;
+  --surface-2: #f4f4f2;
+  --border: #e2e2de;
+  --border-strong: #cbcbc6;
+  --text: #141414;
+  --muted: #54544f;
+  --faint: #696964;
+  --accent: #1fa971;
+  --accent-hover: #2bb87f;
+  /* Szöveg a zöldön: fekete (a fehér nem lenne elég olvasható). Zöld szöveg világoson: --accent-ink. */
+  --on-accent: #141414;
+  --accent-soft: #d5f1e4;
+  --accent-softer: #f0faf5;
+  --accent-ink: #0f6b46;
+  --ok-bg: #ebf8f2;
+  --ok-ink: #0f6b46;
+  --ok-border: #8bd6b4;
   --warn-bg: #fef3c7;
   --warn-ink: #92400e;
   --danger: #b91c1c;
   --danger-bg: #fef2f2;
-  --nav-bg: #0f172a;
-  --nav-text: #e2e8f0;
-  --nav-muted: #94a3b8;
-  --nav-active: #134e4a;
-  --shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+  --nav-bg: #141414;
+  --nav-text: #f2f2ef;
+  --nav-muted: #a6a8a6;
+  --nav-active: #2c2f2d;
+  --shadow: 0 12px 32px rgba(20, 20, 20, 0.18);
   --radius: 10px;
   font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
   font-size: 14px;
@@ -32,27 +34,27 @@
 }
 
 :root[data-theme='dark'] {
-  --bg: #0b1220;
-  --surface: #111827;
-  --surface-2: #1e293b;
-  --border: #1f2a3c;
-  --border-strong: #334155;
-  --text: #e2e8f0;
-  --muted: #a3b1c6;
-  --faint: #8b9ab0;
-  --accent: #14b8a6;
-  --accent-hover: #2dd4bf;
-  --accent-soft: #134e4a;
-  --accent-softer: #0f2f2c;
-  --accent-ink: #99f6e4;
-  --ok-bg: #052e26;
-  --ok-ink: #6ee7b7;
-  --ok-border: #047857;
+  --bg: #17191c;
+  --surface: #1d2024;
+  --surface-2: #282c32;
+  --border: #33373d;
+  --border-strong: #474c54;
+  --text: #f2f2ef;
+  --muted: #b4b6b4;
+  --faint: #9a9c9a;
+  --accent: #3ccb8b;
+  --accent-hover: #5ad7a0;
+  --accent-soft: #1b4733;
+  --accent-softer: #1c2f27;
+  --accent-ink: #8fe6be;
+  --ok-bg: #16301f;
+  --ok-ink: #8fe6be;
+  --ok-border: #2a7a55;
   --warn-bg: #3b2a0a;
   --warn-ink: #fcd34d;
   --danger: #f87171;
   --danger-bg: #2a1215;
-  --nav-bg: #020617;
+  --nav-bg: #101214;
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
@@ -105,7 +107,7 @@ button {
 .btn.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
 }
 .btn.primary:hover {

@@ -1,10 +1,13 @@
-# George Safe
+# Perecix Safe
 
 Mindig kéznél lévő jelszókezelő Windowsra és macOS-re (az Android-változat a következő körben jön).
 A képernyő szélén egy kis fül ül: ha ráviszed az egeret, kinyílik a jelszavak listája, mindegyik
 mellett egy másolás gombbal; ha elviszed az egeret, bezárul. A szerkesztés és a beállítások egy
 külön ablakban vannak. Az adatok titkosítva, a saját Google Drive-od rejtett mappáján keresztül
 szinkronizálódnak a gépeid között.
+
+A program korábbi neve George Safe volt; a meglévő telepítések a beépített frissítővel állnak át (lásd
+*Ami a régi nevén maradt*).
 
 - `crates/vault-core` – a mag: titkosítás, adatmodell, összefésülés, generátor, TOTP, ellenőrzés (Rust, tesztekkel)
 - `app/src-tauri` – az asztali alkalmazás (Tauri 2): fül, panel, szerkesztő ablak, tálcaikon, szinkron
@@ -15,10 +18,10 @@ szinkronizálódnak a gépeid között.
 
 ### Windows
 
-1. A tároló **Releases** oldalán (https://github.com/gyorgyreti/george-safe/releases/latest) töltsd le a
-   `George Safe_…_x64-setup.exe`-t, és indítsd el. A program nincs aláírva, ezért a Windows
+1. A tároló **Releases** oldalán (https://github.com/gyorgyreti/perecix-safe/releases/latest) töltsd le a
+   `Perecix Safe_…_x64-setup.exe`-t, és indítsd el. A program nincs aláírva, ezért a Windows
    (SmartScreen) elsőre figyelmeztet: **További információ → Futtatás mindenképp**.
-3. Rendszergazdai jog nem kell: a saját felhasználód mappájába települ (`%LOCALAPPDATA%\George Safe`).
+3. Rendszergazdai jog nem kell: a saját felhasználód mappájába települ (`%LOCALAPPDATA%\Perecix Safe`; ha korábban George Safe néven volt telepítve, a régi mappájában marad).
 
 Az adatok helye: `%APPDATA%\George Safe` (a széf: `vault.gsafe`, előző változata: `vault.gsafe.bak`,
 gépenkénti beállítások: `settings.json`). **Frissítés:** a program magától keres frissítést (indításkor és 6 óránként); ha van, a szerkesztő
@@ -29,21 +32,21 @@ A frissítés aláírt: a program csak a saját aláírókulccsal készült fris
 ### macOS (Apple Silicon)
 
 1. A **Releases** oldalról töltsd le a `.dmg`-t.
-2. Nyisd meg a `.dmg`-t, és húzd a **George Safe**-et az **Applications** mappára.
+2. Nyisd meg a `.dmg`-t, és húzd a **Perecix Safe**-et az **Applications** mappára.
 3. **Első indítás:** a program nincs Apple-tanúsítvánnyal aláírva. Kattints duplán → **Kész**, majd
-   **Rendszerbeállítások → Adatvédelem és biztonság** → „A George Safe használata le lett tiltva…” →
+   **Rendszerbeállítások → Adatvédelem és biztonság** → „A Perecix Safe használata le lett tiltva…” →
    **Megnyitás mindenképp**. Ezt csak egyszer kell.
 4. A program a menüsorban fut (Dock-ikon nincs). Az adatok helye: `~/Library/Application Support/George Safe`.
 
 ### Android
 
-1. A telefonon nyisd meg a **Releases** oldalt, és töltsd le a `george-safe-<verzió>.apk`-t.
+1. A telefonon nyisd meg a **Releases** oldalt, és töltsd le a `perecix-safe-<verzió>.apk`-t.
 2. Nyisd meg a letöltött fájlt. Ha a telefon kéri, engedélyezd a böngészőnek az „ismeretlen
    alkalmazások telepítését”.
 3. Első indításkor új széfet hozhatsz létre, vagy a **Beállítások › Szinkron** oldalon bejelentkezel
    a Google-fiókodba, és a gépeiden lévő széf töltődik le.
 4. **Lebegő buborék:** Beállítások › Általános › „Lebegő lakat más alkalmazások fölött”. Az engedély
-   megadása után a lakat akkor látszik, amikor a George Safe a háttérben van. Koppintásra a fülre tett
+   megadása után a lakat akkor látszik, amikor a Perecix Safe a háttérben van. Koppintásra a fülre tett
    bejegyzések jönnek elő; a jelszó másolása után visszakerülsz az előző alkalmazásba. Húzással
    áthelyezhető, hosszan nyomva kikapcsol.
 5. **Ujjlenyomatos feloldás:** Beállítások › Biztonság › Gyors feloldás.
@@ -159,3 +162,24 @@ A `tauri.conf.json`, a `Cargo.toml` és a `package.json` verziószámának emel�
 (pl. `v0.3.0`) feltöltése indítja a **Kiadás** munkafolyamatot: aláírt Windows- és macOS-telepítő készül,
 és GitHub-kiadásként jelenik meg a `latest.json`-nal együtt. Titkos beállítások: `GOOGLE_CLIENT_JSON`,
 `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+A munkafolyamat kézzel is indítható, csak Windowsra vagy csak macOS-re is; a másik később hozzáadható.
+
+## Ami a régi nevén maradt
+
+A 0.7.0 előtt a program neve George Safe volt. Az alábbiakat **nem szabad átnevezni**, mert a felhasználók
+meglévő széfje, bejelentkezése vagy a frissítés függ tőlük. A felületen egyik sem látszik.
+
+| Mi | Miért |
+|---|---|
+| Alkalmazásazonosító (`hu.gyorgyreti.georgesafe`) | Androidon csak azonos azonosítójú és aláírású app frissíthető; az asztali gépeken ehhez tartoznak a WebView adatai |
+| Adatmappa (`George Safe`) | itt van a széf, a beállítások és a párosítások |
+| Kulcstár-bejegyzések, Windows Hello-kulcs (`George Safe…`) | Google-bejelentkezés, gyors feloldás; a frissítés előtti változat is ezen a néven adja át a feloldott állapotot |
+| A széf formátumjele és a titkosításhoz használt feliratok (`george-safe…`) | nélkülük a meglévő széf vagy a helyreállító kulcs nem használható |
+| Programfájlok (`george-safe.exe`, `george-safe-bridge.exe`), automatikus indítás bejegyzése | a parancsikonok, az automatikus indítás és a futó Chrome-híd ezekre mutat |
+| A böngészőhíd neve és a bővítmény kulcsa | a már betöltött bővítmény ezzel éri el az appot |
+| Android-aláírókulcs neve, és a kiadás `george-safe-*.apk` fájlja | a telefonon lévő 0.6.x ezen a néven tölti le a frissítést |
+
+A Drive-on lévő fájl neve (`vault.gsafe`) nem tartalmazta a régi nevet. A `GOOGLE_CLIENT_JSON` klienst sem szabad
+másikra cserélni: a rejtett mappa a Google-projekthez tartozik. A frissítés aláírókulcsa is változatlan.
+A régi `gyorgyreti/george-safe` néven ne jöjjön létre új tároló: a 0.6.x frissítője a GitHub
+átirányításán át éri el a kiadásokat.

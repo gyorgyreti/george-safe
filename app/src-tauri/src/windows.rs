@@ -49,7 +49,7 @@ fn window_rect(w: &WebviewWindow) -> Option<Rect> {
 pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
     let protect = app.state::<AppState>().settings.lock().hide_from_capture;
     let tab = WebviewWindowBuilder::new(app, TAB, WebviewUrl::App("index.html#tab".into()))
-        .title("George Safe fül")
+        .title("Perecix Safe fül")
         .inner_size(TAB_SHORT, TAB_LONG)
         .decorations(false)
         .transparent(true)
@@ -64,7 +64,7 @@ pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
         .build()?;
     let width = app.state::<AppState>().settings.lock().panel_width as f64;
     let panel = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html#panel".into()))
-        .title("George Safe")
+        .title("Perecix Safe")
         .inner_size(width + 2.0 * PANEL_MARGIN, 420.0)
         .decorations(false)
         .transparent(true)
@@ -89,7 +89,7 @@ pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
     });
 
     let hint = WebviewWindowBuilder::new(app, HINT, WebviewUrl::App("index.html#hint".into()))
-        .title("George Safe")
+        .title("Perecix Safe")
         .inner_size(HINT_THICK, 100.0)
         .decorations(false)
         .transparent(true)
@@ -123,7 +123,7 @@ pub fn open_editor(app: &AppHandle, route: Option<&str>) {
     let url = format!("index.html#editor{}", route.map(|r| format!("/{r}")).unwrap_or_default());
     let protect = app.state::<AppState>().settings.lock().hide_from_capture;
     let built = WebviewWindowBuilder::new(app, EDITOR, WebviewUrl::App(url.into()))
-        .title("George Safe")
+        .title("Perecix Safe")
         .inner_size(1180.0, 760.0)
         .min_inner_size(820.0, 560.0)
         .center()

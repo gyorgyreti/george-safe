@@ -37,7 +37,7 @@
 
 {#if upd && !hidden}
   <div class="bar" role="status">
-    <strong>Elérhető a George Safe {upd.version}</strong>
+    <strong>Elérhető a Perecix Safe {upd.version}</strong>
     {#if isMobile}
       <span>(most: {upd.current}). Töltsd le az új APK-t, és nyisd meg: a meglévőre települ, a széf és a beállítások megmaradnak.</span>
     {:else}

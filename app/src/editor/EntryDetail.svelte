@@ -263,7 +263,7 @@
     font-weight: 600;
   }
   .url {
-    color: var(--accent);
+    color: var(--accent-ink);
   }
   .notes {
     white-space: pre-wrap;

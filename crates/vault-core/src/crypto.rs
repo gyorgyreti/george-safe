@@ -104,6 +104,7 @@ pub fn derive_password_key(password: &str, p: &KdfParams) -> Result<Key> {
 pub fn derive_recovery_key(recovery: &[u8], salt: &[u8]) -> Key {
     let hk = Hkdf::<Sha256>::new(Some(salt), recovery);
     let mut out = Zeroizing::new([0u8; 32]);
+    // A felirat a program régi neve, és az is marad: ettől függ a meglévő helyreállító kulcsok érvényessége.
     hk.expand(b"george-safe recovery v1", out.as_mut()).expect("32 bájt mindig érvényes HKDF-hossz");
     out
 }

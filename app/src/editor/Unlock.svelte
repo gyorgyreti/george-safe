@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, errText, type Status, type QuickStatus } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
+  import Logo from '../lib/Logo.svelte';
 
   let { status, onDone }: { status: Status; onDone: () => void } = $props();
 
@@ -78,7 +79,7 @@
 
 <div class="wrap">
   <div class="box">
-    <div class="brand"><div class="logo"><Icon name="lock" size={20} stroke={2.4} /></div><h1>George Safe</h1></div>
+    <div class="brand"><Logo size={44} /><h1>Perecix Safe</h1></div>
     {#if !recovery}
       <form onsubmit={unlock}>
         <label class="field"><span>Mesterjelszó</span><input bind:this={input} type="password" bind:value={pw} autocomplete="current-password" disabled={busy} /></label>
@@ -137,16 +138,6 @@
     align-items: center;
     gap: 12px;
   }
-  .logo {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: var(--accent);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
   h1 {
     margin: 0;
     font-size: 24px;
@@ -164,7 +155,7 @@
   .link {
     border: 0;
     background: none;
-    color: var(--accent);
+    color: var(--accent-ink);
     padding: 0;
     text-align: left;
     font-size: 13px;

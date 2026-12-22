@@ -3,7 +3,7 @@ name = "vault-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "George Safe: titkosítás, adatmodell, összefésülés, generátor, TOTP"
+description = "Perecix Safe: titkosítás, adatmodell, összefésülés, generátor, TOTP"
 
 [dependencies]
 argon2 = "0.5"
