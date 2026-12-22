@@ -61,9 +61,24 @@ body {
   white-space: nowrap;
 }
 .logo {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   flex: none;
+}
+.brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375em;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.brand img {
+  height: 1.094em;
+  width: 1.075em;
+}
+.brand .app {
+  font-weight: 400;
 }
 .spacer {
   flex: 1;

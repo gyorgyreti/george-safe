@@ -182,7 +182,7 @@
     {#if drawer}<button class="scrim" aria-label="Menü bezárása" onclick={() => (drawer = false)}></button>{/if}
   {/if}
   <nav aria-label="Nézetek" class:open={drawer}>
-    <div class="brand"><Logo size={30} />Perecix Safe</div>
+    <div class="brand"><Logo /></div>
     <button class="nav" class:active={view === 'all'} onclick={() => go('all')}><Icon name="grid" />Minden elem<span>{counts?.all ?? ''}</span></button>
     <button class="nav" class:active={view === 'favorites'} onclick={() => go('favorites')}><Icon name="star" />Kedvencek<span>{counts?.favorites ?? ''}</span></button>
     <button class="nav" class:active={view === 'tab'} onclick={() => go('tab')}><Icon name="tab" />A fülön<span>{counts?.tab ?? ''}</span></button>

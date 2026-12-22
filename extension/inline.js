@@ -1,5 +1,5 @@
 // A mező melletti felugró ablak (a bővítmény saját keretében, az oldal nem látja).
-import { bg, el, entryRow, stateBlock } from './common.js';
+import { bg, brand, el, entryRow, stateBlock } from './common.js';
 
 const token = location.hash.slice(1);
 const root = document.getElementById('root');
@@ -16,7 +16,7 @@ async function render() {
     return;
   }
   root.append(
-    el('div', { class: 'head' }, el('img', { class: 'logo', src: 'logo.svg', alt: '' }), 'Perecix Safe', el('span', { class: 'site', text: info.site })),
+    el('div', { class: 'head' }, brand(), el('span', { class: 'site', text: info.site })),
   );
   if (info.state !== 'unlocked') {
     stateBlock(info.state, render, root);

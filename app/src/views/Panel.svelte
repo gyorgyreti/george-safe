@@ -215,8 +215,7 @@
 <div class="frame" onkeydown={key} role="presentation" onpointermove={noteActivity}>
   <section class="card" bind:this={card} aria-label="Perecix Safe panel" style="width: {settings?.panel_width ?? 344}px">
     <header>
-      <Logo size={24} />
-      <div class="name">Perecix Safe</div>
+      <div class="name"><Logo size={15} /></div>
       {#if unlocked}
         <button class="icon-btn" title="Szerkesztő megnyitása" aria-label="Szerkesztő megnyitása" onclick={() => api.openEditor()}><Icon name="edit" /></button>
         <button class="icon-btn" title="Zárolás" aria-label="Zárolás" onclick={() => api.lock()}><Icon name="lock" /></button>
@@ -332,7 +331,6 @@
     font-weight: 600;
     font-size: 15px;
     flex: 1;
-    margin-left: 2px;
   }
   .icon-btn.on {
     background: var(--accent-soft);

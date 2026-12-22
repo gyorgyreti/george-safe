@@ -1,5 +1,5 @@
 // A bővítmény ikonjára kattintva nyíló panel.
-import { bg, el, entryRow, stateBlock } from './common.js';
+import { bg, brand, el, entryRow, stateBlock } from './common.js';
 
 const root = document.getElementById('root');
 let note = null;
@@ -46,7 +46,7 @@ function rows(list, canFill) {
 async function render() {
   const info = await bg({ type: 'popupInfo' });
   root.replaceChildren();
-  root.append(el('div', { class: 'head' }, el('img', { class: 'logo', src: 'logo.svg', alt: '' }), 'Perecix Safe', el('span', { class: 'site', text: info.site || '' })));
+  root.append(el('div', { class: 'head' }, brand(), el('span', { class: 'site', text: info.site || '' })));
   if (info.error) {
     root.append(el('div', { class: 'error', text: info.error }));
     return;

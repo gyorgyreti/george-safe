@@ -11,6 +11,7 @@
   --accent-hover: #436557;
   /* Vonal, keret, fókusz: sötét témában világosabb, mint a gomb, hogy látsszon. */
   --accent-line: #4e7364;
+  --logo-dot: #1fa971;
   --on-accent: #ffffff;
   --accent-soft: #dfeae4;
   --accent-softer: #eff5f2;
@@ -48,6 +49,7 @@
   --accent: #3f5e52;
   --accent-hover: #4a6d5f;
   --accent-line: #7fa997;
+  --logo-dot: #3ccb8b;
   --on-accent: #e8f2ed;
   --accent-soft: #2b3d36;
   --accent-softer: #232e2a;
