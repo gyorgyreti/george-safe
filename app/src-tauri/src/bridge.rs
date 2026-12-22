@@ -24,7 +24,8 @@ use vault_core::{generator, totp, Entry};
 
 use crate::state::{persist, AppState};
 
-/// A natív üzenetküldési gazda neve (a bővítmény ezzel kapcsolódik).
+/// A natív üzenetküldési gazda neve (a bővítmény ezzel kapcsolódik). A régi nevén marad: frissítéskor
+/// a Chrome-ban még a régi bővítmény fut, és annak is el kell érnie az appot.
 pub const HOST_NAME: &str = "hu.gyorgyreti.georgesafe";
 /// A bővítmény rögzített azonosítója (a manifest „key” mezőjéből).
 pub const EXTENSION_ID: &str = "hddmibpmdhgncihjhnadmlcbkfadobni";
@@ -131,7 +132,7 @@ fn bridge_exe() -> std::io::Result<PathBuf> {
 fn manifest(path: &Path) -> Value {
     json!({
         "name": HOST_NAME,
-        "description": "George Safe",
+        "description": "Perecix Safe",
         "path": path.to_string_lossy(),
         "type": "stdio",
         "allowed_origins": [format!("chrome-extension://{EXTENSION_ID}/")],
@@ -480,7 +481,7 @@ fn hello(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
         b => b.chars().take(40).collect(),
     };
     // A kérdés a többi ablak elé kerüljön: előtérbe hozzuk a szerkesztőablakot, és hozzá kötjük.
-    let mut dlg = app.dialog().message(format!("A George Safe Chrome-bővítménye ({name}) kapcsolódni szeretne.\n\nHa engedélyezed, a bővítmény kitöltheti a jelszavaidat az oldalakon, amelyekre szabályt adtál meg. Ha nem te indítottad, válaszd az Elutasítást."))
+    let mut dlg = app.dialog().message(format!("A Perecix Safe Chrome-bővítménye ({name}) kapcsolódni szeretne.\n\nHa engedélyezed, a bővítmény kitöltheti a jelszavaidat az oldalakon, amelyekre szabályt adtál meg. Ha nem te indítottad, válaszd az Elutasítást."))
         .title("Böngészőbővítmény párosítása")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom("Engedélyezés".into(), "Elutasítás".into()));

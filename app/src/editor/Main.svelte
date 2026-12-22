@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, on, fmtAgo, isMobile, type Status, type Counts } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
+  import Logo from '../lib/Logo.svelte';
   import EntryList from './EntryList.svelte';
   import EntryDetail from './EntryDetail.svelte';
   import EntryForm from './EntryForm.svelte';
@@ -150,7 +151,7 @@
                 ? 'A fülön'
                 : view.startsWith('tag:')
                   ? `#${view.slice(4)}`
-                  : 'George Safe',
+                  : 'Perecix Safe',
   );
 
   const syncText = $derived(
@@ -181,7 +182,7 @@
     {#if drawer}<button class="scrim" aria-label="Menü bezárása" onclick={() => (drawer = false)}></button>{/if}
   {/if}
   <nav aria-label="Nézetek" class:open={drawer}>
-    <div class="brand"><div class="logo"><Icon name="lock" size={15} stroke={2.4} /></div>George Safe</div>
+    <div class="brand"><Logo size={30} />Perecix Safe</div>
     <button class="nav" class:active={view === 'all'} onclick={() => go('all')}><Icon name="grid" />Minden elem<span>{counts?.all ?? ''}</span></button>
     <button class="nav" class:active={view === 'favorites'} onclick={() => go('favorites')}><Icon name="star" />Kedvencek<span>{counts?.favorites ?? ''}</span></button>
     <button class="nav" class:active={view === 'tab'} onclick={() => go('tab')}><Icon name="tab" />A fülön<span>{counts?.tab ?? ''}</span></button>
@@ -254,7 +255,7 @@
     flex: none;
     padding: 0 6px;
     background: var(--nav-bg);
-    color: #f8fafc;
+    color: #f2f2ef;
     padding-top: env(safe-area-inset-top);
   }
   .topbar .ttl {
@@ -324,7 +325,7 @@
   .locate {
     font-size: 12px;
     line-height: 1.4;
-    color: #99f6e4;
+    color: #8fe6be;
     padding: 2px 12px 8px 38px;
   }
   .shell {
@@ -351,17 +352,7 @@
     padding: 4px 8px 16px;
     font-weight: 700;
     font-size: 16px;
-    color: #f8fafc;
-  }
-  .logo {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    background: #0f766e;
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    color: #f2f2ef;
   }
   .nav {
     display: flex;
@@ -384,15 +375,15 @@
     color: #fcd34d;
   }
   .nav:hover {
-    background: #1e293b;
+    background: #262826;
   }
   .nav.active {
     background: var(--nav-active);
-    color: #f8fafc;
+    color: #f2f2ef;
     font-weight: 600;
   }
   .nav.active span {
-    color: #99f6e4;
+    color: #8fe6be;
   }
   .sec {
     font-size: 11.5px;

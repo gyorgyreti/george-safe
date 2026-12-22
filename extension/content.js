@@ -1,9 +1,9 @@
-// George Safe Chrome-bővítmény – tartalomszkript.
+// Perecix Safe Chrome-bővítmény – tartalomszkript.
 // Felismeri a belépőmezőket, kitölti őket, megjeleníti a mező melletti felugró ablakot és a
 // mentési sávot, és az űrlap elküldésekor felajánlja az új jelszó mentését.
 (() => {
-  if (window.__georgeSafe) return;
-  window.__georgeSafe = true;
+  if (window.__perecixSafe) return;
+  window.__perecixSafe = true;
 
   const TOP = window === window.top;
   const USER_RE = /user|login|email|e-mail|mail|account|azonos|felhaszn|fiók|ugyfel|ügyfél|identifier|signin/i;
@@ -268,7 +268,7 @@
     closePop();
     const { token } = await bg({ type: 'inlineOpen', field: kind, chooser: !!opts.chooser, stage: opts.stage || '' });
     if (!token || document.activeElement !== field) return;
-    const host = document.createElement('george-safe-popup');
+    const host = document.createElement('perecix-safe-popup');
     Object.assign(host.style, { position: 'absolute', zIndex: '2147483647', width: '320px', height: '0px', margin: '0', padding: '0', border: '0', display: 'block' });
     const root = host.attachShadow({ mode: 'closed' });
     const frame = document.createElement('iframe');
@@ -390,7 +390,7 @@
     if (!TOP || bar) return;
     const { token } = await bg({ type: 'pendingSave' });
     if (!token || bar) return;
-    const host = document.createElement('george-safe-savebar');
+    const host = document.createElement('perecix-safe-savebar');
     Object.assign(host.style, { position: 'fixed', top: '12px', right: '12px', zIndex: '2147483647', width: '360px', height: '150px', display: 'block' });
     const root = host.attachShadow({ mode: 'closed' });
     const frame = document.createElement('iframe');
@@ -407,12 +407,12 @@
   // ---------------------------------------------------------------------------
 
   function toast(text) {
-    const host = document.createElement('george-safe-toast');
+    const host = document.createElement('perecix-safe-toast');
     Object.assign(host.style, { position: 'fixed', bottom: '16px', right: '16px', zIndex: '2147483647', display: 'block' });
     const root = host.attachShadow({ mode: 'closed' });
     const d = document.createElement('div');
-    d.textContent = `George Safe: ${text}`;
-    Object.assign(d.style, { font: '13px system-ui, sans-serif', background: '#0F172A', color: '#fff', padding: '10px 14px', borderRadius: '8px', boxShadow: '0 6px 24px rgba(0,0,0,.25)', maxWidth: '360px' });
+    d.textContent = `Perecix Safe: ${text}`;
+    Object.assign(d.style, { font: '13px system-ui, sans-serif', background: '#141414', color: '#fff', padding: '10px 14px', borderRadius: '8px', boxShadow: '0 6px 24px rgba(0,0,0,.25)', maxWidth: '360px' });
     root.appendChild(d);
     (document.body || document.documentElement).appendChild(host);
     setTimeout(() => host.remove(), 6000);

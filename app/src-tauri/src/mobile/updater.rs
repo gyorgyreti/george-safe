@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-const LATEST: &str = "https://github.com/gyorgyreti/george-safe/releases/latest/download/latest.json";
+const LATEST: &str = "https://github.com/gyorgyreti/perecix-safe/releases/latest/download/latest.json";
 
 #[derive(Default)]
 pub struct UpdateState {
@@ -65,7 +65,7 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
         None => check(&app).await?.ok_or("Nincs elérhető frissítés.")?,
     };
     let url = format!(
-        "https://github.com/gyorgyreti/george-safe/releases/download/v{0}/george-safe-{0}.apk",
+        "https://github.com/gyorgyreti/perecix-safe/releases/download/v{0}/perecix-safe-{0}.apk",
         info.version
     );
     app.opener().open_url(url, None::<&str>).map_err(|e| format!("A böngésző nem nyitható meg: {e}"))

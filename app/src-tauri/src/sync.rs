@@ -22,6 +22,7 @@ const FILES: &str = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3/files";
 const SCOPE_DRIVE: &str = "https://www.googleapis.com/auth/drive.appdata";
 const REMOTE_NAME: &str = "vault.gsafe";
+/// A program régi neve, és az is marad: ezen a néven van elmentve a Google-bejelentkezés.
 const KEYRING_SERVICE: &str = "George Safe";
 const KEYRING_USER: &str = "google-refresh-token";
 const IDLE_INTERVAL: Duration = Duration::from_secs(10);
@@ -122,7 +123,7 @@ fn refresh_token() -> Option<String> {
 }
 
 fn http() -> reqwest::Client {
-    reqwest::Client::builder().timeout(Duration::from_secs(30)).user_agent("GeorgeSafe/0.1").build().expect("HTTP-kliens")
+    reqwest::Client::builder().timeout(Duration::from_secs(30)).user_agent("PerecixSafe/0.7").build().expect("HTTP-kliens")
 }
 
 fn set_status(app: &AppHandle, f: impl FnOnce(&mut SyncStatus)) {
@@ -271,8 +272,8 @@ async fn wait_for_code(listener: tokio::net::TcpListener, expected_state: &str) 
             continue;
         }
         let ok = err.is_none();
-        let msg = if ok { "Sikeres bejelentkezés. Bezárhatod ezt a lapot, és visszatérhetsz a George Safe-be." } else { "A bejelentkezés nem sikerült. Zárd be ezt a lapot, és próbáld újra a George Safe-ben." };
-        let body = format!("<!doctype html><meta charset=utf-8><title>George Safe</title><body style=\"font-family:system-ui;padding:48px;color:#0F172A\"><h2>George Safe</h2><p>{msg}</p></body>");
+        let msg = if ok { "Sikeres bejelentkezés. Bezárhatod ezt a lapot, és visszatérhetsz a Perecix Safe-be." } else { "A bejelentkezés nem sikerült. Zárd be ezt a lapot, és próbáld újra a Perecix Safe-ben." };
+        let body = format!("<!doctype html><meta charset=utf-8><title>Perecix Safe</title><body style=\"font-family:system-ui;padding:48px;color:#141414\"><h2>Perecix Safe</h2><p>{msg}</p></body>");
         let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
         let _ = sock.write_all(resp.as_bytes()).await;
         if let Some(e) = err {
@@ -518,7 +519,7 @@ async fn run_once(app: &AppHandle) -> Result<bool, String> {
                 match v.merge_from(&bytes) {
                     Ok(o) => o,
                     Err(vault_core::Error::DifferentVault) => {
-                        return Err("CONFLICT:A Google-fiókodban egy másik George Safe széf van. Válaszd ki a Beállítások › Szinkron oldalon, melyiket tartod meg.".into());
+                        return Err("CONFLICT:A Google-fiókodban egy másik Perecix Safe széf van. Válaszd ki a Beállítások › Szinkron oldalon, melyiket tartod meg.".into());
                     }
                     Err(vault_core::Error::KeyRotated) => {
                         drop(g);

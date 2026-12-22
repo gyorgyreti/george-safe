@@ -472,7 +472,7 @@ fn import_roundtrips_own_csv_and_skips_duplicates() {
     d.upsert(e);
     let csv = export_csv(&d);
     let p = importer::parse(csv.as_bytes(), None).unwrap();
-    assert_eq!(p.source, "George Safe (CSV)");
+    assert_eq!(p.source, "Perecix Safe (CSV)");
     assert_eq!(p.entries[0].tags, vec!["a", "b"]);
     let plan = importer::plan(&d, &p);
     assert_eq!((plan.new, plan.duplicates), (0, 1));
@@ -523,4 +523,14 @@ fn import_kdbx() {
     assert!(e.totp.starts_with("otpauth://"));
     assert_eq!(e.custom_fields[0].name, "PIN");
     assert!(e.custom_fields[0].hidden);
+}
+
+/// A George Safe 0.6.7 által írt széf az átnevezés után is megnyílik, mesterjelszóval és helyreállító kulccsal is.
+#[test]
+fn george_safe_vault_still_opens() {
+    let bytes = include_bytes!("../tests-data/george-safe-0.6.7.json");
+    for v in [Vault::open(bytes, "régi mesterjelszó").unwrap(), Vault::open_with_recovery(bytes, "UNMJ-K6JI-OFVS-CE6R-2HAK-VSI5-GLUP-IDIU-GPTU-BB4O-UMD5-UZW3-LYVA").unwrap()] {
+        assert_eq!(v.data.entries.len(), 1);
+        assert_eq!(v.data.entries[0].password, "Jelszó!1");
+    }
 }

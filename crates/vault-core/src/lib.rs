@@ -1,4 +1,4 @@
-//! George Safe mag: a széffájl formátuma, titkosítás, adatmodell, összefésülés,
+//! Perecix Safe mag: a széffájl formátuma, titkosítás, adatmodell, összefésülés,
 //! generátor, TOTP és biztonsági ellenőrzés. Platformfüggetlen, hálózat nélkül.
 
 pub mod audit;
@@ -17,6 +17,7 @@ use crypto::{KdfParams, Key, Sealed};
 pub use merge::MergeStats;
 pub use model::{CustomField, Entry, GeneratorSettings, HistoryItem, SharedSettings, VaultData};
 
+/// A program régi neve, és az is marad: a meglévő széffájlokban ez áll.
 pub const FORMAT: &str = "george-safe";
 pub const VERSION: u32 = 1;
 
@@ -145,7 +146,7 @@ pub fn read_header(bytes: &[u8]) -> Result<Header> {
 fn parse(bytes: &[u8]) -> Result<FileDoc> {
     let doc: FileDoc = serde_json::from_slice(bytes).map_err(|e| Error::Format(e.to_string()))?;
     if doc.header.format != FORMAT {
-        return Err(Error::Format("ez nem George Safe széf".into()));
+        return Err(Error::Format("ez nem Perecix Safe széf".into()));
     }
     if doc.header.version > VERSION {
         return Err(Error::Format("a széfet a program újabb verziója készítette".into()));

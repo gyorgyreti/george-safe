@@ -707,7 +707,7 @@ pub async fn check_breaches(app: AppHandle) -> Res<Vec<Breach>> {
             })
             .collect())
     })?;
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).user_agent("GeorgeSafe/0.1").build().map_err(err)?;
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).user_agent("PerecixSafe/0.7").build().map_err(err)?;
     let mut cache: std::collections::HashMap<String, String> = Default::default();
     let mut out = vec![];
     for (id, title, prefix, suffix) in items {
@@ -922,8 +922,8 @@ pub async fn export(app: AppHandle, kind: String) -> Res<bool> {
     }
     let day = vault_core::audit::date_from_ms(vault_core::now_ms());
     let (name, filter, ext) = match kind.as_str() {
-        "backup" => (format!("george-safe-mentes-{day}.gsafe"), "George Safe széf", "gsafe"),
-        "csv" => (format!("george-safe-{day}.csv"), "CSV", "csv"),
+        "backup" => (format!("perecix-safe-mentes-{day}.gsafe"), "Perecix Safe széf", "gsafe"),
+        "csv" => (format!("perecix-safe-{day}.csv"), "CSV", "csv"),
         _ => return Err("Ismeretlen exportformátum.".into()),
     };
     let mut dlg = app.dialog().file().set_file_name(&name);

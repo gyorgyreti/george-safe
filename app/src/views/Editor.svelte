@@ -58,7 +58,7 @@
 <svelte:window onkeydown={noteActivity} onpointerdown={noteActivity} />
 
 {#if !status}
-  <div class="loading">George Safe</div>
+  <div class="loading">Perecix Safe</div>
 {:else if !status.exists}
   <Setup {status} onDone={refresh} />
 {:else if !status.unlocked}

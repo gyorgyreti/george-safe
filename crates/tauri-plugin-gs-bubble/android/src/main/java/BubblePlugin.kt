@@ -14,7 +14,7 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
 /**
- * A lebegő buborék vezérlése a felületről. A buborék csak akkor látszik, amikor a George Safe
+ * A lebegő buborék vezérlése a felületről. A buborék csak akkor látszik, amikor a Perecix Safe
  * a háttérben van; koppintásra előjön az app, és a felület „tap” eseményt kap.
  */
 @TauriPlugin

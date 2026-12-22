@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, on, errText, type Status } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
+  import Logo from '../lib/Logo.svelte';
   import Strength from './Strength.svelte';
 
   let { status, onDone }: { status: Status; onDone: () => void } = $props();
@@ -54,7 +55,7 @@
   onMount(() => {
     const u = on('sync-status', (s) => {
       if (waiting && s.state === 'idle' && !s.remote_exists) {
-        error = 'Ebben a Google-fiókban még nincs George Safe széf. Hozz létre egy újat: a szinkron utána automatikusan feltölti.';
+        error = 'Ebben a Google-fiókban még nincs Perecix Safe széf. Hozz létre egy újat: a szinkron utána automatikusan feltölti.';
         waiting = false;
         mode = 'new';
       }
@@ -69,7 +70,7 @@
 
 <div class="wrap">
   <div class="box">
-    <div class="brand"><div class="logo"><Icon name="lock" size={20} stroke={2.4} /></div><h1>George Safe</h1></div>
+    <div class="brand"><Logo size={44} /><h1>Perecix Safe</h1></div>
 
     {#if mode === 'choose'}
       <p class="muted">Üdv! Ezen a gépen még nincs széf. Hozz létre egy újat, vagy töltsd le a meglévőt a Google-fiókodból.</p>
@@ -80,7 +81,7 @@
         </button>
         <button class="choice" onclick={() => (mode = 'google')}>
           <strong>Meglévő széf a Google-fiókomból</strong>
-          <span>Ha egy másik gépeden már használod a George Safe-et szinkronnal.</span>
+          <span>Ha egy másik gépeden már használod a Perecix Safe-et szinkronnal.</span>
         </button>
       </div>
     {:else if mode === 'new'}
@@ -136,16 +137,6 @@
     display: flex;
     align-items: center;
     gap: 12px;
-  }
-  .logo {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: var(--accent);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }
   h1 {
     margin: 0;

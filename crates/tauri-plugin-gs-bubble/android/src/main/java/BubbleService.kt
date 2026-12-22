@@ -26,7 +26,7 @@ import kotlin.math.abs
 
 /**
  * Előtérszolgáltatás, amely egy húzható, a képernyő széléhez tapadó lakatot tart más alkalmazások
- * fölött. Koppintás: a George Safe előjön. Hosszú nyomás: a buborék kikapcsol.
+ * fölött. Koppintás: a Perecix Safe előjön. Hosszú nyomás: a buborék kikapcsol.
  */
 class BubbleService : Service() {
     companion object {
@@ -74,7 +74,7 @@ class BubbleService : Service() {
         val pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         val n = b.setSmallIcon(R.drawable.gs_bubble_lock)
-            .setContentTitle("George Safe")
+            .setContentTitle("Perecix Safe")
             .setContentText("A lebegő buborék be van kapcsolva")
             .setContentIntent(pi)
             .setOngoing(true)
@@ -91,7 +91,7 @@ class BubbleService : Service() {
         val root = FrameLayout(this)
         val bg = GradientDrawable()
         bg.shape = GradientDrawable.OVAL
-        bg.setColor(0xF00F766E.toInt())
+        bg.setColor(0xF0141414.toInt())
         bg.setStroke(dp(2), 0x66FFFFFF)
         root.background = bg
         root.elevation = dp(6).toFloat()
@@ -126,7 +126,7 @@ class BubbleService : Service() {
         var longPressed = false
         val longPress = Runnable {
             longPressed = true
-            Toast.makeText(this, "A buborék kikapcsolva. A George Safe beállításaiban kapcsolhatod vissza.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "A buborék kikapcsolva. A Perecix Safe beállításaiban kapcsolhatod vissza.", Toast.LENGTH_LONG).show()
             BubblePlugin.instance?.hiddenByUser()
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("off_by_user", true).apply()
             stopSelf()

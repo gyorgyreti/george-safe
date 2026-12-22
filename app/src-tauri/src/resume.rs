@@ -10,6 +10,7 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
+/// A program régi neve, és az is marad: a frissítés előtti (régi) változat ezen a néven adja át a kulcsot.
 const SERVICE: &str = "George Safe frissítés";
 const USER: &str = "resume";
 const VALID_MS: i64 = 5 * 60 * 1000;

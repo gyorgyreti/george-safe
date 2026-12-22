@@ -46,7 +46,7 @@ pub struct LocalSettings {
     pub version: u32,
 }
 
-pub const SETTINGS_VERSION: u32 = 3;
+pub const SETTINGS_VERSION: u32 = 4;
 
 impl Default for LocalSettings {
     fn default() -> Self {
@@ -58,7 +58,7 @@ impl Default for LocalSettings {
             open_mode: "hover".into(),
             open_delay_ms: 0,
             close_delay_ms: 100,
-            tab_color: "#0F172A".into(),
+            tab_color: "#141414".into(),
             tab_opacity: 0.85,
             panel_width: 344,
             font_size: 14,
@@ -108,6 +108,10 @@ impl LocalSettings {
         // 0.2 → 0.2.1: a vágólap alapból nem törlődik (a régi 15 mp-es alapérték helyett).
         if self.version < 3 && self.clipboard_seconds == 15 {
             self.clipboard_seconds = 0;
+        }
+        // 0.7.0: a fül alapszíne a Perecix fekete; aki mást választott, annak marad.
+        if self.version < 4 && self.tab_color.eq_ignore_ascii_case("#0F172A") {
+            self.tab_color = "#141414".into();
         }
         self.version = SETTINGS_VERSION;
         if !["left", "right", "top", "bottom"].contains(&self.tab_edge.as_str()) {

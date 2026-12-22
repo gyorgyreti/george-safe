@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { api, on, errText, colorFor, initial, noteActivity, applyTheme, type Summary, type LocalSettings, type LockedName, type TotpCode, type QuickStatus } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
+  import Logo from '../lib/Logo.svelte';
 
   let { route = '' }: { route?: string } = $props();
   void route;
@@ -212,10 +213,10 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="frame" onkeydown={key} role="presentation" onpointermove={noteActivity}>
-  <section class="card" bind:this={card} aria-label="George Safe panel" style="width: {settings?.panel_width ?? 344}px">
+  <section class="card" bind:this={card} aria-label="Perecix Safe panel" style="width: {settings?.panel_width ?? 344}px">
     <header>
-      <div class="logo"><Icon name="lock" size={13} stroke={2.4} /></div>
-      <div class="name">George Safe</div>
+      <Logo size={24} />
+      <div class="name">Perecix Safe</div>
       {#if unlocked}
         <button class="icon-btn" title="Szerkesztő megnyitása" aria-label="Szerkesztő megnyitása" onclick={() => api.openEditor()}><Icon name="edit" /></button>
         <button class="icon-btn" title="Zárolás" aria-label="Zárolás" onclick={() => api.lock()}><Icon name="lock" /></button>
@@ -316,7 +317,7 @@
     background: var(--surface);
     border: 1px solid var(--border-strong);
     border-radius: 14px;
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
+    box-shadow: 0 4px 14px rgba(20, 20, 20, 0.22);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -326,16 +327,6 @@
     align-items: center;
     gap: 6px;
     padding: 12px 12px 8px 16px;
-  }
-  .logo {
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    background: var(--accent);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }
   .name {
     font-weight: 600;
@@ -446,7 +437,7 @@
     border-radius: 8px;
     border: 1px solid var(--accent);
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     display: flex;
     align-items: center;
     justify-content: center;

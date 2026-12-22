@@ -55,6 +55,7 @@ pub fn key_check(key: &[u8]) -> String {
     use base64::Engine;
     use sha2::Digest;
     let mut h = sha2::Sha256::new();
+    // A felirat a program régi neve, és az is marad: a már elmentett lenyomatokban ez van.
     h.update(b"george-safe-qu");
     h.update(key);
     base64::engine::general_purpose::STANDARD.encode(h.finalize())
@@ -158,6 +159,7 @@ mod platform {
     use sha2::Digest;
     use zeroize::Zeroizing;
 
+    /// A program régi neve, és az is marad: ezen a néven van a felhasználók Hello-kulcsa.
     const CREDENTIAL: &str = "George Safe gyors feloldás";
 
     pub fn available() -> bool {
@@ -261,6 +263,7 @@ mod platform {
     use objc2_local_authentication::{LAContext, LAPolicy};
     use zeroize::Zeroizing;
 
+    /// A program régi neve, és az is marad: ezen a néven van a kulcs a kulcskarikában.
     const SERVICE: &str = "George Safe gyors feloldás";
 
     fn entry(vault_id: &str) -> Result<crate::keystore::Entry, String> {
@@ -356,7 +359,7 @@ mod platform {
 
     fn opts(reason: &str) -> AuthOptions {
         AuthOptions {
-            title: Some("George Safe".into()),
+            title: Some("Perecix Safe".into()),
             subtitle: Some(reason.into()),
             cancel_title: Some("Mégse".into()),
             ..Default::default()

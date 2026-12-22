@@ -69,7 +69,7 @@
       }
       bubbleNeedsPermission = false;
       await bubble.show();
-      flash('A buborék akkor látszik, amikor a George Safe a háttérben van.');
+      flash('A buborék akkor látszik, amikor a Perecix Safe a háttérben van.');
     } catch (e) {
       error = errText(e);
     }
@@ -371,9 +371,9 @@
         <section>
           <h3>Lebegő buborék</h3>
           <label class="check"><input type="checkbox" checked={bubbleOn} onchange={(e) => toggleBubble((e.currentTarget as HTMLInputElement).checked)} />Lebegő lakat más alkalmazások fölött</label>
-          <p class="muted small">Koppintásra előjön a George Safe a fülre tett bejegyzésekkel; a jelszó másolása után visszakerülsz az előző alkalmazásba. Húzással áthelyezheted, hosszan nyomva kikapcsol.</p>
+          <p class="muted small">Koppintásra előjön a Perecix Safe a fülre tett bejegyzésekkel; a jelszó másolása után visszakerülsz az előző alkalmazásba. Húzással áthelyezheted, hosszan nyomva kikapcsol.</p>
           {#if bubbleNeedsPermission}
-            <p class="warn">Engedélyezd a George Safe-nek a „Megjelenítés más alkalmazások fölött” lehetőséget, majd gyere vissza ide.</p>
+            <p class="warn">Engedélyezd a Perecix Safe-nek a „Megjelenítés más alkalmazások fölött” lehetőséget, majd gyere vissza ide.</p>
             <div class="btns"><button class="btn" onclick={() => bubble.permit()}>Engedély megadása</button></div>
           {/if}
         </section>
@@ -408,7 +408,7 @@
         <h3>Megjelenés</h3>
         <div class="line">A fül színe
           <div class="colors">
-            {#each ['#0F172A', '#0F766E', '#1D4ED8', '#B45309', '#6D28D9'] as c}
+            {#each ['#141414', '#1FA971', '#1D4ED8', '#B45309', '#6D28D9'] as c}
               <button class="sw" class:on={s.tab_color.toLowerCase() === c.toLowerCase()} style="background:{c}" aria-label="Szín {c}" onclick={() => ((s!.tab_color = c), commit())}></button>
             {/each}
           </div>
@@ -533,7 +533,7 @@
       </section>
     {:else if s && page === 'browser'}
       <h2>Böngésző</h2>
-      <p class="muted">A George Safe Chrome-bővítménye a megadott oldalakon kitölti a belépőmezőket, kérésre be is lép, és felajánlja az új jelszavak mentését. Saját adatot nem tárol: mindent ettől az apptól kér, ezért ennek futnia kell.</p>
+      <p class="muted">A Perecix Safe Chrome-bővítménye a megadott oldalakon kitölti a belépőmezőket, kérésre be is lép, és felajánlja az új jelszavak mentését. Saját adatot nem tárol: mindent ettől az apptól kér, ezért ennek futnia kell.</p>
       <section>
         <label class="check"><input type="checkbox" bind:checked={s.browser_enabled} onchange={() => { commit(); setTimeout(loadBrowser, 600); }} />Chrome-bővítmény engedélyezése ezen a gépen</label>
         {#if s.browser_enabled}
@@ -645,7 +645,7 @@
     {:else if page === 'about'}
       <h2>Névjegy</h2>
       <section>
-        <p><strong>George Safe</strong> {status.version}</p>
+        <p><strong>Perecix Safe</strong> {status.version}</p>
         <p class="muted">Titkosítás: Argon2id kulcsszármaztatás (64 MiB, 3 kör) és XChaCha20-Poly1305. A mesterjelszó és a nyers adatok soha nem hagyják el a gépet.</p>
         <p class="muted">Licenc: MIT</p>
         <div class="line"><span>{updMsg || 'A program indításkor és 6 óránként magától keres frissítést.'}</span><button class="btn" onclick={checkUpdate} disabled={updBusy}>{updBusy ? 'Keresés…' : 'Frissítések keresése'}</button></div>

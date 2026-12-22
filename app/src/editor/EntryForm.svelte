@@ -270,7 +270,7 @@
   .linkbtn {
     border: 0;
     background: none;
-    color: var(--accent);
+    color: var(--accent-ink);
     padding: 2px 0;
     align-self: flex-start;
     font-size: 13px;

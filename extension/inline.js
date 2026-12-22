@@ -16,7 +16,7 @@ async function render() {
     return;
   }
   root.append(
-    el('div', { class: 'head' }, el('img', { class: 'logo', src: 'logo.svg', alt: '' }), 'George Safe', el('span', { class: 'site', text: info.site })),
+    el('div', { class: 'head' }, el('img', { class: 'logo', src: 'logo.svg', alt: '' }), 'Perecix Safe', el('span', { class: 'site', text: info.site })),
   );
   if (info.state !== 'unlocked') {
     stateBlock(info.state, render, root);

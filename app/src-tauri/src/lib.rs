@@ -1,5 +1,5 @@
 #![cfg_attr(mobile, allow(dead_code, unused_mut))]
-//! George Safe asztali alkalmazás.
+//! Perecix Safe asztali alkalmazás.
 
 mod biometric;
 mod bridge;
@@ -30,6 +30,20 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use state::AppState;
 
+/// Az adatmappa neve. A program régi neve, és az is marad: itt van a felhasználók széfje.
+/// (A híd is ezt használja: crates/george-safe-bridge.)
+const DATA_DIR: &str = "George Safe";
+
+/// Automatikus indítás. A bejegyzés a régi nevén marad, így a frissítés után is érvényes a
+/// felhasználó korábbi választása (Windowson a Run kulcs, macOS-en a LaunchAgents fájl neve).
+#[cfg(desktop)]
+fn autostart() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    let b = tauri_plugin_autostart::Builder::new().app_name("George Safe").arg("--autostart");
+    #[cfg(target_os = "macos")]
+    let b = b.macos_launcher(tauri_plugin_autostart::MacosLauncher::LaunchAgent);
+    b.build()
+}
+
 #[cfg(desktop)]
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Szerkesztő megnyitása", true, None::<&str>)?;
@@ -44,7 +58,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&open, &panel, &lock, &sep, &locate, &tab, &reset, &sep2, &quit])?;
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().expect("alkalmazásikon"))
-        .tooltip("George Safe")
+        .tooltip("Perecix Safe")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, ev| match ev.id().as_ref() {
@@ -147,7 +161,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])));
+        .plugin(autostart());
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_clipboard_manager::init()).plugin(tauri_plugin_biometric::init()).plugin(tauri_plugin_gs_bubble::init());
     builder
@@ -156,7 +170,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle().clone();
-            let data_dir = app.path().data_dir().map(|d| d.join("George Safe")).unwrap_or_else(|_| std::path::PathBuf::from("."));
+            let data_dir = app.path().data_dir().map(|d| d.join(DATA_DIR)).unwrap_or_else(|_| std::path::PathBuf::from("."));
             std::fs::create_dir_all(&data_dir).ok();
             #[cfg(mobile)]
             {
@@ -262,7 +276,7 @@ pub fn run() {
             commands::browser_unpair,
         ])
         .build(tauri::generate_context!())
-        .expect("a George Safe nem indult el")
+        .expect("a Perecix Safe nem indult el")
         .run(|app, ev| {
             if let tauri::RunEvent::ExitRequested { api, code, .. } = ev {
                 // Az ablakok bezárása nem lép ki: a program a tálcán fut tovább.

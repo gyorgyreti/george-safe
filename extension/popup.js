@@ -46,7 +46,7 @@ function rows(list, canFill) {
 async function render() {
   const info = await bg({ type: 'popupInfo' });
   root.replaceChildren();
-  root.append(el('div', { class: 'head' }, el('img', { class: 'logo', src: 'logo.svg', alt: '' }), 'George Safe', el('span', { class: 'site', text: info.site || '' })));
+  root.append(el('div', { class: 'head' }, el('img', { class: 'logo', src: 'logo.svg', alt: '' }), 'Perecix Safe', el('span', { class: 'site', text: info.site || '' })));
   if (info.error) {
     root.append(el('div', { class: 'error', text: info.error }));
     return;
@@ -74,7 +74,7 @@ async function render() {
 
   if (info.site) {
     root.append(el('div', { class: 'sec', text: 'Ehhez az oldalhoz' }));
-    if (info.excluded) root.append(el('div', { class: 'msg', text: 'Ez az oldal ki van zárva (a George Safe beállításaiban visszaveheted).' }));
+    if (info.excluded) root.append(el('div', { class: 'msg', text: 'Ez az oldal ki van zárva (a Perecix Safe beállításaiban visszaveheted).' }));
     else if (info.entries.length) root.append(rows(info.entries, true));
     else root.append(el('div', { class: 'msg', text: 'Nincs illeszkedő bejegyzés.' }));
   }
@@ -85,7 +85,7 @@ async function render() {
     acts.append(el('button', { class: 'link', text: 'Új bejegyzés ehhez az oldalhoz', onclick: () => bg({ type: 'openEntry' }).then(() => window.close()) }));
     if (!info.excluded) acts.append(el('button', { class: 'link', text: 'Oldal kizárása', onclick: () => bg({ type: 'exclude' }).then(render) }));
   } else {
-    acts.append(el('button', { class: 'link', text: 'George Safe megnyitása', onclick: () => bg({ type: 'unlock' }).then(() => window.close()) }));
+    acts.append(el('button', { class: 'link', text: 'Perecix Safe megnyitása', onclick: () => bg({ type: 'unlock' }).then(() => window.close()) }));
   }
   root.append(acts);
   input.focus();

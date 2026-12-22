@@ -35,18 +35,18 @@ export function entryRow(e, onClick, extra) {
 /** Üzenet és gomb az app állapotától függően. Igazat ad, ha a széf fel van oldva. */
 export function stateBlock(state, refresh, root) {
   const msgs = {
-    not_installed: 'Kapcsold be a George Safe beállításaiban a Böngésző oldalon a Chrome-bővítményt.',
-    disabled: 'A Chrome-bővítmény ki van kapcsolva a George Safe beállításaiban (Böngésző).',
-    not_running: 'A George Safe nem fut ezen a gépen.',
-    not_paired: 'A bővítményt párosítani kell a George Safe-fel.',
+    not_installed: 'Kapcsold be a Perecix Safe beállításaiban a Böngésző oldalon a Chrome-bővítményt.',
+    disabled: 'A Chrome-bővítmény ki van kapcsolva a Perecix Safe beállításaiban (Böngésző).',
+    not_running: 'A Perecix Safe nem fut ezen a gépen.',
+    not_paired: 'A bővítményt párosítani kell a Perecix Safe-fel.',
     locked: 'A széf zárolva van.',
-    no_vault: 'Még nincs széf: hozd létre a George Safe-ben.',
+    no_vault: 'Még nincs széf: hozd létre a Perecix Safe-ben.',
   };
   const btns = {
-    not_running: ['George Safe indítása', 'launch'],
+    not_running: ['Perecix Safe indítása', 'launch'],
     not_paired: ['Párosítás', 'pair'],
     locked: ['Feloldás', 'unlock'],
-    no_vault: ['George Safe megnyitása', 'unlock'],
+    no_vault: ['Perecix Safe megnyitása', 'unlock'],
   };
   const err = el('div', { class: 'error' });
   root.append(el('div', { class: 'msg', text: msgs[state] || 'Kapcsolódás…' }));

@@ -51,8 +51,8 @@ jobs:
         with:
           projectPath: app
           tagName: v__VERSION__
-          releaseName: George Safe __VERSION__
-          releaseBody: "Telepítés: Windowson a *_x64-setup.exe, macOS-en (Apple Silicon) a *.dmg, Androidon a george-safe-*.apk. A már telepített program magától felajánlja a frissítést."
+          releaseName: Perecix Safe __VERSION__
+          releaseBody: "A program korábbi neve George Safe volt. Telepítés: Windowson a *_x64-setup.exe, macOS-en (Apple Silicon) a *.dmg, Androidon a perecix-safe-*.apk (a george-safe-*.apk ugyanaz, a régi változatok frissítéséhez). A már telepített program magától felajánlja a frissítést."
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
@@ -72,7 +72,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
-          name: george-safe-android
+          name: perecix-safe-android
           path: out
       - name: Feltöltés a kiadáshoz
         env:

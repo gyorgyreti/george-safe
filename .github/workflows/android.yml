@@ -1,10 +1,13 @@
-# Android-telepítő (APK): a George Safe fordítása telefonra. A kész APK a futás oldalán,
+# Android-telepítő (APK): a Perecix Safe fordítása telefonra. A kész APK a futás oldalán,
 # az „Artifacts” résznél tölthető le. Ha van ANDROID_KEYSTORE titkos beállítás, azzal
 # írjuk alá (így a frissítés a telefonon a régi változat fölé települ); ha nincs, egy
 # futásonként új próbakulccsal, ami csak kipróbálásra jó.
 name: Android-telepítő
 
 on:
+  pull_request:
+    paths-ignore:
+      - "**.md"
   workflow_dispatch:
     inputs:
       upload:
@@ -79,19 +82,22 @@ jobs:
             echo "::warning title=Aláírás::nincs ANDROID_KEYSTORE – próbakulccsal aláírva, frissítésnél előbb törölni kell a régit"
             pass=probakulcs
             keytool -genkeypair -keystore ks.jks -storepass "$pass" -keypass "$pass" -alias george-safe \
-              -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=George Safe"
+              -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Perecix Safe"
           fi
           version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
           mkdir -p out
+          # Az aláírókulcs neve (alias) a régi: a kulcstárban ezen a néven van.
           "$bt/zipalign" -f -p 4 "$apk" aligned.apk
           "$bt/apksigner" sign --ks ks.jks --ks-pass "pass:$pass" --ks-key-alias george-safe \
-            --out "out/george-safe-$version.apk" aligned.apk
-          "$bt/apksigner" verify "out/george-safe-$version.apk"
+            --out "out/perecix-safe-$version.apk" aligned.apk
+          "$bt/apksigner" verify "out/perecix-safe-$version.apk"
+          # A telefonon lévő 0.6.x a frissítést ezen a régi néven keresi.
+          cp "out/perecix-safe-$version.apk" "out/george-safe-$version.apk"
           rm -f ks.jks
 
       - uses: actions/upload-artifact@v5
         with:
-          name: george-safe-android
+          name: perecix-safe-android
           path: out/*.apk
 
       - name: Feltöltés a kiadáshoz
