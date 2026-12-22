@@ -68,7 +68,7 @@ body {
 .brand {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.375em;
+  gap: 0.4em;
   font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
@@ -76,6 +76,8 @@ body {
 .brand img {
   height: 1.094em;
   width: 1.075em;
+  /* a nagybetűk közepére, mint az appban (Logo.svelte) */
+  transform: translateY(0.18em);
 }
 .brand .app {
   font-weight: 400;

@@ -1,6 +1,7 @@
 <script lang="ts">
   // A Perecix Safe felirata a lakattal, egy logóként. Minden mérete a betűmérethez igazodik (em), a színe a
-  // környező szövegé; a lakat alja a betűk vonalán ül, a vonala olyan vastag, mint a vastag betűké.
+  // környező szövegé. A lakat a nagybetűk magasságának közepén áll, másfélszer olyan magas, mint ők, a vonala
+  // olyan vastag, mint a vastag betűké. (A közös szabály: perecix tároló, README, „Logo and app name”.)
   let { size = 16 }: { size?: number } = $props();
 </script>
 
@@ -15,7 +16,7 @@
   .logo {
     display: inline-flex;
     align-items: baseline;
-    gap: 0.375em;
+    gap: 0.4em;
     font-weight: 700;
     line-height: 1.3;
     white-space: nowrap;
@@ -23,6 +24,8 @@
   svg {
     height: 1.094em;
     width: 1.075em;
+    /* A betűk vonaláról középre: (1.094em - 0.727em) / 2 */
+    transform: translateY(0.18em);
     flex: none;
   }
   path {
