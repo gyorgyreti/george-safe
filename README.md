@@ -162,6 +162,7 @@ A `tauri.conf.json`, a `Cargo.toml` és a `package.json` verziószámának emel�
 (pl. `v0.3.0`) feltöltése indítja a **Kiadás** munkafolyamatot: aláírt Windows- és macOS-telepítő készül,
 és GitHub-kiadásként jelenik meg a `latest.json`-nal együtt. Titkos beállítások: `GOOGLE_CLIENT_JSON`,
 `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+A munkafolyamat kézzel is indítható, csak Windowsra vagy csak macOS-re is; a másik később hozzáadható.
 
 ## Ami a régi nevén maradt
 
