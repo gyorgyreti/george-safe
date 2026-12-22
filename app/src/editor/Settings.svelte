@@ -408,7 +408,7 @@
         <h3>Megjelenés</h3>
         <div class="line">A fül színe
           <div class="colors">
-            {#each ['#141414', '#1FA971', '#1D4ED8', '#B45309', '#6D28D9'] as c}
+            {#each ['#141414', '#4E7364', '#1D4ED8', '#B45309', '#6D28D9'] as c}
               <button class="sw" class:on={s.tab_color.toLowerCase() === c.toLowerCase()} style="background:{c}" aria-label="Szín {c}" onclick={() => ((s!.tab_color = c), commit())}></button>
             {/each}
           </div>
@@ -767,7 +767,7 @@
     cursor: pointer;
   }
   .radios label.on {
-    border: 2px solid var(--accent);
+    border: 2px solid var(--accent-line);
     background: var(--accent-softer);
   }
   .grid2 {
@@ -798,7 +798,7 @@
     border: 0;
   }
   .sw.on {
-    outline: 3px solid var(--accent-hover);
+    outline: 3px solid var(--accent-line);
     outline-offset: 2px;
   }
   .pwform {
@@ -810,7 +810,7 @@
   .rk {
     font-size: 17px;
     padding: 14px;
-    border: 2px dashed var(--accent);
+    border: 2px dashed var(--accent-line);
     border-radius: 10px;
     background: var(--accent-softer);
     word-break: break-all;

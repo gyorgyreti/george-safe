@@ -22,6 +22,11 @@ export function el(tag, props = {}, ...children) {
   return n;
 }
 
+/** A lakat és a felirat egy logóként. */
+export function brand() {
+  return el('span', { class: 'brand' }, el('img', { src: 'logo.svg', alt: '' }), el('span', {}, 'Perecix ', el('span', { class: 'app', text: 'Safe' })));
+}
+
 export function entryRow(e, onClick, extra) {
   return el(
     'button',

@@ -70,7 +70,7 @@
 
 <div class="wrap">
   <div class="box">
-    <div class="brand"><Logo size={44} /><h1>Perecix Safe</h1></div>
+    <div class="brand"><h1><Logo size={26} /></h1></div>
 
     {#if mode === 'choose'}
       <p class="muted">Üdv! Ezen a gépen még nincs széf. Hozz létre egy újat, vagy töltsd le a meglévőt a Google-fiókodból.</p>
@@ -167,7 +167,7 @@
     gap: 4px;
   }
   .choice:hover {
-    border-color: var(--accent);
+    border-color: var(--accent-line);
     background: var(--accent-softer);
   }
   .choice span {

@@ -94,7 +94,7 @@
   class:open
   class:drag
   class:flash
-  style="background: {drag ? '#1FA971' : (settings?.tab_color ?? '#141414')}; opacity: {open || drag || flash ? 1 : (settings?.tab_opacity ?? 0.85)}"
+  style="background: {drag ? '#4E7364' : (settings?.tab_color ?? '#141414')}; opacity: {open || drag || flash ? 1 : (settings?.tab_opacity ?? 0.85)}"
   role="button"
   tabindex="-1"
   aria-label="Perecix Safe fül"
@@ -150,7 +150,7 @@
     0%,
     100% {
       filter: none;
-      box-shadow: inset 0 0 0 2px #8fe6be;
+      box-shadow: inset 0 0 0 2px #a9cdbe;
     }
     50% {
       filter: brightness(2.2) saturate(1.6);
@@ -159,6 +159,6 @@
   }
   .drag {
     cursor: grabbing;
-    box-shadow: inset 0 0 0 2px #8fe6be;
+    box-shadow: inset 0 0 0 2px #a9cdbe;
   }
 </style>

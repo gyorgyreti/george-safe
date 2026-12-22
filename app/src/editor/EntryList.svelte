@@ -175,10 +175,10 @@
   }
   .item.active {
     background: var(--accent-softer);
-    border-left-color: var(--accent);
+    border-left-color: var(--accent-line);
   }
   .item.over {
-    box-shadow: inset 0 2px 0 var(--accent);
+    box-shadow: inset 0 2px 0 var(--accent-line);
   }
   .grip {
     color: var(--faint);

@@ -229,7 +229,7 @@ async function setBadge(tabId, url) {
   } catch {}
   let text = '';
   let title = 'Perecix Safe';
-  let color = '#17855A';
+  let color = '#4E7364';
   if (state === 'locked') {
     text = '•';
     color = '#B45309';

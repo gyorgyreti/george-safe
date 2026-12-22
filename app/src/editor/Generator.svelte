@@ -121,7 +121,7 @@
     cursor: pointer;
   }
   .modes label.on {
-    border: 2px solid var(--accent);
+    border: 2px solid var(--accent-line);
     background: var(--accent-softer);
   }
   .range {

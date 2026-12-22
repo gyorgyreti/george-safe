@@ -307,7 +307,7 @@
     font-weight: 700;
   }
   .sw.on {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-line);
     outline-offset: 2px;
   }
   .checks {

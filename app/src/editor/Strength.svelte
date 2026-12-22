@@ -21,7 +21,7 @@
   });
 
   const pct = $derived(Math.min(100, (bits / 100) * 100));
-  const color = $derived(bits < 40 ? 'var(--danger)' : bits < 60 ? '#b45309' : 'var(--accent)');
+  const color = $derived(bits < 40 ? 'var(--danger)' : bits < 60 ? '#b45309' : 'var(--accent-line)');
 </script>
 
 {#if password}
