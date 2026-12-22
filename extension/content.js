@@ -227,8 +227,28 @@
     const f = pop.field;
     pop.host.remove();
     pop = null;
-    if (focusField && f) f.focus({ preventScroll: true });
+    if (focusField && f) {
+      // A bezárt ablak ne nyíljon újra attól, hogy a fókusz visszakerül a mezőre.
+      // Kattintással a mezőbe újra előhívható.
+      dismissed.add(f);
+      f.focus({ preventScroll: true });
+    }
   }
+
+  const dismissed = new WeakSet();
+  document.addEventListener(
+    'pointerdown',
+    (ev) => {
+      const el = ev.target;
+      if (!(el instanceof HTMLInputElement) || !dismissed.has(el)) return;
+      dismissed.delete(el);
+      if (document.activeElement === el) {
+        const kind = kindOf(el, scanFields());
+        if (kind && shouldPop(kind)) openPop(el, kind);
+      }
+    },
+    true,
+  );
 
   function placePop() {
     if (!pop) return;
@@ -281,6 +301,7 @@
       if (!(el instanceof HTMLInputElement)) return;
       const kind = kindOf(el, scanFields());
       if (!kind) return closePop();
+      if (dismissed.has(el)) return;
       if (shouldPop(kind)) openPop(el, kind);
       else if (pop && pop.field !== el) closePop();
     },
