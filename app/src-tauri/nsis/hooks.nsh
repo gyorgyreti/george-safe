@@ -68,6 +68,9 @@
   DeleteRegKey HKCU "${GS_OLD_UNINSTKEY}"
   DeleteRegKey HKCU "${GS_OLD_PRODUCTKEY}"
   DeleteRegKey /ifempty HKCU "Software\${GS_OLD_NAME}"
+  ; A program útvonala nem változik, ezért a futó Intéző a régi ikont mutatná tovább:
+  ; SHCNE_ASSOCCHANGED, SHCNF_FLUSH – minden ikont újratölt.
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
