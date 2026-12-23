@@ -201,7 +201,7 @@
       if (!r || !r.creds) return;
       const lastField = fill(r.creds);
       if (lastField && r.submit) setTimeout(() => submitFrom(lastField), 600);
-      if (r.failed) toast('Az automatikus belépés nem sikerült, ezért most nem próbálkozom újra.');
+      if (r.failed) toast(await isHu() ? 'Az automatikus belépés nem sikerült, ezért most nem próbálkozom újra.' : 'Automatic sign-in failed, so it won\'t be tried again for now.');
     } finally {
       scanning = false;
     }
@@ -405,6 +405,12 @@
   // ---------------------------------------------------------------------------
   // Rövid üzenet az oldalon (pl. sikertelen automatikus belépés)
   // ---------------------------------------------------------------------------
+
+  /** Az app nyelve (a háttérszkript tárolja), kapcsolódás előtt a böngészőé. */
+  async function isHu() {
+    const { lang } = await chrome.storage.local.get('lang');
+    return (lang || chrome.i18n.getUILanguage()).startsWith('hu');
+  }
 
   function toast(text) {
     const host = document.createElement('perecix-safe-toast');

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, errText, type GeneratorSettings } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
@@ -16,7 +17,7 @@
     try {
       const r = await api.generate($state.snapshot(s));
       pw = r.password;
-      info = `${r.label} · kb. ${Math.round(r.bits)} bit`;
+      info = tr(`${r.label} · kb. ${Math.round(r.bits)} bit`, `${r.label} · about ${Math.round(r.bits)} bits`);
       error = '';
     } catch (e) {
       error = errText(e);
@@ -52,32 +53,32 @@
 <div class="gen">
   <div class="out">
     <div class="pw mono" aria-live="polite">{pw || ' '}</div>
-    <button class="icon-btn" title="Új jelszó" aria-label="Új jelszó" onclick={regen}><Icon name="restore" /></button>
+    <button class="icon-btn" title={tr('Új jelszó', 'New password')} aria-label={tr('Új jelszó', 'New password')} onclick={regen}><Icon name="restore" /></button>
   </div>
   <div class="info">{error || info}</div>
-  <div class="modes" role="radiogroup" aria-label="Típus">
-    <label class:on={s.mode === 'chars'}><input type="radio" bind:group={s.mode} value="chars" onchange={changed} />Karakteres</label>
-    <label class:on={s.mode === 'words'}><input type="radio" bind:group={s.mode} value="words" onchange={changed} />Jelmondat</label>
+  <div class="modes" role="radiogroup" aria-label={tr('Típus', 'Type')}>
+    <label class:on={s.mode === 'chars'}><input type="radio" bind:group={s.mode} value="chars" onchange={changed} />{tr('Karakteres', 'Characters')}</label>
+    <label class:on={s.mode === 'words'}><input type="radio" bind:group={s.mode} value="words" onchange={changed} />{tr('Jelmondat', 'Passphrase')}</label>
   </div>
   {#if s.mode === 'chars'}
-    <label class="range">Hossz: {s.length}<input type="range" min="8" max="64" bind:value={s.length} oninput={changed} /></label>
+    <label class="range">{tr('Hossz', 'Length')}: {s.length}<input type="range" min="8" max="64" bind:value={s.length} oninput={changed} /></label>
     <div class="checks">
-      <label><input type="checkbox" bind:checked={s.lower} onchange={changed} />Kisbetűk (a–z)</label>
-      <label><input type="checkbox" bind:checked={s.upper} onchange={changed} />Nagybetűk (A–Z)</label>
-      <label><input type="checkbox" bind:checked={s.digits} onchange={changed} />Számjegyek (0–9)</label>
-      <label><input type="checkbox" bind:checked={s.symbols} onchange={changed} />Speciális karakterek</label>
-      <label><input type="checkbox" bind:checked={s.avoid_ambiguous} onchange={changed} />Összetéveszthetők nélkül (Il1O0o)</label>
+      <label><input type="checkbox" bind:checked={s.lower} onchange={changed} />{tr('Kisbetűk (a–z)', 'Lowercase letters (a–z)')}</label>
+      <label><input type="checkbox" bind:checked={s.upper} onchange={changed} />{tr('Nagybetűk (A–Z)', 'Uppercase letters (A–Z)')}</label>
+      <label><input type="checkbox" bind:checked={s.digits} onchange={changed} />{tr('Számjegyek (0–9)', 'Digits (0–9)')}</label>
+      <label><input type="checkbox" bind:checked={s.symbols} onchange={changed} />{tr('Speciális karakterek', 'Special characters')}</label>
+      <label><input type="checkbox" bind:checked={s.avoid_ambiguous} onchange={changed} />{tr('Összetéveszthetők nélkül (Il1O0o)', 'Avoid look-alikes (Il1O0o)')}</label>
     </div>
   {:else}
-    <label class="range">Szavak: {s.words}<input type="range" min="3" max="10" bind:value={s.words} oninput={changed} /></label>
+    <label class="range">{tr('Szavak', 'Words')}: {s.words}<input type="range" min="3" max="10" bind:value={s.words} oninput={changed} /></label>
     <div class="checks">
-      <label><input type="checkbox" bind:checked={s.digits} onchange={changed} />Egy számjegy is legyen benne</label>
-      <label class="sep">Elválasztó <select bind:value={s.separator} onchange={changed}><option value="-">kötőjel (-)</option><option value=".">pont (.)</option><option value="_">aláhúzás (_)</option><option value=" ">szóköz</option></select></label>
+      <label><input type="checkbox" bind:checked={s.digits} onchange={changed} />{tr('Egy számjegy is legyen benne', 'Include a digit')}</label>
+      <label class="sep">{tr('Elválasztó', 'Separator')} <select bind:value={s.separator} onchange={changed}><option value="-">{tr('kötőjel (-)', 'hyphen (-)')}</option><option value=".">{tr('pont (.)', 'period (.)')}</option><option value="_">{tr('aláhúzás (_)', 'underscore (_)')}</option><option value=" ">{tr('szóköz', 'space')}</option></select></label>
     </div>
   {/if}
   <div class="actions">
-    <button class="btn" onclick={copy} disabled={!pw}><Icon name={copied ? 'check' : 'copy'} />{copied ? 'Másolva' : 'Másolás'}</button>
-    {#if onUse}<button class="btn primary" onclick={() => onUse?.(pw)} disabled={!pw}>Ezt használom</button>{/if}
+    <button class="btn" onclick={copy} disabled={!pw}><Icon name={copied ? 'check' : 'copy'} />{copied ? tr('Másolva', 'Copied') : tr('Másolás', 'Copy')}</button>
+    {#if onUse}<button class="btn primary" onclick={() => onUse?.(pw)} disabled={!pw}>{tr('Ezt használom', 'Use this')}</button>{/if}
   </div>
 </div>
 

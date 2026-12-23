@@ -56,7 +56,7 @@ jobs:
           projectPath: app
           tagName: v__VERSION__
           releaseName: Perecix Safe __VERSION__
-          releaseBody: "A program korábbi neve George Safe volt. Telepítés: Windowson a *_x64-setup.exe, macOS-en (Apple Silicon) a *.dmg, Androidon a perecix-safe-*.apk (a george-safe-*.apk ugyanaz, a régi változatok frissítéséhez). A már telepített program magától felajánlja a frissítést."
+          releaseBody: "A program korábbi neve George Safe volt. Telepítés: Windowson a *_x64-setup.exe, macOS-en (Apple Silicon) a *.dmg, Androidon a perecix-safe-*.apk (a george-safe-*.apk ugyanaz, a régi változatok frissítéséhez). A már telepített program magától felajánlja a frissítést.\n\nInstall: on Windows the *_x64-setup.exe, on macOS (Apple Silicon) the *.dmg, on Android the perecix-safe-*.apk. An installed app offers the update by itself. The app is available in English and Hungarian."
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.platform == 'macos-latest' && '--bundles app,dmg' || '--bundles nsis' }}

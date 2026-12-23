@@ -1,6 +1,16 @@
 // Közös segédfüggvények a bővítmény saját oldalaihoz.
 export const bg = (msg) => chrome.runtime.sendMessage(msg).then((r) => r || {}, (e) => ({ error: String(e?.message || e) }));
 
+// A bővítmény az app nyelvén beszél: az app a kapcsolódáskor megmondja, a háttérszkript eltárolja.
+// Amíg nem kapcsolódott, a böngésző nyelve dönt. Minden szöveg: tr('magyar', 'English').
+const { lang } = await chrome.storage.local.get('lang');
+const isHu = (lang || chrome.i18n.getUILanguage()).startsWith('hu');
+export const tr = (hu, en) => (isHu ? hu : en);
+document.documentElement.lang = isHu ? 'hu' : 'en';
+chrome.storage.onChanged.addListener((c) => {
+  if (c.lang && c.lang.newValue?.startsWith('hu') !== isHu) location.reload();
+});
+
 const COLORS = ['#0F766E', '#1D4ED8', '#B45309', '#334155', '#B91C1C', '#4338CA', '#047857', '#6D28D9', '#BE185D'];
 export function colorFor(e) {
   if (e.color) return e.color;
@@ -40,21 +50,21 @@ export function entryRow(e, onClick, extra) {
 /** Üzenet és gomb az app állapotától függően. Igazat ad, ha a széf fel van oldva. */
 export function stateBlock(state, refresh, root) {
   const msgs = {
-    not_installed: 'Kapcsold be a Perecix Safe beállításaiban a Böngésző oldalon a Chrome-bővítményt.',
-    disabled: 'A Chrome-bővítmény ki van kapcsolva a Perecix Safe beállításaiban (Böngésző).',
-    not_running: 'A Perecix Safe nem fut ezen a gépen.',
-    not_paired: 'A bővítményt párosítani kell a Perecix Safe-fel.',
-    locked: 'A széf zárolva van.',
-    no_vault: 'Még nincs széf: hozd létre a Perecix Safe-ben.',
+    not_installed: tr('Kapcsold be a Perecix Safe beállításaiban a Böngésző oldalon a Chrome-bővítményt.', 'Turn on the Chrome extension on the Browser page of the Perecix Safe settings.'),
+    disabled: tr('A Chrome-bővítmény ki van kapcsolva a Perecix Safe beállításaiban (Böngésző).', 'The Chrome extension is turned off in the Perecix Safe settings (Browser).'),
+    not_running: tr('A Perecix Safe nem fut ezen a gépen.', 'Perecix Safe is not running on this computer.'),
+    not_paired: tr('A bővítményt párosítani kell a Perecix Safe-fel.', 'The extension needs to be paired with Perecix Safe.'),
+    locked: tr('A széf zárolva van.', 'The vault is locked.'),
+    no_vault: tr('Még nincs széf: hozd létre a Perecix Safe-ben.', 'There is no vault yet. Create one in Perecix Safe.'),
   };
   const btns = {
-    not_running: ['Perecix Safe indítása', 'launch'],
-    not_paired: ['Párosítás', 'pair'],
-    locked: ['Feloldás', 'unlock'],
-    no_vault: ['Perecix Safe megnyitása', 'unlock'],
+    not_running: [tr('Perecix Safe indítása', 'Start Perecix Safe'), 'launch'],
+    not_paired: [tr('Párosítás', 'Pair'), 'pair'],
+    locked: [tr('Feloldás', 'Unlock'), 'unlock'],
+    no_vault: [tr('Perecix Safe megnyitása', 'Open Perecix Safe'), 'unlock'],
   };
   const err = el('div', { class: 'error' });
-  root.append(el('div', { class: 'msg', text: msgs[state] || 'Kapcsolódás…' }));
+  root.append(el('div', { class: 'msg', text: msgs[state] || tr('Kapcsolódás…', 'Connecting…') }));
   const b = btns[state];
   if (b) {
     const btn = el('button', {
@@ -62,10 +72,10 @@ export function stateBlock(state, refresh, root) {
       text: b[0],
       onclick: async () => {
         btn.disabled = true;
-        btn.textContent = state === 'not_paired' ? 'Engedélyezd az appban…' : state === 'not_running' ? 'Indítás…' : 'Megnyitva az appban…';
+        btn.textContent = state === 'not_paired' ? tr('Engedélyezd az appban…', 'Allow it in the app…') : state === 'not_running' ? tr('Indítás…', 'Starting…') : tr('Megnyitva az appban…', 'Opened in the app…');
         const r = await bg({ type: b[1] });
         if (r.error) {
-          err.textContent = r.error === 'not_running' ? 'Az app nem érhető el.' : r.error;
+          err.textContent = r.error === 'not_running' ? tr('Az app nem érhető el.', 'Can\'t reach the app.') : r.error;
           btn.disabled = false;
           btn.textContent = b[0];
         } else refresh();

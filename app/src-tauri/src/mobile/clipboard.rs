@@ -23,7 +23,7 @@ fn hash(s: &str) -> [u8; 32] {
 }
 
 pub fn copy(text: &str, secret: bool, clear_after_secs: u32) -> Result<Option<ClipRecord>, String> {
-    let app = APP.get().ok_or("A vágólap nem érhető el.")?;
+    let app = APP.get().ok_or(tr!("A vágólap nem érhető el.", "The clipboard is not available."))?;
     // A titkot érzékenynek jelöljük: az Android 13+ nem mutatja a vágólap-előnézetben.
     if secret { app.clipboard().write_secret(text.to_string()) } else { app.clipboard().write_text(text.to_string()) }
         .map_err(|e| e.to_string())?;

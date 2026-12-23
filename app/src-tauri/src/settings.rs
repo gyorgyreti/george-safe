@@ -34,6 +34,8 @@ pub struct LocalSettings {
     pub autostart: bool,
     /// light | dark | system
     pub theme: String,
+    /// system | hu | en
+    pub language: String,
     pub google_email: String,
     pub sync_enabled: bool,
     /// Chrome-bővítmény: a kapcsolat engedélyezve (regisztráció és helyi csatorna)
@@ -46,7 +48,7 @@ pub struct LocalSettings {
     pub version: u32,
 }
 
-pub const SETTINGS_VERSION: u32 = 4;
+pub const SETTINGS_VERSION: u32 = 5;
 
 impl Default for LocalSettings {
     fn default() -> Self {
@@ -72,6 +74,7 @@ impl Default for LocalSettings {
             hide_from_capture: false,
             autostart: false,
             theme: "light".into(),
+            language: "system".into(),
             google_email: String::new(),
             sync_enabled: false,
             browser_enabled: false,
@@ -83,12 +86,18 @@ impl Default for LocalSettings {
 }
 
 impl LocalSettings {
-    pub fn load(path: &Path) -> Self {
-        std::fs::read(path)
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
-            .map(|s| s.sanitized())
-            .unwrap_or_default()
+    /// `used_before`: van már széf ezen a gépen (akkor is, ha beállításfájl még nincs).
+    pub fn load(path: &Path, used_before: bool) -> Self {
+        let raw = std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
+        // 0.8.0 előtt a program csak magyarul tudott: ahol már használták, ott magyar marad, a
+        // rendszer nyelvétől függetlenül. Új telepítésen a rendszer nyelve dönt.
+        let had_language = raw.as_ref().is_some_and(|v| v.get("language").is_some());
+        let had_settings = raw.is_some();
+        let mut s = raw.and_then(|v| serde_json::from_value::<Self>(v).ok()).map(|s| s.sanitized()).unwrap_or_default();
+        if !had_language && (had_settings || used_before) {
+            s.language = "hu".into();
+        }
+        s
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
@@ -123,6 +132,9 @@ impl LocalSettings {
         if !["light", "dark", "system"].contains(&self.theme.as_str()) {
             self.theme = "light".into();
         }
+        if !["system", "hu", "en"].contains(&self.language.as_str()) {
+            self.language = "system".into();
+        }
         self.tab_ratio = if self.tab_ratio.is_finite() { self.tab_ratio.clamp(0.0, 1.0) } else { 0.25 };
         self.tab_opacity = if self.tab_opacity.is_finite() { self.tab_opacity.clamp(0.2, 1.0) } else { 0.85 };
         self.open_delay_ms = self.open_delay_ms.min(2000);
@@ -132,5 +144,36 @@ impl LocalSettings {
         self.autolock_minutes = self.autolock_minutes.min(24 * 60);
         self.clipboard_seconds = self.clipboard_seconds.min(600);
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load(name: &str, content: Option<&str>, used_before: bool) -> LocalSettings {
+        let path = std::env::temp_dir().join(format!("perecix-safe-test-{}-{name}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        if let Some(c) = content {
+            std::fs::write(&path, c).unwrap();
+        }
+        let s = LocalSettings::load(&path, used_before);
+        let _ = std::fs::remove_file(&path);
+        s
+    }
+
+    #[test]
+    fn existing_installs_stay_hungarian() {
+        let s = load("old", Some(r#"{"version": 4, "autolock_minutes": 7, "theme": "dark"}"#), true);
+        assert_eq!((s.language.as_str(), s.autolock_minutes, s.theme.as_str(), s.version), ("hu", 7, "dark", SETTINGS_VERSION));
+        // Van széf, de a beállításokat még sosem mentette a program.
+        assert_eq!(load("vault-only", None, true).language, "hu");
+    }
+
+    #[test]
+    fn new_installs_follow_the_system() {
+        assert_eq!(load("new", None, false).language, "system");
+        assert_eq!(load("chosen", Some(r#"{"version": 5, "language": "en"}"#), true).language, "en");
+        assert_eq!(load("bad", Some(r#"{"version": 5, "language": "xx"}"#), true).language, "system");
     }
 }

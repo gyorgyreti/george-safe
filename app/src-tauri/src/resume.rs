@@ -31,7 +31,7 @@ pub fn save(vault_id: &str, key: &[u8]) -> Result<(), String> {
         serde_json::to_string(&Token { vault_id: vault_id.into(), key: STANDARD.encode(key), expires: vault_core::now_ms() + VALID_MS })
             .map_err(|e| e.to_string())?,
     );
-    entry().ok_or("A kulcstár nem érhető el.")?.set_password(&t).map_err(|e| e.to_string())
+    entry().ok_or(tr!("A kulcstár nem érhető el.", "The system keychain is not available."))?.set_password(&t).map_err(|e| e.to_string())
 }
 
 pub fn clear() {

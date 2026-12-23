@@ -67,6 +67,11 @@ pub fn remove_pairing(dir: &Path, key_hash: &str) {
     let _ = events().send(json!({ "event": "unpaired" }).to_string());
 }
 
+/// A bővítmény az app nyelvét követi.
+pub fn language_changed() {
+    let _ = events().send(json!({ "event": "language", "lang": vault_core::lang::get().code() }).to_string());
+}
+
 fn hash_key(k: &str) -> String {
     Sha256::digest(k.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -320,6 +325,7 @@ fn status(app: &AppHandle) -> Value {
         "version": env!("CARGO_PKG_VERSION"),
         "inline_popup": s.browser_inline_popup,
         "launch_auto": s.browser_launch_auto,
+        "lang": vault_core::lang::get().code(),
     })
 }
 
@@ -340,7 +346,7 @@ fn summary(f: &autofill::Found) -> Value {
 
 /// A kitöltendő bejegyzés, ha valóban illik az oldalra.
 fn matching<'a>(v: &'a vault_core::Vault, id: &str, url: &str) -> Result<&'a Entry, String> {
-    autofill::find(&v.data, url).into_iter().find(|f| f.entry.id == id).map(|f| f.entry).ok_or_else(|| "Ez a bejegyzés nem illik erre az oldalra.".to_string())
+    autofill::find(&v.data, url).into_iter().find(|f| f.entry.id == id).map(|f| f.entry).ok_or_else(|| tr!("Ez a bejegyzés nem illik erre az oldalra.", "This entry doesn't match this site.").to_string())
 }
 
 fn handle(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
@@ -416,7 +422,7 @@ fn handle(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
             // A vágólapra az app teszi (a beállított törléssel), a jelszó nem megy át a bővítménynek.
             let field = s(m, "field");
             if !["username", "password", "totp"].contains(&field) {
-                return Err("Ismeretlen mező.".into());
+                return Err(tr!("Ismeretlen mező.", "Unknown field.").into());
             }
             let secs = crate::commands::copy(app.clone(), s(m, "entry").to_string(), field.to_string())?;
             Ok(json!({ "ok": true, "clear_after": secs }))
@@ -435,7 +441,7 @@ fn handle(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
             with_vault(app, |v| {
                 let site = autofill::site_name(url);
                 if site.is_empty() {
-                    return Err("Ezt az oldalt nem lehet kizárni.".into());
+                    return Err(tr!("Ezt az oldalt nem lehet kizárni.", "This site can't be excluded.").into());
                 }
                 let rule = UrlRule { url: site, mode: "domain".into() };
                 let list = if kind == "exclude" { &mut v.data.shared.autofill_exclusions } else { &mut v.data.shared.never_save };
@@ -448,7 +454,7 @@ fn handle(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
             persist(app)?;
             Ok(json!({ "ok": true }))
         }
-        _ => Err("Ismeretlen kérés.".into()),
+        _ => Err(tr!("Ismeretlen kérés.", "Unknown request.").into()),
     }
 }
 
@@ -456,7 +462,7 @@ fn hello(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
     let st = app.state::<AppState>();
     let key = s(m, "key");
     if key.len() < 32 {
-        return Err("Hibás kulcs.".into());
+        return Err(tr!("Hibás kulcs.", "Invalid key.").into());
     }
     let h = hash_key(key);
     let _g = PAIRING.lock();
@@ -481,10 +487,10 @@ fn hello(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
         b => b.chars().take(40).collect(),
     };
     // A kérdés a többi ablak elé kerüljön: előtérbe hozzuk a szerkesztőablakot, és hozzá kötjük.
-    let mut dlg = app.dialog().message(format!("A Perecix Safe Chrome-bővítménye ({name}) kapcsolódni szeretne.\n\nHa engedélyezed, a bővítmény kitöltheti a jelszavaidat az oldalakon, amelyekre szabályt adtál meg. Ha nem te indítottad, válaszd az Elutasítást."))
-        .title("Böngészőbővítmény párosítása")
+    let mut dlg = app.dialog().message(trf!("A Perecix Safe Chrome-bővítménye ({name}) kapcsolódni szeretne.\n\nHa engedélyezed, a bővítmény kitöltheti a jelszavaidat az oldalakon, amelyekre szabályt adtál meg. Ha nem te indítottad, válaszd az Elutasítást.", "The Perecix Safe extension in Chrome ({name}) wants to connect.\n\nIf you allow it, the extension can fill in your passwords on the sites you have set rules for. If you did not start this, choose Decline."))
+        .title(tr!("Böngészőbővítmény párosítása", "Pair browser extension"))
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom("Engedélyezés".into(), "Elutasítás".into()));
+        .buttons(MessageDialogButtons::OkCancelCustom(tr!("Engedélyezés", "Allow").into(), tr!("Elutasítás", "Decline").into()));
     // Szülő nélkül a Windows a háttérben (a Chrome mögött) nyitná meg, és a felhasználó nem látná.
     crate::windows::open_editor(app, None);
     #[cfg(desktop)]
@@ -493,7 +499,7 @@ fn hello(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
     }
     let ok = dlg.blocking_show();
     if !ok {
-        return Err("A párosítást elutasítottad az appban.".into());
+        return Err(tr!("A párosítást elutasítottad az appban.", "You declined the pairing in the app.").into());
     }
     list.push(Pairing { key_hash: h.clone(), name, created: now, last_seen: now });
     save_pairings(&st.data_dir, &list);
@@ -522,12 +528,12 @@ fn check_save(v: &vault_core::Vault, url: &str, username: &str, password: &str) 
 
 fn save(v: &mut vault_core::Vault, url: &str, username: &str, password: &str, entry: &str) -> Res {
     if password.is_empty() {
-        return Err("Nincs jelszó.".into());
+        return Err(tr!("Nincs jelszó.", "There is no password.").into());
     }
     if !entry.is_empty() {
-        let mut e = v.data.get(entry).cloned().ok_or("A bejegyzés nem található.")?;
+        let mut e = v.data.get(entry).cloned().ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
         if autofill::parse_page(url).map(|p| autofill::entry_strength(&e, &p).is_none()).unwrap_or(true) {
-            return Err("Ez a bejegyzés nem illik erre az oldalra.".into());
+            return Err(tr!("Ez a bejegyzés nem illik erre az oldalra.", "This entry doesn't match this site.").into());
         }
         e.password = password.to_string();
         if !username.is_empty() {
@@ -536,7 +542,7 @@ fn save(v: &mut vault_core::Vault, url: &str, username: &str, password: &str, en
         let id = v.data.upsert(e).id.clone();
         return Ok(json!({ "ok": true, "entry": id, "updated": true }));
     }
-    let rule = autofill::rule_for_page(url).ok_or("Erre az oldalra nem menthető bejegyzés.")?;
+    let rule = autofill::rule_for_page(url).ok_or(tr!("Erre az oldalra nem menthető bejegyzés.", "An entry can't be saved for this page."))?;
     let mut e = Entry::new(autofill::site_name(url));
     e.username = username.to_string();
     e.password = password.to_string();

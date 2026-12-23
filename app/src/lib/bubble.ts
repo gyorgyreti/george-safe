@@ -1,6 +1,7 @@
 // Lebegő buborék Androidon (a gs-bubble bővítmény Kotlin oldala). Asztali gépen nem használjuk.
 import { invoke, addPluginListener } from '@tauri-apps/api/core';
 import { isMobile } from './api';
+import { lang } from './i18n';
 
 export interface BubbleStatus {
   permission: boolean;
@@ -20,9 +21,9 @@ export const bubble = {
   },
   /** Igaz, amíg a buborékról nyitott munkamenet tart: jelszómásolás után visszaküldjük az appot. */
   fromBubble: false,
-  status: () => invoke<BubbleStatus>('plugin:gs-bubble|status'),
+  status: () => invoke<BubbleStatus>('plugin:gs-bubble|status', { lang }),
   permit: () => invoke<void>('plugin:gs-bubble|permit'),
-  show: () => invoke<void>('plugin:gs-bubble|show'),
+  show: () => invoke<void>('plugin:gs-bubble|show', { lang }),
   hide: () => invoke<void>('plugin:gs-bubble|hide'),
   back: () => invoke<void>('plugin:gs-bubble|back'),
   onTap: (cb: () => void) => addPluginListener('gs-bubble', 'tap', cb),

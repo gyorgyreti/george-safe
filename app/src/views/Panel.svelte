@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { tr } from '../lib/i18n';
   import { onMount, tick } from 'svelte';
-  import { api, on, errText, colorFor, initial, noteActivity, applyTheme, type Summary, type LocalSettings, type LockedName, type TotpCode, type QuickStatus } from '../lib/api';
+  import { api, on, errText, isCancelled, colorFor, initial, noteActivity, applyTheme, type Summary, type LocalSettings, type LockedName, type TotpCode, type QuickStatus } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Logo from '../lib/Logo.svelte';
 
@@ -60,9 +61,9 @@
   }
 
   function defaultFooter() {
-    if (!unlocked) return exists ? 'A nevek zárolva is látszanak, a másolás csak feloldás után működik.' : 'Még nincs széf: hozd létre a szerkesztőben.';
+    if (!unlocked) return exists ? tr('A nevek zárolva is látszanak, a másolás csak feloldás után működik.', 'Names are visible while locked; copying works only after unlocking.') : tr('Még nincs széf: hozd létre a szerkesztőben.', 'There is no vault yet. Create one in the editor.');
     const m = settings?.autolock_minutes ?? 0;
-    return `${items.length} bejegyzés · feloldva${m ? ` · automatikus zárolás ${m} perc tétlenség után` : ''}`;
+    return tr(`${items.length} bejegyzés · feloldva`, `${items.length} ${items.length === 1 ? 'entry' : 'entries'} · unlocked`) + (m ? tr(` · automatikus zárolás ${m} perc tétlenség után`, ` · locks after ${m} min of inactivity`) : '');
   }
 
   async function refreshCodes() {
@@ -83,8 +84,8 @@
     try {
       const secs = await api.copy(item.id, field);
       copied = `${item.id}:${field}`;
-      const what = field === 'password' ? 'A jelszó' : field === 'username' ? 'A felhasználónév' : field === 'totp' ? 'A 2FA-kód' : 'A webcím';
-      footer = secs > 0 ? `${what} a vágólapon – ${secs} mp múlva törlődik` : `${what} a vágólapon`;
+      const what = field === 'password' ? tr('A jelszó', 'Password') : field === 'username' ? tr('A felhasználónév', 'Username') : field === 'totp' ? tr('A 2FA-kód', '2FA code') : tr('A webcím', 'Web address');
+      footer = secs > 0 ? tr(`${what} a vágólapon – ${secs} mp múlva törlődik`, `${what} copied – clears in ${secs} s`) : tr(`${what} a vágólapon`, `${what} copied`);
       clearTimeout(copyTimer);
       copyTimer = setTimeout(() => {
         copied = null;
@@ -108,7 +109,7 @@
       searchEl?.focus();
     } catch (err) {
       const t = errText(err);
-      if (t !== 'Megszakítva.' && t !== 'Mesterjelszó választva.') error = t;
+      if (!isCancelled(t)) error = t;
       quick = await api.quickStatus().catch(() => null);
     } finally {
       busy = false;
@@ -194,7 +195,7 @@
       on('vault-available', refresh),
       on('settings-changed', refresh),
       on('clipboard-cleared', () => {
-        footer = 'A vágólap törölve.';
+        footer = tr('A vágólap törölve.', 'Clipboard cleared.');
         setTimeout(() => (footer = defaultFooter()), 2500);
       }),
     ];
@@ -217,11 +218,11 @@
     <header>
       <div class="name"><Logo size={15} /></div>
       {#if unlocked}
-        <button class="icon-btn" title="Szerkesztő megnyitása" aria-label="Szerkesztő megnyitása" onclick={() => api.openEditor()}><Icon name="edit" /></button>
-        <button class="icon-btn" title="Zárolás" aria-label="Zárolás" onclick={() => api.lock()}><Icon name="lock" /></button>
-        <button class="icon-btn" class:on={pinned} title={pinned ? 'Rögzítés feloldása' : 'Panel rögzítése'} aria-label="Panel rögzítése" aria-pressed={pinned} onclick={togglePin}><Icon name="pin" /></button>
+        <button class="icon-btn" title={tr('Szerkesztő megnyitása', 'Open editor')} aria-label={tr('Szerkesztő megnyitása', 'Open editor')} onclick={() => api.openEditor()}><Icon name="edit" /></button>
+        <button class="icon-btn" title={tr('Zárolás', 'Lock')} aria-label={tr('Zárolás', 'Lock')} onclick={() => api.lock()}><Icon name="lock" /></button>
+        <button class="icon-btn" class:on={pinned} title={pinned ? tr('Rögzítés feloldása', 'Unpin') : tr('Panel rögzítése', 'Pin panel')} aria-label={tr('Panel rögzítése', 'Pin panel')} aria-pressed={pinned} onclick={togglePin}><Icon name="pin" /></button>
       {:else}
-        <span class="badge">Zárolva</span>
+        <span class="badge">{tr('Zárolva', 'Locked')}</span>
       {/if}
     </header>
 
@@ -229,36 +230,36 @@
       <div class="search">
         <label>
           <Icon name="search" size={15} />
-          <input bind:this={searchEl} bind:value={query} placeholder="Keresés…" aria-label="Keresés" spellcheck="false" />
+          <input bind:this={searchEl} bind:value={query} placeholder={tr(tr('Keresés…', 'Search…'), 'Search…')} aria-label={tr('Keresés', 'Search')} spellcheck="false" />
         </label>
       </div>
-      <div class="list" role="listbox" aria-label="Jelszavak">
+      <div class="list" role="listbox" aria-label={tr('Jelszavak', 'Passwords')}>
         {#each filtered as item, i (item.id)}
           <div class="row" class:sel={i === sel} role="option" aria-selected={i === sel} tabindex="-1" onmouseenter={() => (sel = i)}>
             <div class="avatar" style="width:28px;height:28px;background:{colorFor(item.title, item.color)};font-size:13px">{initial(item.title)}</div>
             <div class="text">
               <div class="title">{item.title}</div>
               {#if settings?.show_username && item.username}
-                <button class="user" class:done={copied === `${item.id}:username`} title="Kattints a felhasználónév másolásához" onclick={() => copy(item, 'username')}>
-                  {copied === `${item.id}:username` ? 'Felhasználónév másolva' : item.username}
+                <button class="user" class:done={copied === `${item.id}:username`} title={tr('Kattints a felhasználónév másolásához', 'Click to copy the username')} onclick={() => copy(item, 'username')}>
+                  {copied === `${item.id}:username` ? tr('Felhasználónév másolva', 'Username copied') : item.username}
                 </button>
               {/if}
             </div>
             {#if settings?.totp_button && item.has_totp && codes[item.id]}
-              <button class="totp mono" title="2FA-kód másolása (még {codes[item.id].remaining} mp)" onclick={() => copy(item, 'totp')}>
-                {copied === `${item.id}:totp` ? 'Másolva' : codes[item.id].code.replace(/^(\d{3})(\d+)$/, '$1 $2')}
+              <button class="totp mono" title={tr(`2FA-kód másolása (még ${codes[item.id].remaining} mp)`, `Copy 2FA code (${codes[item.id].remaining} s left)`)} onclick={() => copy(item, 'totp')}>
+                {copied === `${item.id}:totp` ? tr('Másolva', 'Copied') : codes[item.id].code.replace(/^(\d{3})(\d+)$/, '$1 $2')}
               </button>
             {/if}
             {#if settings?.url_button && item.url}
-              <button class="icon-btn" title="Webcím megnyitása" aria-label="Webcím megnyitása" onclick={() => api.openUrl(item.id)}><Icon name="external" /></button>
+              <button class="icon-btn" title={tr('Webcím megnyitása', 'Open web address')} aria-label={tr('Webcím megnyitása', 'Open web address')} onclick={() => api.openUrl(item.id)}><Icon name="external" /></button>
             {/if}
             {#if settings?.user_copy_button && item.username}
-              <button class="icon-btn" title="Felhasználónév másolása" aria-label="Felhasználónév másolása" onclick={() => copy(item, 'username')}>
+              <button class="icon-btn" title={tr('Felhasználónév másolása', 'Copy username')} aria-label={tr('Felhasználónév másolása', 'Copy username')} onclick={() => copy(item, 'username')}>
                 <Icon name={copied === `${item.id}:username` ? 'check' : 'key'} />
               </button>
             {/if}
             {#if item.has_password}
-              <button class="pw" class:done={copied === `${item.id}:password`} title="Jelszó másolása" aria-label="Jelszó másolása: {item.title}" onclick={() => copy(item, 'password')}>
+              <button class="pw" class:done={copied === `${item.id}:password`} title={tr('Jelszó másolása', 'Copy password')} aria-label={tr(`Jelszó másolása: ${item.title}`, `Copy password: ${item.title}`)} onclick={() => copy(item, 'password')}>
                 <Icon name={copied === `${item.id}:password` ? 'check' : 'copy'} stroke={copied === `${item.id}:password` ? 2.6 : 2.2} />
               </button>
             {/if}
@@ -266,10 +267,10 @@
         {:else}
           <div class="empty">
             {#if items.length === 0}
-              Még nincs bejegyzés a fülön. A szerkesztőben jelöld be: „A fülön látszik”.
-              <button class="btn small" onclick={() => api.openEditor()}>Szerkesztő megnyitása</button>
+              {tr('Még nincs bejegyzés a fülön. A szerkesztőben jelöld be: „A fülön látszik”.', 'No entries on the tab yet. In the editor, turn on “Shown on the tab”.')}
+              <button class="btn small" onclick={() => api.openEditor()}>{tr('Szerkesztő megnyitása', 'Open editor')}</button>
             {:else}
-              Nincs találat
+              {tr('Nincs találat', 'No results')}
             {/if}
           </div>
         {/each}
@@ -286,18 +287,18 @@
       </div>
       {#if exists}
         <form class="unlock" onsubmit={doUnlock}>
-          <label for="mp">Mesterjelszó</label>
+          <label for="mp">{tr('Mesterjelszó', 'Master password')}</label>
           <div class="row2">
             <input id="mp" bind:this={pwEl} type="password" bind:value={password} autocomplete="current-password" disabled={busy} />
-            <button class="btn primary" type="submit" disabled={busy || !password}>{busy ? 'Feloldás…' : 'Feloldás'}</button>
+            <button class="btn primary" type="submit" disabled={busy || !password}>{busy ? tr('Feloldás…', 'Unlocking…') : tr('Feloldás', 'Unlock')}</button>
           </div>
           {#if quick?.enabled && !quick.blocked}
-            <button class="btn" type="button" onclick={doQuick} disabled={busy}>Feloldás: {quick.method}</button>
+            <button class="btn" type="button" onclick={doQuick} disabled={busy}>{tr('Feloldás', 'Unlock')}: {quick.method}</button>
           {/if}
           {#if error}<div class="error" role="alert">{error}</div>{/if}
         </form>
       {:else}
-        <div class="unlock"><button class="btn primary" onclick={() => api.openEditor()}>Széf létrehozása</button></div>
+        <div class="unlock"><button class="btn primary" onclick={() => api.openEditor()}>{tr('Széf létrehozása', 'Create vault')}</button></div>
       {/if}
     {/if}
     <footer aria-live="polite">{footer}</footer>

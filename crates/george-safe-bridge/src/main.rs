@@ -202,12 +202,14 @@ fn main() {
         }
 
         if kind == "launch" {
+            // A híd nem ismeri az app nyelvét, a bővítmény mondja meg.
+            let en = msg.get("lang").and_then(Value::as_str) == Some("en");
             if try_connect(&out, &writer) {
                 send(&out, &json!({ "id": id, "ok": true, "already": true }));
                 continue;
             }
             if let Err(e) = launch_app() {
-                send(&out, &json!({ "id": id, "error": format!("Az app nem indítható: {e}") }));
+                send(&out, &json!({ "id": id, "error": if en { format!("Can't start the app: {e}") } else { format!("Az app nem indítható: {e}") } }));
                 continue;
             }
             let start = Instant::now();
@@ -222,7 +224,7 @@ fn main() {
             if ok {
                 send(&out, &json!({ "id": id, "ok": true }));
             } else {
-                send(&out, &json!({ "id": id, "error": "Az app elindult, de nem válaszol. Be van kapcsolva a böngészőbővítmény a beállításokban?" }));
+                send(&out, &json!({ "id": id, "error": if en { "The app has started but does not respond. Is the browser extension turned on in its settings?" } else { "Az app elindult, de nem válaszol. Be van kapcsolva a böngészőbővítmény a beállításokban?" } }));
             }
             continue;
         }

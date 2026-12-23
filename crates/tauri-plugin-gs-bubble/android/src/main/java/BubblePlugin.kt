@@ -35,6 +35,7 @@ class BubblePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun status(invoke: Invoke) {
+        saveLang(activity, invoke.getArgs().optString("lang"))
         val r = JSObject()
         r.put("permission", canDraw())
         r.put("running", BubbleService.instance != null)
@@ -51,21 +52,22 @@ class BubblePlugin(private val activity: Activity) : Plugin(activity) {
             activity.startActivity(i)
             invoke.resolve()
         } catch (e: Exception) {
-            invoke.reject("A beállítás nem nyitható meg: ${e.message}")
+            invoke.reject(tr(activity, "A beállítás nem nyitható meg", "Can't open the setting") + ": ${e.message}")
         }
     }
 
     @Command
     fun show(invoke: Invoke) {
+        saveLang(activity, invoke.getArgs().optString("lang"))
         if (!canDraw()) {
-            invoke.reject("Nincs engedély a más alkalmazások fölötti megjelenítéshez.")
+            invoke.reject(tr(activity, "Nincs engedély a más alkalmazások fölötti megjelenítéshez.", "Perecix Safe is not allowed to display over other apps."))
             return
         }
         try {
             ContextCompat.startForegroundService(activity, Intent(activity, BubbleService::class.java))
             invoke.resolve()
         } catch (e: Exception) {
-            invoke.reject("A buborék nem indítható: ${e.message}")
+            invoke.reject(tr(activity, "A buborék nem indítható", "Can't start the bubble") + ": ${e.message}")
         }
     }
 

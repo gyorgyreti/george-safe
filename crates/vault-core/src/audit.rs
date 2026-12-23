@@ -35,23 +35,23 @@ pub fn audit(data: &VaultData, now_ms: i64, today: &str) -> Vec<Finding> {
         if !e.password.is_empty() {
             let bits = entropy_bits(&e.password);
             if bits < WEAK_BITS {
-                out.push(f("weak", format!("Becsült erősség: {:.0} bit", bits)));
+                out.push(f("weak", trf!("Becsült erősség: {:.0} bit", "Estimated strength: {:.0} bits", bits)));
             }
             let others: Vec<&str> = by_pw[e.password.as_str()].iter().copied().filter(|t| *t != e.title).collect();
             if by_pw[e.password.as_str()].len() > 1 {
-                let names = if others.is_empty() { "egy másik bejegyzés".to_string() } else { others.join(", ") };
-                out.push(f("reused", format!("Ugyanez a jelszó: {}", names)));
+                let names = if others.is_empty() { tr!("egy másik bejegyzés", "another entry").to_string() } else { others.join(", ") };
+                out.push(f("reused", trf!("Ugyanez a jelszó: {}", "Same password as: {}", names)));
             }
             let age_days = (now_ms - e.password_changed) / 86_400_000;
             if e.password_changed > 0 && age_days > OLD_DAYS {
-                out.push(f("old", format!("{} napja nem változott", age_days)));
+                out.push(f("old", trf!("{} napja nem változott", "Not changed for {} days", age_days)));
             }
         }
         if !e.expires.is_empty() {
             if e.expires.as_str() < today {
-                out.push(f("expired", format!("Lejárt: {}", e.expires)));
+                out.push(f("expired", trf!("Lejárt: {}", "Expired: {}", e.expires)));
             } else if days_between(today, &e.expires).map(|d| d <= 14).unwrap_or(false) {
-                out.push(f("expiring", format!("Hamarosan lejár: {}", e.expires)));
+                out.push(f("expiring", trf!("Hamarosan lejár: {}", "Expires soon: {}", e.expires)));
             }
         }
     }

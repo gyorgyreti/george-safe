@@ -86,11 +86,11 @@ pub fn random_key() -> Key {
 
 pub fn derive_password_key(password: &str, p: &KdfParams) -> Result<Key> {
     if p.alg != "argon2id" {
-        return Err(Error::Format(format!("ismeretlen kulcsszármaztatás: {}", p.alg)));
+        return Err(Error::Format(trf!("ismeretlen kulcsszármaztatás: {}", "unknown key derivation: {}", p.alg)));
     }
     // Ésszerűtlen (túl gyenge vagy szándékosan felfújt) paraméterek elutasítása.
     if p.m_kib < MIN_M_KIB || p.t < MIN_T || p.m_kib > 1024 * 1024 || p.t > 32 || p.p == 0 || p.p > 16 || p.salt.len() < 8 {
-        return Err(Error::Format("érvénytelen kulcsszármaztatási paraméterek".into()));
+        return Err(Error::Format(tr!("érvénytelen kulcsszármaztatási paraméterek", "invalid key derivation parameters").into()));
     }
     let params = Params::new(p.m_kib, p.t, p.p, Some(32)).map_err(|e| Error::Format(e.to_string()))?;
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
@@ -120,7 +120,7 @@ pub fn seal(key: &[u8; 32], plaintext: &[u8], aad: &[u8]) -> Result<Sealed> {
 
 pub fn open(key: &[u8; 32], sealed: &Sealed, aad: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     if sealed.nonce.len() != 24 {
-        return Err(Error::Format("hibás nonce-hossz".into()));
+        return Err(Error::Format(tr!("hibás nonce-hossz", "invalid nonce length").into()));
     }
     let cipher = XChaCha20Poly1305::new(key.into());
     cipher

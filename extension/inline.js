@@ -1,5 +1,5 @@
 // A mező melletti felugró ablak (a bővítmény saját keretében, az oldal nem látja).
-import { bg, brand, el, entryRow, stateBlock } from './common.js';
+import { bg, brand, el, entryRow, stateBlock, tr } from './common.js';
 
 const token = location.hash.slice(1);
 const root = document.getElementById('root');
@@ -27,17 +27,17 @@ async function render() {
         entryRow(e, async () => {
           const r = await bg({ type: 'inlinePick', token, entry: e.id });
           if (r.error) showError(r.error);
-        }, info.field === 'otp' ? el('span', { class: 'user', text: '2FA-kód' }) : null),
+        }, info.field === 'otp' ? el('span', { class: 'user', text: tr('2FA-kód', '2FA code') }) : null),
       );
     }
     if (info.entries.length) {
-      if (info.chooser) root.append(el('div', { class: 'ask', text: 'Melyik fiókkal lépjek be?' }));
+      if (info.chooser) root.append(el('div', { class: 'ask', text: tr('Melyik fiókkal lépjek be?', 'Which account do you want to sign in with?') }));
       root.append(list);
       if (info.chooser) countdown(info.entries[0]);
     }
     if (info.field === 'new') {
       root.append(
-        el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Erős jelszó generálása', onclick: () => bg({ type: 'inlineGenerate', token }).then((r) => r.error && showError(r.error)) })),
+        el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: tr('Erős jelszó generálása', 'Generate a strong password'), onclick: () => bg({ type: 'inlineGenerate', token }).then((r) => r.error && showError(r.error)) })),
       );
     }
     if (!info.entries.length && info.field !== 'new') {
@@ -46,7 +46,7 @@ async function render() {
       return;
     }
     root.append(
-      el('div', { class: 'foot' }, el('button', { class: 'link', text: 'Ne mutasd ezen az oldalon', onclick: () => bg({ type: 'inlineExclude', token }) }), el('button', { class: 'link', text: 'Bezárás', onclick: () => bg({ type: 'inlineClose', token, focus: true }) })),
+      el('div', { class: 'foot' }, el('button', { class: 'link', text: tr('Ne mutasd ezen az oldalon', 'Don\'t show on this site'), onclick: () => bg({ type: 'inlineExclude', token }) }), el('button', { class: 'link', text: tr('Bezárás', 'Close'), onclick: () => bg({ type: 'inlineClose', token, focus: true }) })),
     );
   }
   resize();
@@ -61,14 +61,14 @@ function countdown(first) {
   if (stopped) return;
   let left = 10;
   const line = el('div', { class: 'muted small countdown' });
-  const show = () => (line.textContent = `${left} mp múlva: ${first.title}`);
+  const show = () => (line.textContent = tr(`${left} mp múlva: ${first.title}`, `In ${left} s: ${first.title}`));
   show();
   root.append(line);
   const stop = () => {
     clearInterval(tick);
     tick = null;
     stopped = true;
-    line.textContent = 'Válassz a listából.';
+    line.textContent = tr('Válassz a listából.', 'Choose from the list.');
     for (const t of ['pointerdown', 'keydown', 'pointermove']) removeEventListener(t, stop, true);
   };
   for (const t of ['pointerdown', 'keydown', 'pointermove']) addEventListener(t, stop, true);

@@ -1,5 +1,5 @@
 // A bővítmény ikonjára kattintva nyíló panel.
-import { bg, brand, el, entryRow, stateBlock } from './common.js';
+import { bg, brand, el, entryRow, stateBlock, tr } from './common.js';
 
 const root = document.getElementById('root');
 let note = null;
@@ -13,18 +13,18 @@ function flash(t) {
 async function copy(e, field) {
   const r = await bg({ type: 'copy', entry: e.id, field });
   if (r.error) return flash(r.error);
-  const what = { username: 'A felhasználónév', password: 'A jelszó', totp: 'A 2FA-kód' }[field];
-  flash(r.clear_after ? `${what} a vágólapon, ${r.clear_after} mp múlva törlődik.` : `${what} a vágólapon.`);
+  const what = { username: tr('A felhasználónév', 'Username'), password: tr('A jelszó', 'Password'), totp: tr('A 2FA-kód', '2FA code') }[field];
+  flash(r.clear_after ? tr(`${what} a vágólapon, ${r.clear_after} mp múlva törlődik.`, `${what} copied, clears in ${r.clear_after} s.`) : tr(`${what} a vágólapon.`, `${what} copied.`));
 }
 
 function tools(e, canFill) {
   return el(
     'span',
     { class: 'tools' },
-    canFill ? el('button', { class: 'btn small primary', text: 'Kitöltés', title: 'Kitöltés ezen az oldalon', onclick: (ev) => (ev.stopPropagation(), fillIt(e)) }) : null,
-    e.username ? el('button', { class: 'btn small', text: 'Név', title: 'Felhasználónév másolása', onclick: (ev) => (ev.stopPropagation(), copy(e, 'username')) }) : null,
-    el('button', { class: 'btn small', text: 'Jelszó', title: 'Jelszó másolása', onclick: (ev) => (ev.stopPropagation(), copy(e, 'password')) }),
-    e.has_totp ? el('button', { class: 'btn small', text: '2FA', title: '2FA-kód másolása', onclick: (ev) => (ev.stopPropagation(), copy(e, 'totp')) }) : null,
+    canFill ? el('button', { class: 'btn small primary', text: tr('Kitöltés', 'Fill in'), title: tr('Kitöltés ezen az oldalon', 'Fill in on this page'), onclick: (ev) => (ev.stopPropagation(), fillIt(e)) }) : null,
+    e.username ? el('button', { class: 'btn small', text: tr('Név', 'Name'), title: tr('Felhasználónév másolása', 'Copy username'), onclick: (ev) => (ev.stopPropagation(), copy(e, 'username')) }) : null,
+    el('button', { class: 'btn small', text: tr('Jelszó', 'Password'), title: tr('Jelszó másolása', 'Copy password'), onclick: (ev) => (ev.stopPropagation(), copy(e, 'password')) }),
+    e.has_totp ? el('button', { class: 'btn small', text: '2FA', title: tr('2FA-kód másolása', 'Copy 2FA code'), onclick: (ev) => (ev.stopPropagation(), copy(e, 'totp')) }) : null,
   );
 }
 
@@ -57,7 +57,7 @@ async function render() {
   }
 
   const results = el('div');
-  const input = el('input', { type: 'search', placeholder: 'Keresés a széfben…', 'aria-label': 'Keresés' });
+  const input = el('input', { type: 'search', placeholder: tr('Keresés a széfben…', 'Search the vault…'), 'aria-label': tr('Keresés', 'Search') });
   let t;
   input.addEventListener('input', () => {
     clearTimeout(t);
@@ -67,25 +67,25 @@ async function render() {
       if (!q) return;
       const r = await bg({ type: 'search', query: q });
       if (r.error) return flash(r.error);
-      results.append(el('div', { class: 'sec', text: 'Találatok' }), r.entries.length ? rows(r.entries, false) : el('div', { class: 'msg', text: 'Nincs találat.' }));
+      results.append(el('div', { class: 'sec', text: tr('Találatok', 'Results') }), r.entries.length ? rows(r.entries, false) : el('div', { class: 'msg', text: tr('Nincs találat.', 'No results.') }));
     }, 150);
   });
   root.append(el('div', { class: 'search' }, input), results);
 
   if (info.site) {
-    root.append(el('div', { class: 'sec', text: 'Ehhez az oldalhoz' }));
-    if (info.excluded) root.append(el('div', { class: 'msg', text: 'Ez az oldal ki van zárva (a Perecix Safe beállításaiban visszaveheted).' }));
+    root.append(el('div', { class: 'sec', text: tr('Ehhez az oldalhoz', 'For this site') }));
+    if (info.excluded) root.append(el('div', { class: 'msg', text: tr('Ez az oldal ki van zárva (a Perecix Safe beállításaiban visszaveheted).', 'This site is excluded (you can change this in the Perecix Safe settings).') }));
     else if (info.entries.length) root.append(rows(info.entries, true));
-    else root.append(el('div', { class: 'msg', text: 'Nincs illeszkedő bejegyzés.' }));
+    else root.append(el('div', { class: 'msg', text: tr('Nincs illeszkedő bejegyzés.', 'No matching entry.') }));
   }
   note = el('div', { class: 'note', role: 'status' });
   root.append(note);
   const acts = el('div', { class: 'foot' });
   if (info.site) {
-    acts.append(el('button', { class: 'link', text: 'Új bejegyzés ehhez az oldalhoz', onclick: () => bg({ type: 'openEntry' }).then(() => window.close()) }));
-    if (!info.excluded) acts.append(el('button', { class: 'link', text: 'Oldal kizárása', onclick: () => bg({ type: 'exclude' }).then(render) }));
+    acts.append(el('button', { class: 'link', text: tr('Új bejegyzés ehhez az oldalhoz', 'New entry for this site'), onclick: () => bg({ type: 'openEntry' }).then(() => window.close()) }));
+    if (!info.excluded) acts.append(el('button', { class: 'link', text: tr('Oldal kizárása', 'Exclude site'), onclick: () => bg({ type: 'exclude' }).then(render) }));
   } else {
-    acts.append(el('button', { class: 'link', text: 'Perecix Safe megnyitása', onclick: () => bg({ type: 'unlock' }).then(() => window.close()) }));
+    acts.append(el('button', { class: 'link', text: tr('Perecix Safe megnyitása', 'Open Perecix Safe'), onclick: () => bg({ type: 'unlock' }).then(() => window.close()) }));
   }
   root.append(acts);
   input.focus();

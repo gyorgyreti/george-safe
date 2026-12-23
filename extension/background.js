@@ -15,6 +15,20 @@ let nextId = 1;
 const pending = new Map();
 let helloPromise = null;
 
+// Az app nyelve; amíg nem kapcsolódott, a legutóbbi, annak híján a böngészőé.
+let lang = chrome.i18n.getUILanguage().startsWith('hu') ? 'hu' : 'en';
+const langLoaded = chrome.storage.local.get('lang').then((o) => {
+  if (o.lang) lang = o.lang;
+});
+const tr = (hu, en) => (lang === 'hu' ? hu : en);
+
+function setLang(l) {
+  if (l !== 'hu' && l !== 'en') return;
+  lang = l;
+  // A bővítmény nyitott oldalai a tároló változására töltődnek újra (common.js).
+  chrome.storage.local.set({ lang: l });
+}
+
 // Rövid életű adatok (a service worker újraindulásakor elvesznek, ez így rendben van).
 const tokens = new Map(); // felugró ablak / mentési sáv → { tabId, frameId, url, kind, ... }
 const captures = new Map(); // tabId → { url, username, password, at }
@@ -71,6 +85,10 @@ function onNative(msg) {
         refreshAllBadges();
         broadcast({ type: 'gs-changed' });
         break;
+      case 'language':
+        setLang(msg.lang);
+        refreshAllBadges();
+        break;
       case 'disconnected':
         helloPromise = null;
         setState('not_running');
@@ -123,6 +141,7 @@ async function pairKey() {
 function applyStatus(r) {
   settings = { inline_popup: r.inline_popup !== false, launch_auto: !!r.launch_auto };
   chrome.storage.local.set({ launchAuto: settings.launch_auto });
+  setLang(r.lang);
   maybeReload(r.version);
   setState(r.paired === false ? 'not_paired' : r.state || 'locked');
 }
@@ -179,7 +198,7 @@ async function pair() {
 }
 
 async function launch() {
-  const r = await raw('launch', {}, 40000);
+  const r = await raw('launch', { lang }, 40000);
   helloPromise = null;
   await hello();
   return r;
@@ -223,6 +242,7 @@ async function match(url) {
 }
 
 async function setBadge(tabId, url) {
+  await langLoaded;
   const grey = state === 'not_running' || state === 'not_installed' || state === 'disabled';
   try {
     await chrome.action.setIcon({ tabId, path: grey ? GREY_ICONS : ICONS });
@@ -233,18 +253,18 @@ async function setBadge(tabId, url) {
   if (state === 'locked') {
     text = '•';
     color = '#B45309';
-    title = 'Perecix Safe – zárolva';
+    title = tr('Perecix Safe – zárolva', 'Perecix Safe – locked');
   } else if (grey) {
-    title = state === 'not_installed' || state === 'disabled' ? 'Perecix Safe – kapcsold be a Böngésző beállítást az appban' : 'Perecix Safe – az app nem fut';
+    title = state === 'not_installed' || state === 'disabled' ? tr('Perecix Safe – kapcsold be a Böngésző beállítást az appban', 'Perecix Safe – turn on the Browser setting in the app') : tr('Perecix Safe – az app nem fut', 'Perecix Safe – the app is not running');
   } else if (state === 'not_paired') {
     text = '?';
     color = '#B45309';
-    title = 'Perecix Safe – párosítás szükséges';
+    title = tr('Perecix Safe – párosítás szükséges', 'Perecix Safe – pairing needed');
   } else if (state === 'unlocked' && SITE_RE.test(url || '')) {
     const m = await match(url);
     if (m.entries.length) {
       text = String(m.entries.length);
-      title = `Perecix Safe – ${m.entries.length} bejegyzés illik erre az oldalra`;
+      title = tr(`Perecix Safe – ${m.entries.length} bejegyzés illik erre az oldalra`, `Perecix Safe – ${m.entries.length} matching ${m.entries.length === 1 ? 'entry' : 'entries'} for this site`);
     }
   }
   try {

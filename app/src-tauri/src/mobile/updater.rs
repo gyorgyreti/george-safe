@@ -36,10 +36,10 @@ pub async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
         .send()
         .await
         .and_then(|r| r.error_for_status())
-        .map_err(|e| format!("A frissítés nem ellenőrizhető: {e}"))?
+        .map_err(|e| trf!("A frissítés nem ellenőrizhető: {e}", "Can't check for updates: {e}"))?
         .json()
         .await
-        .map_err(|e| format!("A frissítés nem ellenőrizhető: {e}"))?;
+        .map_err(|e| trf!("A frissítés nem ellenőrizhető: {e}", "Can't check for updates: {e}"))?;
     let version = body.get("version").and_then(|v| v.as_str()).unwrap_or("").trim_start_matches('v').to_string();
     let out = (!version.is_empty() && newer(&version, &current)).then(|| UpdateInfo {
         version,
@@ -62,13 +62,13 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let info = match pending(&app) {
         Some(i) => i,
-        None => check(&app).await?.ok_or("Nincs elérhető frissítés.")?,
+        None => check(&app).await?.ok_or(tr!("Nincs elérhető frissítés.", "No update is available."))?,
     };
     let url = format!(
         "https://github.com/gyorgyreti/perecix-safe/releases/download/v{0}/perecix-safe-{0}.apk",
         info.version
     );
-    app.opener().open_url(url, None::<&str>).map_err(|e| format!("A böngésző nem nyitható meg: {e}"))
+    app.opener().open_url(url, None::<&str>).map_err(|e| trf!("A böngésző nem nyitható meg: {e}", "Can't open the browser: {e}"))
 }
 
 pub fn spawn(app: AppHandle) {

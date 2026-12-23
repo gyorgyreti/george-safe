@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { tr, isHu } from './i18n';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 /** Telefonon (Android) fut-e: ott nincs fül, panel, böngészőhíd és automatikus indítás. */
@@ -168,6 +169,7 @@ export interface LocalSettings {
   hide_from_capture: boolean;
   autostart: boolean;
   theme: 'light' | 'dark' | 'system';
+  language: 'system' | 'hu' | 'en';
   browser_enabled: boolean;
   browser_inline_popup: boolean;
   browser_launch_auto: boolean;
@@ -303,6 +305,11 @@ export function errText(e: unknown): string {
   return String(e);
 }
 
+/** A gyors feloldás megszakítása vagy a mesterjelszó választása nem hiba (biometric.rs). */
+export function isCancelled(message: string): boolean {
+  return ['Megszakítva.', 'Cancelled.', 'Mesterjelszó választva.', 'Master password chosen.'].includes(message);
+}
+
 let lastActivity = 0;
 export function noteActivity() {
   const now = Date.now();
@@ -328,18 +335,19 @@ export function initial(title: string): string {
 export function fmtDate(ms: number): string {
   if (!ms) return '';
   const d = new Date(ms);
+  if (!isHu) return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   return `${d.getFullYear()}. ${String(d.getMonth() + 1).padStart(2, '0')}. ${String(d.getDate()).padStart(2, '0')}.`;
 }
 
 export function fmtAgo(ms: number): string {
-  if (!ms) return 'még nem';
+  if (!ms) return tr('még nem', 'not yet');
   const s = Math.round((Date.now() - ms) / 1000);
-  if (s < 10) return 'épp most';
-  if (s < 60) return `${s} mp-e`;
+  if (s < 10) return tr('épp most', 'just now');
+  if (s < 60) return tr(`${s} mp-e`, `${s} s ago`);
   const m = Math.round(s / 60);
-  if (m < 60) return `${m} perce`;
+  if (m < 60) return tr(`${m} perce`, `${m} min ago`);
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} órája`;
+  if (h < 24) return tr(`${h} órája`, `${h} h ago`);
   return fmtDate(ms);
 }
 

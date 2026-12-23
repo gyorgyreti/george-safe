@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, on, fmtAgo, isMobile, type Status, type Counts } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
@@ -138,17 +139,17 @@
 
   const title = $derived(
     isList && editing
-      ? editing === 'new' ? 'Új bejegyzés' : 'Szerkesztés'
+      ? editing === 'new' ? tr('Új bejegyzés', 'New entry') : tr('Szerkesztés', 'Edit')
       : route === 'audit'
-        ? 'Biztonsági ellenőrzés'
+        ? tr('Biztonsági ellenőrzés', 'Security check')
         : route === 'generator'
-          ? 'Jelszógenerátor'
+          ? tr('Jelszógenerátor', 'Password generator')
           : route.startsWith('settings')
-            ? 'Beállítások'
+            ? tr('Beállítások', 'Settings')
             : view === 'favorites'
-              ? 'Kedvencek'
+              ? tr('Kedvencek', 'Favorites')
               : view === 'tab'
-                ? 'A fülön'
+                ? tr('A fülön', 'On the tab')
                 : view.startsWith('tag:')
                   ? `#${view.slice(4)}`
                   : 'Perecix Safe',
@@ -156,14 +157,14 @@
 
   const syncText = $derived(
     !status.sync.signed_in
-      ? 'Szinkron kikapcsolva'
+      ? tr('Szinkron kikapcsolva', 'Sync is off')
       : status.sync.state === 'syncing'
-        ? 'Szinkronizálás…'
+        ? tr('Szinkronizálás…', 'Syncing…')
         : status.sync.state === 'rekey'
-          ? 'Új mesterjelszó szükséges'
+          ? tr('Új mesterjelszó szükséges', 'New master password needed')
           : status.sync.state === 'error' || status.sync.state === 'conflict'
-          ? 'Szinkronhiba – részletek a beállításokban'
-          : `Szinkronizálva ${fmtAgo(status.sync.last_sync)} · Google`,
+          ? tr('Szinkronhiba – részletek a beállításokban', 'Sync error – see settings for details')
+          : tr(`Szinkronizálva ${fmtAgo(status.sync.last_sync)} · Google`, `Synced ${fmtAgo(status.sync.last_sync)} · Google`),
   );
 </script>
 
@@ -172,43 +173,43 @@
   {#if narrow}
     <header class="topbar">
       {#if isList && (editing || selected)}
-        <button class="ib" aria-label="Vissza" onclick={back}><Icon name="back" size={20} /></button>
+        <button class="ib" aria-label={tr('Vissza', 'Back')} onclick={back}><Icon name="back" size={20} /></button>
       {:else}
-        <button class="ib" aria-label="Menü" onclick={() => (drawer = true)}><Icon name="menu" size={20} /></button>
+        <button class="ib" aria-label={tr('Menü', 'Menu')} onclick={() => (drawer = true)}><Icon name="menu" size={20} /></button>
       {/if}
       <div class="ttl">{title}</div>
-      <button class="ib" aria-label="Zárolás" onclick={() => api.lock()}><Icon name="lock" size={18} /></button>
+      <button class="ib" aria-label={tr('Zárolás', 'Lock')} onclick={() => api.lock()}><Icon name="lock" size={18} /></button>
     </header>
-    {#if drawer}<button class="scrim" aria-label="Menü bezárása" onclick={() => (drawer = false)}></button>{/if}
+    {#if drawer}<button class="scrim" aria-label={tr('Menü bezárása', 'Close menu')} onclick={() => (drawer = false)}></button>{/if}
   {/if}
-  <nav aria-label="Nézetek" class:open={drawer}>
+  <nav aria-label={tr('Nézetek', 'Views')} class:open={drawer}>
     <div class="brand"><Logo /></div>
-    <button class="nav" class:active={view === 'all'} onclick={() => go('all')}><Icon name="grid" />Minden elem<span>{counts?.all ?? ''}</span></button>
-    <button class="nav" class:active={view === 'favorites'} onclick={() => go('favorites')}><Icon name="star" />Kedvencek<span>{counts?.favorites ?? ''}</span></button>
-    <button class="nav" class:active={view === 'tab'} onclick={() => go('tab')}><Icon name="tab" />A fülön<span>{counts?.tab ?? ''}</span></button>
+    <button class="nav" class:active={view === 'all'} onclick={() => go('all')}><Icon name="grid" />{tr('Minden elem', 'All items')}<span>{counts?.all ?? ''}</span></button>
+    <button class="nav" class:active={view === 'favorites'} onclick={() => go('favorites')}><Icon name="star" />{tr('Kedvencek', 'Favorites')}<span>{counts?.favorites ?? ''}</span></button>
+    <button class="nav" class:active={view === 'tab'} onclick={() => go('tab')}><Icon name="tab" />{tr('A fülön', 'On the tab')}<span>{counts?.tab ?? ''}</span></button>
     {#if counts?.tags.length}
-      <div class="sec">Címkék</div>
+      <div class="sec">{tr('Címkék', 'Tags')}</div>
       {#each counts.tags as [t, n]}
         <button class="nav" class:active={view === `tag:${t}`} onclick={() => go(`tag:${t}`)}><Icon name="tag" />#{t}<span>{n}</span></button>
       {/each}
     {/if}
-    <div class="sec">Eszközök</div>
-    <button class="nav" class:active={route === 'audit'} onclick={() => go('audit')}><Icon name="shield" />Biztonsági ellenőrzés{#if counts?.findings}<span class="warn">{counts.findings}</span>{/if}</button>
-    <button class="nav" class:active={route === 'generator'} onclick={() => go('generator')}><Icon name="dice" />Jelszógenerátor</button>
+    <div class="sec">{tr('Eszközök', 'Tools')}</div>
+    <button class="nav" class:active={route === 'audit'} onclick={() => go('audit')}><Icon name="shield" />{tr('Biztonsági ellenőrzés', 'Security check')}{#if counts?.findings}<span class="warn">{counts.findings}</span>{/if}</button>
+    <button class="nav" class:active={route === 'generator'} onclick={() => go('generator')}><Icon name="dice" />{tr('Jelszógenerátor', 'Password generator')}</button>
     <div class="grow"></div>
     <div class="sync" title={status.sync.error || ''}><Icon name="cloud" size={14} />{syncText}</div>
-    {#if !isMobile}<button class="nav" onclick={locate} title={locateMsg}><Icon name="tab" />Hol a fül?</button>{/if}
+    {#if !isMobile}<button class="nav" onclick={locate} title={locateMsg}><Icon name="tab" />{tr('Hol a fül?', 'Where is the tab?')}</button>{/if}
     {#if locateMsg}<div class="locate" role="status">{locateMsg}</div>{/if}
-    <button class="nav" class:active={route.startsWith('settings')} onclick={() => go('settings')}><Icon name="settings" />Beállítások</button>
-    <button class="nav" onclick={() => api.lock()}><Icon name="lock" />Zárolás</button>
+    <button class="nav" class:active={route.startsWith('settings')} onclick={() => go('settings')}><Icon name="settings" />{tr('Beállítások', 'Settings')}</button>
+    <button class="nav" onclick={() => api.lock()}><Icon name="lock" />{tr('Zárolás', 'Lock')}</button>
   </nav>
 
   {#if status.sync.state === 'rekey'}
     <form class="rekey" onsubmit={rekey}>
-      <strong>A mesterjelszó egy másik gépen megváltozott.</strong>
-      <span>Add meg az új mesterjelszót a szinkron folytatásához. Az itteni, még fel nem töltött változások megmaradnak.</span>
-      <input type="password" bind:value={rekeyPw} placeholder="Új mesterjelszó" aria-label="Új mesterjelszó" autocomplete="current-password" />
-      <button class="btn primary" disabled={rekeyBusy || !rekeyPw}>{rekeyBusy ? 'Folyamatban…' : 'Folytatás'}</button>
+      <strong>{tr('A mesterjelszó egy másik gépen megváltozott.', 'The master password was changed on another device.')}</strong>
+      <span>{tr('Add meg az új mesterjelszót a szinkron folytatásához. Az itteni, még fel nem töltött változások megmaradnak.', 'Enter the new master password to continue syncing. Changes made here that are not uploaded yet are kept.')}</span>
+      <input type="password" bind:value={rekeyPw} placeholder={tr('Új mesterjelszó', 'New master password')} aria-label={tr('Új mesterjelszó', 'New master password')} autocomplete="current-password" />
+      <button class="btn primary" disabled={rekeyBusy || !rekeyPw}>{rekeyBusy ? tr('Folyamatban…', 'In progress…') : tr('Folytatás', 'Continue')}</button>
       {#if rekeyErr}<span class="error">{rekeyErr}</span>{/if}
     </form>
   {/if}
@@ -232,8 +233,8 @@
         {/key}
       {:else}
         <div class="placeholder">
-          <p>Válassz egy bejegyzést, vagy hozz létre újat.</p>
-          <button class="btn primary" onclick={() => (editing = 'new')}><Icon name="plus" />Új bejegyzés</button>
+          <p>{tr('Válassz egy bejegyzést, vagy hozz létre újat.', 'Select an entry or create a new one.')}</p>
+          <button class="btn primary" onclick={() => (editing = 'new')}><Icon name="plus" />{tr('Új bejegyzés', 'New entry')}</button>
         </div>
       {/if}
     </main>

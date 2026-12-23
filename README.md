@@ -6,6 +6,11 @@ mellett egy másolás gombbal; ha elviszed az egeret, bezárul. A szerkesztés �
 külön ablakban vannak. Az adatok titkosítva, a saját Google Drive-od rejtett mappáján keresztül
 szinkronizálódnak a gépeid között.
 
+*In English:* Perecix Safe is an always-at-hand password manager for Windows, macOS and Android. It keeps an
+encrypted vault, syncs it through a hidden folder of your own Google Drive, and fills in passwords in Chrome.
+Download it from the [latest release](https://github.com/gyorgyreti/perecix-safe/releases/latest). The app is available
+in English and Hungarian.
+
 A program korábbi neve George Safe volt; a meglévő telepítések a beépített frissítővel állnak át (lásd
 *Ami a régi nevén maradt*).
 
@@ -51,6 +56,15 @@ A frissítés aláírt: a program csak a saját aláírókulccsal készült fris
    áthelyezhető, hosszan nyomva kikapcsol.
 5. **Ujjlenyomatos feloldás:** Beállítások › Biztonság › Gyors feloldás.
 6. Új verziónál az app jelez; a „Letöltés” után az új APK a régire települ, az adatok megmaradnak.
+
+## Nyelv
+
+A program magyarul és angolul tud: magyar rendszeren magyarul, minden máson angolul indul. Átváltani a
+**Beállítások › Általános › Nyelv** alatt lehet, ez gépenként külön beállítás. Ahol a 0.8.0 előtt már használták, ott
+magyar marad. A böngészőbővítmény az app nyelvét követi, a telepítő a Windowsét.
+
+Fejlesztéskor minden felhasználói szöveg a két nyelven egymás mellett áll a kódban: `tr!`/`trf!` a Rustban
+(`crates/vault-core/src/lang.rs`), `tr('magyar', 'English')` a felületen (`app/src/lib/i18n.ts`) és a bővítményben.
 
 ## Használat
 
