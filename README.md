@@ -118,6 +118,18 @@ párosítást az appban. Az app frissítésekor a bővítmény is frissül.
 - A bővítmény a listához csak megnevezést és felhasználónevet kap; jelszót csak kitöltéskor, csak az oldalra
   illő bejegyzésre, és az egyezést az app is ellenőrzi.
 
+**Kulcsok:** új bejegyzésnél a *Jelszó* mellett a *Kulcsok* típus is választható, aláíró kulcsokhoz, tokenekhez
+és más titkokhoz.
+
+- Kulcs-érték párok; az érték több soros is lehet (legfeljebb 64 KB), vagy egy fájl (legfeljebb 256 KB, például
+  Android keystore). Együtt legfeljebb 3 MB, mert a széf minden változáskor egyben töltődik fel.
+- Másoláskor a szöveges fájl szövege, a bináris fájl base64 alakja kerül a vágólapra; a **Fájlba…** gomb az eredeti
+  bájtokat menti ki, titkosítatlanul.
+- A lecserélt és törölt értékek a *Korábbi értékek* között maradnak (bejegyzésenként legfeljebb 20).
+- Nem kerül a fülre, a böngészőbővítménybe és a CSV-exportba.
+- A típust nem ismerő régebbi verzió (0.8.2-ig) sima bejegyzésnek mutatja, rejtett mezőkkel. Ott ne szerkeszd: a
+  több soros érték sortörései elveszhetnek.
+
 **Tálcaikon** (Windowson az óra mellett, macOS-en a menüsorban): kattintás – szerkesztő; jobb klikk –
 panel, zárolás, fül megjelenítése/elrejtése, fül helyének visszaállítása, kilépés. Az ablak bezárásakor a
 program a háttérben fut tovább.

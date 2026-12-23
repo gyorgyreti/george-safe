@@ -534,3 +534,172 @@ fn george_safe_vault_still_opens() {
         assert_eq!(v.data.entries[0].password, "Jelszó!1");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Kulcsok típus
+// ---------------------------------------------------------------------------
+
+fn field(name: &str, value: &str) -> CustomField {
+    CustomField { name: name.into(), value: value.into(), hidden: true }
+}
+
+fn keys_entry(fields: &[(&str, &str)]) -> Entry {
+    let mut e = Entry::new("Kulcsok");
+    e.kind = keys::KIND.into();
+    e.custom_fields = fields.iter().map(|(n, v)| field(n, v)).collect();
+    e
+}
+
+/// Amit a típust nem ismerő (0.8.2-es vagy régebbi) verzió mentés után meghagy.
+fn as_old_version(d: &VaultData) -> VaultData {
+    let mut v = serde_json::to_value(d).unwrap();
+    for e in v["entries"].as_array_mut().unwrap() {
+        let o = e.as_object_mut().unwrap();
+        o.remove("kind");
+        o.remove("field_history");
+    }
+    serde_json::from_value(v).unwrap()
+}
+
+const PEM: &str = "-----BEGIN PRIVATE KEY-----\nMIIabc+/=\r\nxyz\n-----END PRIVATE KEY-----\n";
+
+#[test]
+fn keys_survive_save_and_open() {
+    let mut v = Vault::create("pw", kdf()).unwrap();
+    let file = keys::encode_file("kiadás; 1%.jks", &[0, 255, 1, 2]);
+    v.data.upsert(keys_entry(&[("PEM", PEM), ("KEYSTORE", &file)]));
+    let v2 = Vault::open(&v.to_bytes().unwrap(), "pw").unwrap();
+    let e = &v2.data.entries[0];
+    assert!(e.is_keys());
+    assert_eq!(e.custom_fields[0].value, PEM);
+    let f = keys::parse_file(&e.custom_fields[1].value).unwrap();
+    assert_eq!(f.name, "kiadás; 1%.jks");
+    assert_eq!(f.bytes.as_slice(), [0, 255, 1, 2]);
+}
+
+#[test]
+fn key_display_and_export() {
+    assert_eq!(keys::display(PEM), PEM);
+    assert_eq!(keys::display(&keys::encode_file("a.pem", PEM.as_bytes())), PEM);
+    assert_eq!(keys::display(&keys::encode_file("a.jks", &[0, 255])), "AP8=");
+    let f = keys::export("A/B", PEM);
+    assert_eq!((f.name.as_str(), f.bytes.as_slice()), ("A_B.txt", PEM.as_bytes()));
+    assert_eq!(keys::export("A", &keys::encode_file("a.jks", &[0, 255])).bytes.as_slice(), [0, 255]);
+    assert!(keys::parse_file("data:text/plain;base64,QQ==").is_none());
+}
+
+#[test]
+fn key_fields_are_checked() {
+    let ok = keys::normalize(vec![field(" A ", PEM), field("", "")]).unwrap();
+    assert_eq!(ok, vec![field("A", PEM)]);
+    assert!(keys::normalize(vec![field("", "x")]).is_err());
+    assert!(keys::normalize(vec![field("A", "x"), field("A ", "y")]).is_err());
+    assert!(keys::normalize(vec![field("A", &"x".repeat(keys::MAX_TEXT))]).is_ok());
+    assert!(keys::normalize(vec![field("A", &"x".repeat(keys::MAX_TEXT + 1))]).is_err());
+    assert!(keys::normalize(vec![field("A", &keys::encode_file("a", &vec![0; keys::MAX_FILE]))]).is_ok());
+    assert!(keys::normalize(vec![field("A", &keys::encode_file("a", &vec![0; keys::MAX_FILE + 1]))]).is_err());
+}
+
+#[test]
+fn keys_total_is_limited() {
+    let mut d = VaultData::default();
+    let big = "x".repeat(keys::MAX_TOTAL - 10);
+    let id = d.upsert(keys_entry(&[("A", &big)])).id.clone();
+    assert!(keys::check_total(&d, &keys_entry(&[("B", "12345678901")])).is_err());
+    assert!(keys::check_total(&d, &keys_entry(&[("B", "1234567890")])).is_ok());
+    // A saját régi változata nem számít bele.
+    assert!(keys::check_total(&d, d.get(&id).unwrap()).is_ok());
+}
+
+#[test]
+fn replaced_and_deleted_keys_go_to_history() {
+    let mut d = VaultData::default();
+    let id = d.upsert(keys_entry(&[("A", "egy"), ("B", "ketto"), ("C", "harom")])).id.clone();
+    let mut e = d.get(&id).unwrap().clone();
+    // A lecserélve, B átnevezve, C törölve.
+    e.custom_fields = vec![field("A", "uj"), field("B2", "ketto")];
+    d.upsert(e);
+    let h = &d.get(&id).unwrap().field_history;
+    let got: Vec<_> = h.iter().map(|h| (h.name.as_str(), h.value.as_str())).collect();
+    assert_eq!(got, [("A", "egy"), ("C", "harom")]);
+}
+
+#[test]
+fn key_history_keeps_latest_of_each_name() {
+    let mut e = keys_entry(&[("A", "most")]);
+    let big = |c: &str| c.repeat(keys::HISTORY_BYTES);
+    keys::keep_replaced(&mut e, &[field("A", &big("1"))], 1);
+    keys::keep_replaced(&mut e, &[field("A", &big("2"))], 2);
+    keys::keep_replaced(&mut e, &[field("B", &big("3"))], 3);
+    let got: Vec<_> = e.field_history.iter().map(|h| (h.name.as_str(), h.replaced)).collect();
+    assert_eq!(got, [("B", 3), ("A", 2)]);
+}
+
+#[test]
+fn merge_conflict_keeps_both_keys() {
+    let mut a = VaultData::default();
+    let id = a.upsert(keys_entry(&[("A", "alap")])).id.clone();
+    let mut b = a.clone();
+    let edit = |d: &mut VaultData, v: &str, t: i64| {
+        let mut e = d.get(&id).unwrap().clone();
+        e.custom_fields[0].value = v.into();
+        d.upsert(e);
+        d.entries[0].modified = t;
+    };
+    let t = now_ms();
+    edit(&mut a, "egyik", t + 1);
+    edit(&mut b, "masik", t + 2);
+    let (m, stats) = merge::merge(&a, &b);
+    assert_eq!(stats.conflicts, 1);
+    assert_eq!(m.entries[0].custom_fields[0].value, "masik");
+    assert!(m.entries[0].field_history.iter().any(|h| h.value == "egyik"));
+    assert!(m.entries[0].field_history.iter().any(|h| h.value == "alap"));
+    // A másik gép ugyanerre jut, és onnantól nincs több változás.
+    let (m2, _) = merge::merge(&b, &a);
+    assert_eq!(m.entries, m2.entries);
+    assert_eq!(merge::merge(&m, &m2).0.entries, m.entries);
+}
+
+#[test]
+fn old_version_does_not_lose_keys() {
+    let mut new = VaultData::default();
+    let file = keys::encode_file("a.jks", &[0, 255]);
+    let id = new.upsert(keys_entry(&[("A", "regi"), ("F", &file)])).id.clone();
+    let mut e = new.get(&id).unwrap().clone();
+    e.custom_fields[0].value = PEM.into();
+    new.upsert(e);
+
+    // A régi verzió csak továbbadta: a jelölés és az előzmény visszakerül, mindkét irányban.
+    let old = as_old_version(&new);
+    assert!(!old.entries[0].is_keys());
+    assert_eq!(old.entries[0].custom_fields, new.entries[0].custom_fields);
+    assert_eq!(merge::merge(&new, &old).0.entries, new.entries);
+    assert_eq!(merge::merge(&old, &new).0.entries, new.entries);
+
+    // A régi verzióban szerkesztették: az ottani érték nyer, a típus és az előző érték megmarad.
+    let mut old = old;
+    let mut e = old.get(&id).unwrap().clone();
+    e.custom_fields[0].value = "ott irtak at".into();
+    old.upsert(e);
+    old.entries[0].modified = new.entries[0].modified + 1;
+    let (m, _) = merge::merge(&new, &old);
+    let e = &m.entries[0];
+    assert!(e.is_keys());
+    assert_eq!(e.custom_fields[0].value, "ott irtak at");
+    assert_eq!(keys::parse_file(&e.custom_fields[1].value).unwrap().bytes.as_slice(), [0, 255]);
+    assert!(e.field_history.iter().any(|h| h.value == PEM));
+    assert!(e.field_history.iter().any(|h| h.value == "regi"));
+}
+
+#[test]
+fn keys_stay_out_of_autofill_and_csv() {
+    let mut d = VaultData::default();
+    let mut e = keys_entry(&[("SIGNING_KEY", "titkos-ertek")]);
+    e.urls = vec!["valami.hu".into()];
+    d.upsert(e);
+    assert!(autofill::find(&d, "https://valami.hu/").is_empty());
+    assert_eq!(export_csv(&d).lines().count(), 1);
+    // A kulcs neve kereshető, az értéke nem.
+    assert!(d.entries[0].matches("signing_key"));
+    assert!(!d.entries[0].matches("titkos-ertek"));
+}

@@ -100,7 +100,7 @@
   }
 
   const view = $derived(isListRoute(route) ? route || 'all' : '');
-  const isList = $derived(!route || route === 'all' || route === 'favorites' || route === 'tab' || route.startsWith('tag:'));
+  const isList = $derived(!route || route === 'all' || route === 'keys' || route === 'favorites' || route === 'tab' || route.startsWith('tag:'));
 
   async function refreshCounts() {
     try {
@@ -117,7 +117,7 @@
     if (!isListRoute(r)) selected = null;
   }
   function isListRoute(r: string) {
-    return !r || r === 'all' || r === 'favorites' || r === 'tab' || r.startsWith('tag:');
+    return !r || r === 'all' || r === 'keys' || r === 'favorites' || r === 'tab' || r.startsWith('tag:');
   }
 
   function openEntry(id: string) {
@@ -146,6 +146,8 @@
           ? tr('Jelszógenerátor', 'Password generator')
           : route.startsWith('settings')
             ? tr('Beállítások', 'Settings')
+            : view === 'keys'
+              ? tr('Kulcsok', 'Keys')
             : view === 'favorites'
               ? tr('Kedvencek', 'Favorites')
               : view === 'tab'
@@ -185,6 +187,7 @@
   <nav aria-label={tr('Nézetek', 'Views')} class:open={drawer}>
     <div class="brand"><Logo /></div>
     <button class="nav" class:active={view === 'all'} onclick={() => go('all')}><Icon name="grid" />{tr('Minden elem', 'All items')}<span>{counts?.all ?? ''}</span></button>
+    <button class="nav" class:active={view === 'keys'} onclick={() => go('keys')}><Icon name="key" />{tr('Kulcsok', 'Keys')}<span>{counts?.keys ?? ''}</span></button>
     <button class="nav" class:active={view === 'favorites'} onclick={() => go('favorites')}><Icon name="star" />{tr('Kedvencek', 'Favorites')}<span>{counts?.favorites ?? ''}</span></button>
     <button class="nav" class:active={view === 'tab'} onclick={() => go('tab')}><Icon name="tab" />{tr('A fülön', 'On the tab')}<span>{counts?.tab ?? ''}</span></button>
     {#if counts?.tags.length}
@@ -223,6 +226,7 @@
           <EntryForm
             id={editing === 'new' ? null : editing}
             url={editing === 'new' ? newUrl : ''}
+            newKind={view === 'keys' ? 'keys' : ''}
             onSaved={(id) => ((editing = null), (newUrl = ''), (selected = id))}
             onCancel={() => ((editing = null), (newUrl = ''))}
           />

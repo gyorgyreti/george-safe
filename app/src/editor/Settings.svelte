@@ -301,7 +301,7 @@
   async function doExport(kind: 'backup' | 'csv') {
     if (kind === 'csv') {
       const { ask } = await import('@tauri-apps/plugin-dialog');
-      const ok = await ask(tr('A CSV-fájlban minden jelszó titkosítatlanul, olvasható szövegként lesz. Csak akkor mentsd, ha tényleg szükséged van rá, és utána töröld.', 'The CSV file will contain every password unencrypted, as readable text. Save it only if you really need it, and delete it afterwards.'), {
+      const ok = await ask(tr('A CSV-fájlban minden jelszó titkosítatlanul, olvasható szövegként lesz. Csak akkor mentsd, ha tényleg szükséged van rá, és utána töröld. A Kulcsok típusú elemek nem kerülnek bele.', 'The CSV file will contain every password unencrypted, as readable text. Save it only if you really need it, and delete it afterwards. Items of the Keys type are not included.'), {
         title: tr('Titkosítatlan export', 'Unencrypted export'),
         kind: 'warning',
         okLabel: tr('Megértettem, mentés', 'I understand, save'),

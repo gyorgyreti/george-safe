@@ -31,6 +31,15 @@ pub struct HistoryItem {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Zeroize)]
 #[serde(default)]
+pub struct FieldHistoryItem {
+    pub name: String,
+    pub value: String,
+    /// Mikor cserélték le vagy törölték ezt az értéket (ms)
+    pub replaced: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Zeroize)]
+#[serde(default)]
 pub struct Entry {
     pub id: String,
     pub title: String,
@@ -64,6 +73,10 @@ pub struct Entry {
     pub autofill: bool,
     /// Kitöltés után el is küldi az űrlapot (csak az autofill mellett).
     pub autologin: bool,
+    /// Típus: üres = jelszó, „keys” = kulcsok (lásd `keys`). Létrehozás után nem változik.
+    pub kind: String,
+    /// A kulcsok típusnál a `custom_fields` lecserélt és törölt értékei
+    pub field_history: Vec<FieldHistoryItem>,
 }
 
 impl Entry {
@@ -83,18 +96,25 @@ impl Entry {
         self.deleted > 0
     }
 
+    pub fn is_keys(&self) -> bool {
+        self.kind == crate::keys::KIND
+    }
+
     pub fn matches(&self, query: &str) -> bool {
         let q = query.trim().to_lowercase();
         if q.is_empty() {
             return true;
         }
+        // A kulcsok neve kereshető, az értékük nem.
+        let names: Vec<&str> = if self.is_keys() { self.custom_fields.iter().map(|f| f.name.as_str()).collect() } else { vec![] };
         let hay = format!(
-            "{} {} {} {} {}",
+            "{} {} {} {} {} {}",
             self.title,
             self.username,
             self.urls.join(" "),
             self.tags.join(" "),
-            self.notes
+            self.notes,
+            names.join(" ")
         )
         .to_lowercase();
         q.split_whitespace().all(|w| hay.contains(w))
@@ -201,6 +221,9 @@ impl VaultData {
                         entry.history.truncate(HISTORY_LIMIT);
                     }
                     entry.password_changed = now;
+                }
+                if entry.is_keys() {
+                    crate::keys::keep_replaced(&mut entry, &old.custom_fields, now);
                 }
                 entry.created = old.created;
                 self.entries[i] = entry;

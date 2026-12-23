@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use vault_core::crypto::KdfParams;
-use vault_core::{audit, generator, totp, CustomField, Entry, GeneratorSettings, SharedSettings, Vault};
+use vault_core::{audit, generator, keys, totp, Entry, GeneratorSettings, SharedSettings, Vault};
 
 use crate::settings::LocalSettings;
 use crate::state::{persist, AppState};
@@ -283,6 +283,10 @@ pub struct Summary {
     pub modified: i64,
     pub deleted: i64,
     pub last_used: i64,
+    /// „keys”: kulcsok; üres: jelszó
+    pub kind: String,
+    /// A kulcsok neve (érték nélkül), csak a kulcsok típusnál
+    pub key_names: Vec<String>,
 }
 
 fn summary(e: &Entry) -> Summary {
@@ -300,6 +304,8 @@ fn summary(e: &Entry) -> Summary {
         modified: e.modified,
         deleted: e.deleted,
         last_used: e.last_used,
+        kind: e.kind.clone(),
+        key_names: if e.is_keys() { e.custom_fields.iter().map(|f| f.name.clone()).collect() } else { vec![] },
     }
 }
 
@@ -310,7 +316,7 @@ pub(crate) fn with_vault<T>(st: &AppState, f: impl FnOnce(&mut Vault) -> Res<T>)
     f(v)
 }
 
-/// view: all | favorites | tab | trash | tag:<név>
+/// view: all | keys | favorites | tab | trash | tag:<név>
 #[tauri::command]
 pub fn list_entries(st: State<AppState>, view: String, query: String) -> Res<Vec<Summary>> {
     with_vault(&st, |v| {
@@ -323,6 +329,7 @@ pub fn list_entries(st: State<AppState>, view: String, query: String) -> Res<Vec
                 .filter(|e| if view == "trash" { e.in_trash() } else { !e.in_trash() })
                 .filter(|e| match view.as_str() {
                     "favorites" => e.favorite,
+                    "keys" => e.is_keys(),
                     v if v.starts_with("tag:") => e.tags.iter().any(|t| t == &v[4..]),
                     _ => true,
                 })
@@ -340,6 +347,7 @@ pub fn list_entries(st: State<AppState>, view: String, query: String) -> Res<Vec
 #[derive(Serialize)]
 pub struct Counts {
     pub all: usize,
+    pub keys: usize,
     pub favorites: usize,
     pub tab: usize,
     pub trash: usize,
@@ -354,6 +362,7 @@ pub fn counts(st: State<AppState>) -> Res<Counts> {
         let now = vault_core::now_ms();
         Ok(Counts {
             all: d.active().count(),
+            keys: d.active().filter(|e| e.is_keys()).count(),
             favorites: d.active().filter(|e| e.favorite).count(),
             tab: d.active().filter(|e| e.on_tab).count(),
             trash: d.entries.iter().filter(|e| e.in_trash()).count(),
@@ -364,7 +373,36 @@ pub fn counts(st: State<AppState>) -> Res<Counts> {
 }
 
 #[derive(Serialize)]
+pub struct DetailField {
+    pub name: String,
+    pub value: String,
+    pub hidden: bool,
+    /// Fájlnál az eredeti neve, különben üres
+    pub file: String,
+    /// Fájlnál a mérete bájtban
+    pub size: usize,
+}
+
+fn detail_field(name: &str, value: &str, hidden: bool) -> DetailField {
+    let file = keys::parse_file(value);
+    DetailField {
+        name: name.into(),
+        value: if hidden { String::new() } else { value.into() },
+        hidden,
+        size: file.as_ref().map(|f| f.bytes.len()).unwrap_or(0),
+        file: file.map(|f| f.name).unwrap_or_default(),
+    }
+}
+
+#[derive(Serialize)]
+pub struct DetailFieldHistory {
+    pub field: DetailField,
+    pub replaced: i64,
+}
+
+#[derive(Serialize)]
 pub struct Detail {
+    pub kind: String,
     pub id: String,
     pub title: String,
     pub username: String,
@@ -379,7 +417,8 @@ pub struct Detail {
     pub on_tab: bool,
     pub color: String,
     /// A rejtett mezők értéke üres; a reveal_field adja vissza.
-    pub custom_fields: Vec<CustomField>,
+    pub custom_fields: Vec<DetailField>,
+    pub field_history: Vec<DetailFieldHistory>,
     pub expires: String,
     pub created: i64,
     pub modified: i64,
@@ -407,7 +446,9 @@ pub fn get_entry(st: State<AppState>, id: String) -> Res<Detail> {
             favorite: e.favorite,
             on_tab: e.on_tab,
             color: e.color.clone(),
-            custom_fields: e.custom_fields.iter().map(|f| CustomField { name: f.name.clone(), value: if f.hidden { String::new() } else { f.value.clone() }, hidden: f.hidden }).collect(),
+            kind: e.kind.clone(),
+            custom_fields: e.custom_fields.iter().map(|f| detail_field(&f.name, &f.value, f.hidden)).collect(),
+            field_history: e.field_history.iter().map(|h| DetailFieldHistory { field: detail_field(&h.name, &h.value, true), replaced: h.replaced }).collect(),
             expires: e.expires.clone(),
             created: e.created,
             modified: e.modified,
@@ -424,17 +465,31 @@ pub fn get_entry_for_edit(st: State<AppState>, id: String) -> Res<Entry> {
     with_vault(&st, |v| {
         let mut e = v.data.get(&id).cloned().ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
         e.history.clear();
+        e.field_history.clear();
         Ok(e)
     })
 }
 
-/// field: password | custom:<index> | history:<index>
+/// field: password | custom:<index> | history:<index> | fhistory:<index>
 #[tauri::command]
 pub fn reveal(st: State<AppState>, id: String, field: String) -> Res<String> {
     with_vault(&st, |v| {
         let e = v.data.get(&id).ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
         secret_field(e, &field)
     })
+}
+
+/// Egy egyedi mező vagy kulcselőzmény neve és tárolt értéke.
+fn stored_field<'a>(e: &'a Entry, field: &str) -> Res<(&'a str, &'a str)> {
+    let bad = || tr!("hibás mező", "invalid field").to_string();
+    let (list, i) = field.split_once(':').ok_or_else(bad)?;
+    let i: usize = i.parse().map_err(|_| bad())?;
+    match list {
+        "custom" => e.custom_fields.get(i).map(|f| (f.name.as_str(), f.value.as_str())),
+        "fhistory" => e.field_history.get(i).map(|h| (h.name.as_str(), h.value.as_str())),
+        _ => None,
+    }
+    .ok_or_else(bad)
 }
 
 fn secret_field(e: &Entry, field: &str) -> Res<String> {
@@ -444,7 +499,7 @@ fn secret_field(e: &Entry, field: &str) -> Res<String> {
         "username" => e.username.clone(),
         "url" => e.urls.first().cloned().unwrap_or_default(),
         "totp" => totp::current(&e.totp).map_err(err)?.code,
-        f if f.starts_with("custom:") => e.custom_fields.get(idx("custom:").ok_or(tr!("hibás mező", "invalid field"))?).map(|f| f.value.clone()).ok_or(tr!("hibás mező", "invalid field"))?,
+        f if f.starts_with("custom:") || f.starts_with("fhistory:") => keys::display(stored_field(e, f)?.1),
         f if f.starts_with("history:") => e.history.get(idx("history:").ok_or(tr!("hibás mező", "invalid field"))?).map(|h| h.password.clone()).ok_or(tr!("hibás mező", "invalid field"))?,
         _ => return Err(tr!("Ismeretlen mező.", "Unknown field.").into()),
     })
@@ -483,15 +538,35 @@ pub fn save_entry(app: AppHandle, input: SaveInput) -> Res<String> {
             t.dedup();
             t
         };
+        // A típus létrehozás után nem változik.
+        e.kind = match v.data.get(&e.id) {
+            Some(old) => old.kind.clone(),
+            None if e.is_keys() => keys::KIND.into(),
+            None => String::new(),
+        };
+        if e.is_keys() {
+            e.custom_fields = keys::normalize(std::mem::take(&mut e.custom_fields)).map_err(err)?;
+            e.on_tab = false;
+            e.autofill = false;
+            e.autologin = false;
+        }
         // Az előzményeket és a meglévő metaadatokat a mag kezeli; a felülettől jöttet nem bízzuk rá.
         if let Some(old) = v.data.get(&e.id) {
             e.history = old.history.clone();
+            e.field_history = old.field_history.clone();
+            if e.is_keys() {
+                keys::keep_replaced(&mut e, &old.custom_fields, vault_core::now_ms());
+            }
             e.deleted = old.deleted;
             e.last_used = old.last_used;
             e.password_changed = old.password_changed;
         } else {
             e.history.clear();
+            e.field_history.clear();
             e.id = String::new();
+        }
+        if e.is_keys() {
+            keys::check_total(&v.data, &e).map_err(err)?;
         }
         let was_on_tab = v.data.get(&e.id).map(|x| x.on_tab).unwrap_or(false);
         let id = v.data.upsert(e).id.clone();
@@ -514,6 +589,8 @@ pub fn set_flag(app: AppHandle, id: String, flag: String, value: bool) -> Res<()
         let mut e = v.data.get(&id).cloned().ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
         match flag.as_str() {
             "favorite" => e.favorite = value,
+            // A fülön jelszót lehet másolni, a kulcsoknak ott nincs mit mutatniuk.
+            "on_tab" if e.is_keys() && value => return Err(tr!("A kulcsok nem tehetők a fülre.", "Keys can't be shown on the tab.").into()),
             "on_tab" => e.on_tab = value,
             _ => return Err(tr!("Ismeretlen jelző.", "Unknown flag.").into()),
         }
@@ -573,7 +650,7 @@ pub fn set_tab_order(app: AppHandle, ids: Vec<String>) -> Res<()> {
     persist(&app)
 }
 
-/// Másolás a vágólapra. field: password | username | totp | url | custom:<i> | history:<i>
+/// Másolás a vágólapra. field: password | username | totp | url | custom:<i> | history:<i> | fhistory:<i>
 #[tauri::command]
 pub fn copy(app: AppHandle, id: String, field: String) -> Res<u32> {
     let st = app.state::<AppState>();
@@ -947,6 +1024,45 @@ pub async fn export(app: AppHandle, kind: String) -> Res<bool> {
         _ => Ok(vault_core::export_csv(&v.data).into_bytes()),
     })?;
     write_picked(&app, path, &bytes)?;
+    Ok(true)
+}
+
+/// Fájl a kulcsok közé (Rust oldali párbeszédablak). A tárolt alakját adja vissza, mentés nélkül.
+#[tauri::command]
+pub async fn key_file_pick(app: AppHandle) -> Res<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let st = app.state::<AppState>();
+    if !st.is_unlocked() {
+        return Err(tr!("A széf zárolva van.", "The vault is locked.").into());
+    }
+    let Some(path) = app.dialog().file().blocking_pick_file() else { return Ok(None) };
+    let bytes = read_picked(&app, &path, keys::MAX_FILE as u64, tr!("A fájl túl nagy (legfeljebb 256 KB).", "The file is too large (256 KB at most)."))?;
+    Ok(Some(keys::encode_file(&picked_name(&path), &bytes)))
+}
+
+/// Egy kulcs vagy régi értéke fájlba, titkosítatlanul. field: custom:<i> | fhistory:<i>
+#[tauri::command]
+pub async fn key_file_save(app: AppHandle, id: String, field: String) -> Res<bool> {
+    use tauri_plugin_dialog::DialogExt;
+    let st = app.state::<AppState>();
+    let file = with_vault(&st, |v| {
+        let e = v.data.get(&id).ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
+        let (name, value) = stored_field(e, &field)?;
+        Ok(keys::export(name, value))
+    })?;
+    let Some(path) = app.dialog().file().set_file_name(&file.name).blocking_save_file() else { return Ok(false) };
+    #[cfg(unix)]
+    let target = match &path {
+        tauri_plugin_dialog::FilePath::Path(p) => Some(p.clone()),
+        _ => None,
+    };
+    write_picked(&app, path, &file.bytes)?;
+    // A titkos kulcsot más felhasználó ne olvashassa (az ssh is ezt várja el).
+    #[cfg(unix)]
+    if let Some(p) = target {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600));
+    }
     Ok(true)
 }
 

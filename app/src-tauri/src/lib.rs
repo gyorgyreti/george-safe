@@ -274,6 +274,8 @@ pub fn run() {
             commands::create_recovery_key,
             commands::remove_recovery_key,
             commands::export,
+            commands::key_file_pick,
+            commands::key_file_save,
             commands::import_pick,
             commands::import_preview,
             commands::import_commit,

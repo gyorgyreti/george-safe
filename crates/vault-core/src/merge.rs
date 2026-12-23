@@ -89,6 +89,14 @@ pub fn merge(local: &VaultData, remote: &VaultData) -> (VaultData, MergeStats) {
                     }
                     win.history.sort_by(|a, b| b.replaced.cmp(&a.replaced));
                     win.history.truncate(HISTORY_LIMIT);
+                    // A típust nem ismerő régi verzió mentéskor elhagyja a jelölést és a kulcselőzményeket:
+                    // a másik oldalról visszakerülnek, akármelyik változat az újabb.
+                    if win.kind.is_empty() {
+                        win.kind = lose.kind.clone();
+                    }
+                    if win.is_keys() {
+                        conflict |= crate::keys::merge_history(&mut win, lose);
+                    }
                     if conflict {
                         stats.conflicts += 1;
                     }

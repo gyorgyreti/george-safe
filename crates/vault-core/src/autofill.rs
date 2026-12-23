@@ -142,7 +142,7 @@ pub fn find<'a>(data: &'a VaultData, page: &str) -> Vec<Found<'a>> {
     if rules_match(&data.shared.autofill_exclusions, &p) {
         return vec![];
     }
-    let mut out: Vec<Found> = data.active().filter_map(|e| entry_strength(e, &p).map(|strength| Found { entry: e, strength })).collect();
+    let mut out: Vec<Found> = data.active().filter(|e| !e.is_keys()).filter_map(|e| entry_strength(e, &p).map(|strength| Found { entry: e, strength })).collect();
     out.sort_by(|a, b| b.strength.cmp(&a.strength).then(b.entry.last_used.cmp(&a.entry.last_used)).then(a.entry.title.to_lowercase().cmp(&b.entry.title.to_lowercase())));
     out
 }

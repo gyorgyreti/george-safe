@@ -9,6 +9,7 @@ pub mod autofill;
 pub mod crypto;
 pub mod generator;
 pub mod importer;
+pub mod keys;
 pub mod merge;
 pub mod model;
 pub mod totp;
@@ -18,7 +19,7 @@ use zeroize::Zeroizing;
 
 use crypto::{KdfParams, Key, Sealed};
 pub use merge::MergeStats;
-pub use model::{CustomField, Entry, GeneratorSettings, HistoryItem, SharedSettings, VaultData};
+pub use model::{CustomField, Entry, FieldHistoryItem, GeneratorSettings, HistoryItem, SharedSettings, VaultData};
 
 /// A program régi neve, és az is marad: a meglévő széffájlokban ez áll.
 pub const FORMAT: &str = "george-safe";
@@ -384,6 +385,7 @@ mod subtle_eq {
 }
 
 /// CSV export (titkosítatlan!). Oszlopok: name,url,username,password,totp,notes,tags
+/// A kulcsok típusú elemek kimaradnak: az értékeik ebben a formában nem férnek el.
 pub fn export_csv(data: &VaultData) -> String {
     fn q(s: &str) -> String {
         let needs = s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r');
@@ -394,7 +396,7 @@ pub fn export_csv(data: &VaultData) -> String {
         }
     }
     let mut out = String::from("name,url,username,password,totp,notes,tags\n");
-    for e in data.active() {
+    for e in data.active().filter(|e| !e.is_keys()) {
         out.push_str(&[
             q(&e.title),
             q(e.urls.first().map(String::as_str).unwrap_or("")),

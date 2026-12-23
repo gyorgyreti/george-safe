@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { tr, isHu } from './i18n';
+import { tr, isHu, locale } from './i18n';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 /** Telefonon (Android) fut-e: ott nincs fül, panel, böngészőhíd és automatikus indítás. */
@@ -39,7 +39,12 @@ export interface Summary {
   modified: number;
   deleted: number;
   last_used: number;
+  kind: Kind;
+  key_names: string[];
 }
+
+/** Üres: jelszó; „keys”: kulcsok */
+export type Kind = '' | 'keys';
 
 export interface CustomField {
   name: string;
@@ -47,7 +52,28 @@ export interface CustomField {
   hidden: boolean;
 }
 
+export interface DetailField extends CustomField {
+  /** Fájlnál az eredeti neve, különben üres */
+  file: string;
+  size: number;
+}
+
+/** A mezőben tárolt fájl neve és mérete (a tárolt alakot a vault-core keys modulja írja le). */
+export function fileInfo(value: string): { name: string; size: number } | null {
+  const m = /^data:application\/x-perecix-file;name=([^;]*);base64,/.exec(value);
+  if (!m) return null;
+  const len = value.length - m[0].length;
+  return { name: decodeURIComponent(m[1]), size: (len / 4) * 3 - (value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0) };
+}
+
+export function fmtSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  return `${(bytes / 1024).toLocaleString(locale, { maximumFractionDigits: 1 })} KB`;
+}
+
 export interface Detail {
+  kind: Kind;
+  field_history: { field: DetailField; replaced: number }[];
   id: string;
   title: string;
   username: string;
@@ -61,7 +87,7 @@ export interface Detail {
   favorite: boolean;
   on_tab: boolean;
   color: string;
-  custom_fields: CustomField[];
+  custom_fields: DetailField[];
   expires: string;
   created: number;
   modified: number;
@@ -94,6 +120,7 @@ export interface Entry {
   url_modes: UrlMode[];
   autofill: boolean;
   autologin: boolean;
+  kind: Kind;
 }
 
 export type UrlMode = 'domain' | 'url' | 'exact';
@@ -118,6 +145,7 @@ export interface BrowserInfo {
 
 export interface Counts {
   all: number;
+  keys: number;
   favorites: number;
   tab: number;
   trash: number;
@@ -269,6 +297,8 @@ export const api = {
   createRecovery: () => invoke<string>('create_recovery_key'),
   removeRecovery: () => invoke<void>('remove_recovery_key'),
   exportTo: (kind: 'backup' | 'csv') => invoke<boolean>('export', { kind }),
+  keyFilePick: () => invoke<string | null>('key_file_pick'),
+  keyFileSave: (id: string, field: string) => invoke<boolean>('key_file_save', { id, field }),
   importPick: () => invoke<ImportFile | null>('import_pick'),
   importPreview: (password?: string) => invoke<ImportPlan>('import_preview', { password: password ?? null }),
   importCommit: () => invoke<number>('import_commit'),

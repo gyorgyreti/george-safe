@@ -415,7 +415,7 @@ fn handle(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
         }),
         "search" => with_vault(app, |v| {
             let q = s(m, "query");
-            let list: Vec<Value> = v.data.active().filter(|e| e.matches(q)).take(30).map(|e| json!({ "id": e.id, "title": e.title, "username": e.username, "color": e.color, "has_totp": !e.totp.trim().is_empty() })).collect();
+            let list: Vec<Value> = v.data.active().filter(|e| !e.is_keys() && e.matches(q)).take(30).map(|e| json!({ "id": e.id, "title": e.title, "username": e.username, "color": e.color, "has_totp": !e.totp.trim().is_empty() })).collect();
             Ok(json!({ "ok": true, "entries": list }))
         }),
         "copy" => {

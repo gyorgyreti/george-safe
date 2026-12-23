@@ -2,7 +2,7 @@
   import { tr } from '../lib/i18n';
   import { afterSecretCopy } from '../lib/bubble';
   import { onMount } from 'svelte';
-  import { api, errText, colorFor, initial, fmtDate, type Detail, type TotpCode } from '../lib/api';
+  import { api, errText, colorFor, initial, fmtDate, fmtSize, type Detail, type DetailField, type TotpCode } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
 
   let { id, onEdit, onGone }: { id: string; onEdit: () => void; onGone: () => void } = $props();
@@ -63,6 +63,18 @@
     }
   }
 
+  async function saveFile(field: string) {
+    try {
+      if (await api.keyFileSave(id, field)) {
+        flash = `file:${field}`;
+        clearTimeout(flashTimer);
+        flashTimer = setTimeout(() => (flash = null), 2000);
+      }
+    } catch (e) {
+      error = errText(e);
+    }
+  }
+
   async function flag(f: 'favorite' | 'on_tab') {
     if (!d) return;
     await api.setFlag(id, f, !d[f]);
@@ -87,6 +99,21 @@
   }
 </script>
 
+{#snippet keyRow(f: DetailField, field: string, when: number)}
+  <div class="f keyrow">
+    <div class="l"><span class="mono kn">{f.name || tr('Mező', 'Field')}</span>{#if when}<br />{fmtDate(when)}{/if}</div>
+    <div class="v">
+      {#if f.file}<div class="small">{f.file} <span class="muted">{fmtSize(f.size)}</span></div>{/if}
+      {#if shown[field] !== undefined}<pre class="mono selectable">{shown[field]}</pre>{:else if !f.file}<span class="mono">••••••••</span>{/if}
+    </div>
+    <div class="b">
+      <button class="btn small" onclick={() => toggle(field)}>{shown[field] !== undefined ? tr('Elrejt', 'Hide') : tr('Mutat', 'Show')}</button>
+      <button class="btn small" title={tr('Mentés fájlba, titkosítatlanul', 'Save to a file, unencrypted')} onclick={() => saveFile(field)}>{flash === `file:${field}` ? tr('Mentve', 'Saved') : tr('Fájlba…', 'To file…')}</button>
+      <button class="btn small primary" onclick={() => copy(field)}>{flash === field ? tr('Másolva', 'Copied') : tr('Másolás', 'Copy')}</button>
+    </div>
+  </div>
+{/snippet}
+
 {#if error}
   <div class="pad error">{error}</div>
 {/if}
@@ -104,7 +131,7 @@
     </div>
 
     <div class="chips">
-      <button class="chip" class:accent={d.on_tab} onclick={() => flag('on_tab')} title={tr('Kattints a módosításhoz', 'Click to change')}>{d.on_tab ? tr('A fülön látszik', 'Shown on the tab') : tr('Nincs a fülön', 'Not on the tab')}</button>
+      {#if d.kind === 'keys'}<span class="chip">{tr('Kulcsok', 'Keys')}</span>{:else}<button class="chip" class:accent={d.on_tab} onclick={() => flag('on_tab')} title={tr('Kattints a módosításhoz', 'Click to change')}>{d.on_tab ? tr('A fülön látszik', 'Shown on the tab') : tr('Nincs a fülön', 'Not on the tab')}</button>{/if}
       {#each d.tags as t}<span class="chip">#{t}</span>{/each}
       {#if d.expires}<span class="chip">{tr('Lejár', 'Expires')}: {d.expires}</span>{/if}
     </div>
@@ -148,6 +175,9 @@
         </div>
       {/each}
       {#each d.custom_fields as cf, i}
+        {#if d.kind === 'keys'}
+          {@render keyRow(cf, `custom:${i}`, 0)}
+        {:else}
         <div class="f">
           <div class="l">{cf.name || tr('Mező', 'Field')}</div>
           <div class="v" class:mono={cf.hidden}>{cf.hidden ? (shown[`custom:${i}`] ?? '••••••••') : cf.value}</div>
@@ -156,6 +186,7 @@
             <button class="btn small" onclick={() => copy(`custom:${i}`)}>{flash === `custom:${i}` ? tr('Másolva', 'Copied') : tr('Másolás', 'Copy')}</button>
           </div>
         </div>
+        {/if}
       {/each}
       {#if d.notes}
         <div class="f">
@@ -179,7 +210,15 @@
         {/each}
       </div>
     {/if}
-    <div class="meta muted small">{tr('Létrehozva', 'Created')} {fmtDate(d.created)} · {tr('jelszó utoljára módosítva', 'password last changed')} {fmtDate(d.password_changed)}</div>
+    {#if d.field_history.length}
+      <div class="hist">
+        <h2>{tr('Korábbi értékek', 'Previous values')}</h2>
+        <div class="fields">
+          {#each d.field_history as h, i}{@render keyRow(h.field, `fhistory:${i}`, h.replaced)}{/each}
+        </div>
+      </div>
+    {/if}
+    <div class="meta muted small">{tr('Létrehozva', 'Created')} {fmtDate(d.created)}{#if d.kind !== 'keys'} · {tr('jelszó utoljára módosítva', 'password last changed')} {fmtDate(d.password_changed)}{/if}</div>
   </div>
 {/if}
 
@@ -265,6 +304,18 @@
   }
   .url {
     color: var(--accent-ink);
+  }
+  .kn {
+    word-break: break-all;
+    color: var(--text);
+  }
+  pre {
+    margin: 0;
+    font-size: 12.5px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 260px;
+    overflow: auto;
   }
   .notes {
     white-space: pre-wrap;

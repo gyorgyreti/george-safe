@@ -14,7 +14,7 @@
 
   const reorderable = $derived(view === 'tab' && sort === 'manual' && !query);
   const title = $derived(
-    view === 'favorites' ? tr('Kedvencek', 'Favorites') : view === 'tab' ? tr('A fülön', 'On the tab') : view.startsWith('tag:') ? `#${view.slice(4)}` : tr('Minden elem', 'All items'),
+    view === 'keys' ? tr('Kulcsok', 'Keys') : view === 'favorites' ? tr('Kedvencek', 'Favorites') : view === 'tab' ? tr('A fülön', 'On the tab') : view.startsWith('tag:') ? `#${view.slice(4)}` : tr('Minden elem', 'All items'),
   );
 
   async function load() {
@@ -83,12 +83,13 @@
         <div class="avatar" style="width:32px;height:32px;background:{colorFor(it.title, it.color)}">{initial(it.title)}</div>
         <div class="txt">
           <div class="t">{it.title}{#if it.favorite}<span class="star"><Icon name="star" size={12} fill /></span>{/if}</div>
-          <div class="u">{it.username || it.url || ' '}</div>
+          <div class="u">{it.kind === 'keys' ? it.key_names.join(', ') || tr('Kulcsok', 'Keys') : it.username || it.url || ' '}</div>
         </div>
+        {#if it.kind === 'keys' && view !== 'keys'}<span class="tabmark" title={tr('Kulcsok', 'Keys')}><Icon name="key" size={14} /></span>{/if}
         {#if it.on_tab && view !== 'tab'}<span class="tabmark" title={tr('A fülön látszik', 'Shown on the tab')}><Icon name="tab" size={14} /></span>{/if}
       </div>
     {:else}
-      <div class="empty">{query ? tr('Nincs találat.', 'No results.') : view === 'tab' ? tr('Még nincs bejegyzés a fülön.', 'No entries on the tab yet.') : tr('Még nincs bejegyzés.', 'No entries yet.')}</div>
+      <div class="empty">{query ? tr('Nincs találat.', 'No results.') : view === 'tab' ? tr('Még nincs bejegyzés a fülön.', 'No entries on the tab yet.') : view === 'keys' ? tr('Még nincs kulcs a széfben.', 'No keys in the vault yet.') : tr('Még nincs bejegyzés.', 'No entries yet.')}</div>
     {/each}
   </div>
 </section>

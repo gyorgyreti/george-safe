@@ -1,12 +1,12 @@
 <script lang="ts">
   import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
-  import { api, errText, colorFor, initial, type Entry, type UrlMode } from '../lib/api';
+  import { api, errText, colorFor, initial, fileInfo, fmtSize, type Entry, type Kind, type UrlMode } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Strength from './Strength.svelte';
   import Generator from './Generator.svelte';
 
-  let { id, url = '', onSaved, onCancel }: { id: string | null; url?: string; onSaved: (id: string) => void; onCancel: () => void } = $props();
+  let { id, url = '', newKind = '', onSaved, onCancel }: { id: string | null; url?: string; newKind?: Kind; onSaved: (id: string) => void; onCancel: () => void } = $props();
 
   const blank = (): Entry => ({
     id: '',
@@ -31,6 +31,7 @@
     url_modes: [],
     autofill: false,
     autologin: false,
+    kind: '',
   });
 
   const MODES: { v: UrlMode; label: string; hint: string }[] = [
@@ -62,6 +63,7 @@
   const COLORS = ['', '#0F766E', '#1D4ED8', '#B45309', '#334155', '#B91C1C', '#4338CA', '#047857', '#6D28D9', '#BE185D'];
 
   onMount(async () => {
+    if (!id && !url) setKind(newKind);
     if (!id && url) {
       e.urls = [url];
       e.url_modes = ['url'];
@@ -118,6 +120,39 @@
     }
   }
 
+  const keys = $derived(e.kind === 'keys');
+  // Melyik kulcs értéke látszik szerkesztés közben (sorszám szerint); az új, üres sor mindig.
+  let shownKeys = $state<boolean[]>([]);
+
+  // Csak új bejegyzésnél: a már beírt közös mezők (név, megjegyzés, címkék) megmaradnak.
+  function setKind(kind: Kind) {
+    if (e.kind === kind) return;
+    e.kind = kind;
+    e.on_tab = kind !== 'keys';
+    e.custom_fields = [];
+    shownKeys = [];
+    if (kind === 'keys') addKey();
+  }
+  function addKey() {
+    e.custom_fields = [...e.custom_fields, { name: '', value: '', hidden: true }];
+    shownKeys[e.custom_fields.length - 1] = true;
+  }
+  function removeKey(i: number) {
+    e.custom_fields = e.custom_fields.filter((_, j) => j !== i);
+    shownKeys = shownKeys.filter((_, j) => j !== i);
+  }
+  async function pickFile(i: number) {
+    error = '';
+    try {
+      const value = await api.keyFilePick();
+      if (!value) return;
+      e.custom_fields[i].value = value;
+      if (!e.custom_fields[i].name.trim()) e.custom_fields[i].name = fileInfo(value)?.name ?? '';
+    } catch (err) {
+      error = errText(err);
+    }
+  }
+
   function addField(hidden: boolean) {
     e.custom_fields = [...e.custom_fields, { name: '', value: '', hidden }];
   }
@@ -129,7 +164,38 @@
     <h1>{id ? tr('Bejegyzés szerkesztése', 'Edit entry') : tr('Új bejegyzés', 'New entry')}</h1>
   </div>
 
-  <label class="field"><span>{tr('Megnevezés', 'Name')}</span><input bind:this={titleEl} bind:value={e.title} placeholder={tr('pl. GitLab', 'e.g. GitLab')} /></label>
+  {#if !id}
+    <div class="kinds" role="radiogroup" aria-label={tr('Típus', 'Type')}>
+      <button type="button" class="btn" class:on={!keys} role="radio" aria-checked={!keys} onclick={() => setKind('')}><Icon name="lock" />{tr('Jelszó', 'Password')}</button>
+      <button type="button" class="btn" class:on={keys} role="radio" aria-checked={keys} onclick={() => setKind('keys')}><Icon name="key" />{tr('Kulcsok', 'Keys')}</button>
+    </div>
+  {/if}
+
+  <label class="field"><span>{tr('Megnevezés', 'Name')}</span><input bind:this={titleEl} bind:value={e.title} placeholder={keys ? tr('pl. Android-aláírás', 'e.g. Android signing') : tr('pl. GitLab', 'e.g. GitLab')} /></label>
+
+  {#if keys}
+    <div class="field">
+      <span>{tr('Kulcsok és értékek', 'Keys and values')}</span>
+      {#each e.custom_fields as f, i}
+        {@const file = fileInfo(f.value)}
+        <div class="key">
+          <div class="pwrow">
+            <input class="mono" bind:value={f.name} placeholder={tr('Név, pl. SIGNING_KEY', 'Name, e.g. SIGNING_KEY')} aria-label={tr(`${i + 1}. kulcs neve`, `Name of key ${i + 1}`)} autocomplete="off" autocapitalize="off" spellcheck="false" />
+            {#if !file}<button type="button" class="icon-btn" title={shownKeys[i] ? tr('Elrejt', 'Hide') : tr('Mutat', 'Show')} aria-label={shownKeys[i] ? tr('Érték elrejtése', 'Hide value') : tr('Érték mutatása', 'Show value')} onclick={() => (shownKeys[i] = !shownKeys[i])}><Icon name={shownKeys[i] ? 'eye-off' : 'eye'} /></button>{/if}
+            <button type="button" class="icon-btn" title={tr('Kulcs törlése', 'Delete key')} aria-label={tr(`${i + 1}. kulcs törlése`, `Delete key ${i + 1}`)} onclick={() => removeKey(i)}><Icon name="x" /></button>
+          </div>
+          {#if file}
+            <div class="file"><span class="fname">{file.name}</span><span class="muted">{fmtSize(file.size)}</span><button type="button" class="linkbtn" onclick={() => pickFile(i)}>{tr('Másik fájl', 'Another file')}</button><button type="button" class="linkbtn" onclick={() => { f.value = ''; shownKeys[i] = true; }}>{tr('Szöveg helyette', 'Use text instead')}</button></div>
+          {:else}
+            <textarea class="mono" class:masked={!shownKeys[i]} rows={Math.min(8, Math.max(2, f.value.split('\n').length))} bind:value={f.value} placeholder={tr('Érték (több sor is lehet)', 'Value (can have several lines)')} aria-label={tr(`${i + 1}. kulcs értéke`, `Value of key ${i + 1}`)} autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+            {#if !f.value}<button type="button" class="linkbtn" onclick={() => pickFile(i)}>{tr('Fájl betöltése…', 'Load a file…')}</button>{/if}
+          {/if}
+        </div>
+      {/each}
+      <button type="button" class="linkbtn" onclick={addKey}>{tr('+ További kulcs', '+ Another key')}</button>
+      <small class="muted">{tr('Egy szöveg legfeljebb 64 KB, egy fájl legfeljebb 256 KB lehet.', 'A text can be up to 64 KB, a file up to 256 KB.')}</small>
+    </div>
+  {:else}
   <label class="field"><span>{tr('Felhasználónév', 'Username')}</span><input bind:value={e.username} autocomplete="off" spellcheck="false" /></label>
 
   <div class="field">
@@ -179,8 +245,11 @@
     {#if totpPreview}<small class="muted">{totpPreview}</small>{/if}
   </label>
 
+  {/if}
+
   <label class="field"><span>{tr('Megjegyzés', 'Notes')}</span><textarea rows="4" bind:value={e.notes}></textarea></label>
 
+  {#if !keys}
   <div class="field">
     <span>{tr('Egyedi mezők', 'Custom fields')}</span>
     {#each e.custom_fields as f, i}
@@ -196,6 +265,7 @@
       <button type="button" class="linkbtn" onclick={() => addField(true)}>{tr('+ Rejtett mező (pl. PIN)', '+ Hidden field (e.g. PIN)')}</button>
     </div>
   </div>
+  {/if}
 
   <div class="grid2">
     <label class="field"><span>{tr('Címkék', 'Tags')}</span><input bind:value={tagText} placeholder={tr('#fejlesztés #pénzügy', '#work #finance')} spellcheck="false" /></label>
@@ -212,7 +282,7 @@
   </div>
 
   <div class="checks">
-    <label><input type="checkbox" bind:checked={e.on_tab} />{tr('A fülön látszik', 'Shown on the tab')}</label>
+    {#if !keys}<label><input type="checkbox" bind:checked={e.on_tab} />{tr('A fülön látszik', 'Shown on the tab')}</label>{/if}
     <label><input type="checkbox" bind:checked={e.favorite} />{tr('Kedvenc', 'Favorite')}</label>
   </div>
 
@@ -224,6 +294,41 @@
 </form>
 
 <style>
+  .kinds {
+    display: flex;
+    gap: 8px;
+  }
+  .kinds .on {
+    border-color: var(--accent-line);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .key {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 4px;
+  }
+  .key textarea {
+    font-size: 13px;
+    word-break: break-all;
+  }
+  .masked {
+    -webkit-text-security: disc;
+  }
+  .file {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    font-size: 13px;
+  }
+  .fname {
+    word-break: break-all;
+  }
   .mode {
     flex: none;
     width: 150px;
