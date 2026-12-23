@@ -100,10 +100,10 @@
 </script>
 
 {#snippet keyRow(f: DetailField, field: string, when: number)}
-  <div class="f keyrow">
+  <div class="f keyrow" class:open={shown[field] !== undefined}>
     <div class="l"><span class="mono kn">{f.name || tr('Mező', 'Field')}</span>{#if when}<br />{fmtDate(when)}{/if}</div>
     <div class="v">
-      {#if f.file}<div class="small">{f.file} <span class="muted">{fmtSize(f.size)}</span></div>{/if}
+      {#if f.file}<div class="small">{f.file} <span class="muted" style="white-space: nowrap">{fmtSize(f.size)}</span></div>{/if}
       {#if shown[field] !== undefined}<pre class="mono selectable">{shown[field]}</pre>{:else if !f.file}<span class="mono">••••••••</span>{/if}
     </div>
     <div class="b">
@@ -309,6 +309,14 @@
     word-break: break-all;
     color: var(--text);
   }
+  /* A megmutatott érték a teljes szélességet kapja, a sor alatt. */
+  .keyrow.open .v {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+  .keyrow.open .l {
+    grid-column: 1 / 3;
+  }
   pre {
     margin: 0;
     font-size: 12.5px;
@@ -343,7 +351,9 @@
       grid-template-columns: minmax(0, 1fr) auto;
       row-gap: 4px;
     }
-    .l {
+    .l,
+    .keyrow.open .l,
+    .keyrow .v {
       grid-column: 1 / -1;
     }
   }
