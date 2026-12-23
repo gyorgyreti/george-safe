@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { tr } from '../lib/i18n';
   import Generator from './Generator.svelte';
 </script>
 
 <div class="page">
-  <h1>Jelszógenerátor</h1>
-  <p class="muted">A beállítások alapértelmezésként mentődnek, és minden gépeden ugyanezek lesznek.</p>
+  <h1>{tr('Jelszógenerátor', 'Password generator')}</h1>
+  <p class="muted">{tr('A beállítások alapértelmezésként mentődnek, és minden gépeden ugyanezek lesznek.', 'These settings are saved as the defaults and are the same on all your devices.')}</p>
   <div class="card"><Generator saveDefaults /></div>
 </div>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, on, errText, isMobile, type UpdateInfo } from '../lib/api';
 
@@ -37,16 +38,16 @@
 
 {#if upd && !hidden}
   <div class="bar" role="status">
-    <strong>Elérhető a Perecix Safe {upd.version}</strong>
+    <strong>{tr(`Elérhető a Perecix Safe ${upd.version}`, `Perecix Safe ${upd.version} is available`)}</strong>
     {#if isMobile}
-      <span>(most: {upd.current}). Töltsd le az új APK-t, és nyisd meg: a meglévőre települ, a széf és a beállítások megmaradnak.</span>
+      <span>{tr(`(most: ${upd.current}). Töltsd le az új APK-t, és nyisd meg: a meglévőre települ, a széf és a beállítások megmaradnak.`, `(now: ${upd.current}). Download the new APK and open it: it installs over the current one, and your vault and settings are kept.`)}</span>
     {:else}
-      <span>(most: {upd.current}). A frissítés a meglévőre települ, a széf és a beállítások megmaradnak; utána a program újraindul.</span>
+      <span>{tr(`(most: ${upd.current}). A frissítés a meglévőre települ, a széf és a beállítások megmaradnak; utána a program újraindul.`, `(now: ${upd.current}). The update installs over the current one, and your vault and settings are kept. The app restarts afterwards.`)}</span>
     {/if}
     {#if error}<span class="error">{error}</span>{/if}
     <span class="grow"></span>
-    {#if !busy}<button class="btn small" onclick={() => (hidden = true)}>Később</button>{/if}
-    <button class="btn small primary" onclick={install} disabled={busy}>{isMobile ? 'Letöltés' : busy ? `Frissítés… ${progress}` : 'Frissítés most'}</button>
+    {#if !busy}<button class="btn small" onclick={() => (hidden = true)}>{tr('Később', 'Later')}</button>{/if}
+    <button class="btn small primary" onclick={install} disabled={busy}>{isMobile ? tr('Letöltés', 'Download') : busy ? tr(`Frissítés… ${progress}`, `Updating… ${progress}`) : tr('Frissítés most', 'Update now')}</button>
   </div>
 {/if}
 

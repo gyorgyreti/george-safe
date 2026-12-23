@@ -23,7 +23,7 @@ mod file_store {
 
     impl Entry {
         pub fn new(service: &str, user: &str) -> Result<Self, String> {
-            let dir = DIR.get().ok_or("A kulcstár nincs előkészítve.")?;
+            let dir = DIR.get().ok_or(tr!("A kulcstár nincs előkészítve.", "The key store is not ready."))?;
             let name: String = format!("{service}-{user}").chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
             Ok(Self { path: dir.join(name) })
         }

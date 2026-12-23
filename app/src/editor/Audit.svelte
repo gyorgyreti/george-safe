@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr, locale } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, errText, type Finding, type Breach } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
@@ -10,7 +11,7 @@
   let checking = $state(false);
   let error = $state('');
 
-  const LABEL: Record<string, string> = { weak: 'Gyenge jelszó', reused: 'Ismételten használt', old: 'Régi jelszó', expired: 'Lejárt', expiring: 'Hamarosan lejár' };
+  const LABEL: Record<string, string> = { weak: tr('Gyenge jelszó', 'Weak password'), reused: tr('Ismételten használt', 'Reused'), old: tr('Régi jelszó', 'Old password'), expired: tr('Lejárt', 'Expired'), expiring: tr('Hamarosan lejár', 'Expires soon') };
 
   onMount(async () => {
     try {
@@ -36,30 +37,30 @@
 </script>
 
 <div class="page">
-  <h1>Biztonsági ellenőrzés</h1>
+  <h1>{tr('Biztonsági ellenőrzés', 'Security check')}</h1>
   {#if error}<div class="error">{error}</div>{/if}
 
   <section class="card">
     <div class="ch">
       <div>
-        <h2>Kiszivárgott jelszavak</h2>
-        <p class="muted">A Have I Been Pwned adatbázisa alapján. A jelszavak nem hagyják el a gépet: csak a hash-ük első 5 karaktere megy ki.</p>
+        <h2>{tr('Kiszivárgott jelszavak', 'Leaked passwords')}</h2>
+        <p class="muted">{tr('A Have I Been Pwned adatbázisa alapján. A jelszavak nem hagyják el a gépet: csak a hash-ük első 5 karaktere megy ki.', 'Based on the Have I Been Pwned database. Your passwords never leave this computer: only the first 5 characters of their hashes are sent.')}</p>
       </div>
-      <button class="btn primary" onclick={check} disabled={checking}>{checking ? 'Ellenőrzés…' : 'Ellenőrzés most'}</button>
+      <button class="btn primary" onclick={check} disabled={checking}>{checking ? tr('Ellenőrzés…', 'Checking…') : tr('Ellenőrzés most', 'Check now')}</button>
     </div>
     {#if breaches}
       {#if breaches.length === 0}
-        <p class="ok"><Icon name="check" />Egyik jelszavad sem szerepel ismert adatszivárgásban.</p>
+        <p class="ok"><Icon name="check" />{tr('Egyik jelszavad sem szerepel ismert adatszivárgásban.', 'None of your passwords appear in a known data breach.')}</p>
       {:else}
         {#each breaches as b}
-          <button class="row" onclick={() => onOpen(b.entry_id)}><strong>{b.title}</strong><span class="bad">{b.count.toLocaleString('hu-HU')} szivárgásban szerepel – cseréld le</span></button>
+          <button class="row" onclick={() => onOpen(b.entry_id)}><strong>{b.title}</strong><span class="bad">{tr(`${b.count.toLocaleString(locale)} szivárgásban szerepel – cseréld le`, `Seen ${b.count.toLocaleString(locale)} times in data breaches – change it`)}</span></button>
         {/each}
       {/if}
     {/if}
   </section>
 
   {#if groups.length === 0}
-    <section class="card"><p class="ok"><Icon name="check" />Nincs gyenge, ismételten használt, régi vagy lejárt jelszó.</p></section>
+    <section class="card"><p class="ok"><Icon name="check" />{tr('Nincs gyenge, ismételten használt, régi vagy lejárt jelszó.', 'No weak, reused, old or expired passwords.')}</p></section>
   {/if}
   {#each groups as g}
     <section class="card">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from '../lib/i18n';
   import { api, errText, colorFor, initial, type Summary } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
 
@@ -13,7 +14,7 @@
 
   const reorderable = $derived(view === 'tab' && sort === 'manual' && !query);
   const title = $derived(
-    view === 'favorites' ? 'Kedvencek' : view === 'tab' ? 'A fülön' : view.startsWith('tag:') ? `#${view.slice(4)}` : 'Minden elem',
+    view === 'favorites' ? tr('Kedvencek', 'Favorites') : view === 'tab' ? tr('A fülön', 'On the tab') : view.startsWith('tag:') ? `#${view.slice(4)}` : tr('Minden elem', 'All items'),
   );
 
   async function load() {
@@ -48,12 +49,12 @@
   <div class="top">
     <label class="search">
       <Icon name="search" size={15} />
-      <input bind:value={query} placeholder="Keresés: {title.toLowerCase()}" aria-label="Keresés" spellcheck="false" />
+      <input bind:value={query} placeholder={tr(`Keresés: ${title.toLowerCase()}`, `Search: ${title.toLowerCase()}`)} aria-label={tr('Keresés', 'Search')} spellcheck="false" />
     </label>
-    <button class="add" aria-label="Új bejegyzés" title="Új bejegyzés" onclick={onNew}><Icon name="plus" size={18} stroke={2.4} /></button>
+    <button class="add" aria-label={tr('Új bejegyzés', 'New entry')} title={tr('Új bejegyzés', 'New entry')} onclick={onNew}><Icon name="plus" size={18} stroke={2.4} /></button>
   </div>
   {#if view === 'tab'}
-    <div class="hint">{reorderable ? 'Húzd a sorokat a fülön mutatott sorrendhez.' : sort === 'alpha' ? 'Sorrend: betűrendben (Beállítások › Fül és panel)' : sort === 'recent' ? 'Sorrend: legutóbb használt elöl' : 'Keresés közben a sorrend nem módosítható.'}</div>
+    <div class="hint">{reorderable ? tr('Húzd a sorokat a fülön mutatott sorrendhez.', 'Drag the rows to set their order on the tab.') : sort === 'alpha' ? tr('Sorrend: betűrendben (Beállítások › Fül és panel)', 'Order: alphabetical (Settings › Tab and panel)') : sort === 'recent' ? tr('Sorrend: legutóbb használt elöl', 'Order: most recently used first') : tr('Keresés közben a sorrend nem módosítható.', 'The order can\'t be changed while searching.')}</div>
   {/if}
   {#if error}<div class="error pad">{error}</div>{/if}
   <div class="items" role="listbox" aria-label={title}>
@@ -84,10 +85,10 @@
           <div class="t">{it.title}{#if it.favorite}<span class="star"><Icon name="star" size={12} fill /></span>{/if}</div>
           <div class="u">{it.username || it.url || ' '}</div>
         </div>
-        {#if it.on_tab && view !== 'tab'}<span class="tabmark" title="A fülön látszik"><Icon name="tab" size={14} /></span>{/if}
+        {#if it.on_tab && view !== 'tab'}<span class="tabmark" title={tr('A fülön látszik', 'Shown on the tab')}><Icon name="tab" size={14} /></span>{/if}
       </div>
     {:else}
-      <div class="empty">{query ? 'Nincs találat.' : view === 'tab' ? 'Még nincs bejegyzés a fülön.' : 'Még nincs bejegyzés.'}</div>
+      <div class="empty">{query ? tr('Nincs találat.', 'No results.') : view === 'tab' ? tr('Még nincs bejegyzés a fülön.', 'No entries on the tab yet.') : tr('Még nincs bejegyzés.', 'No entries yet.')}</div>
     {/each}
   </div>
 </section>

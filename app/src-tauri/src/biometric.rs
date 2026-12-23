@@ -48,7 +48,7 @@ pub fn load(data_dir: &Path) -> Option<QuickUnlockFile> {
 
 fn save(data_dir: &Path, f: &QuickUnlockFile) -> Result<(), String> {
     crate::store::write_atomic(&file_path(data_dir), &serde_json::to_vec_pretty(f).map_err(|e| e.to_string())?, false)
-        .map_err(|e| format!("A gyors feloldás nem menthető: {e}"))
+        .map_err(|e| trf!("A gyors feloldás nem menthető: {e}", "Can't save quick unlock: {e}"))
 }
 
 pub fn key_check(key: &[u8]) -> String {
@@ -65,7 +65,7 @@ pub fn key_check(key: &[u8]) -> String {
 pub fn blocked_reason(f: &QuickUnlockFile, now: i64) -> Option<String> {
     let days = f.max_days.max(1) as i64;
     if now - f.last_password > days * DAY_MS {
-        return Some(format!("{days} naponta a mesterjelszót is meg kell adni."));
+        return Some(trf!("{days} naponta a mesterjelszót is meg kell adni.", "the master password is also needed every {days} days."));
     }
     None
 }
@@ -103,13 +103,13 @@ pub fn enroll(data_dir: &Path, vault_id: &str, key: &[u8], max_days: u32) -> Res
 
 /// A széfkulcs visszanyerése. Megerősítést kér (Hello / Touch ID).
 pub fn retrieve(data_dir: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
-    let f = load(data_dir).ok_or("A gyors feloldás nincs bekapcsolva.")?;
+    let f = load(data_dir).ok_or(tr!("A gyors feloldás nincs bekapcsolva.", "Quick unlock is not turned on."))?;
     if let Some(r) = blocked_reason(&f, vault_core::now_ms()) {
         return Err(r);
     }
     let key = platform::load(&f)?;
     if key_check(&key) != f.key_check {
-        return Err("A tárolt kulcs érvénytelen. Add meg a mesterjelszót.".into());
+        return Err(tr!("A tárolt kulcs érvénytelen. Add meg a mesterjelszót.", "The stored key is invalid. Enter the master password.").into());
     }
     Ok(key)
 }
@@ -187,11 +187,11 @@ mod platform {
 
     fn status_msg(s: KeyCredentialStatus) -> String {
         match s {
-            KeyCredentialStatus::UserCanceled => "Megszakítva.".into(),
-            KeyCredentialStatus::NotFound => "A Windows Hello-kulcs nem található: kapcsold be újra a gyors feloldást.".into(),
-            KeyCredentialStatus::UserPrefersPassword => "Mesterjelszó választva.".into(),
-            KeyCredentialStatus::SecurityDeviceLocked => "A biztonsági eszköz zárolva van. Próbáld később, vagy add meg a mesterjelszót.".into(),
-            _ => "A Windows Hello nem érhető el.".into(),
+            KeyCredentialStatus::UserCanceled => tr!("Megszakítva.", "Cancelled.").into(),
+            KeyCredentialStatus::NotFound => tr!("A Windows Hello-kulcs nem található: kapcsold be újra a gyors feloldást.", "The Windows Hello key was not found. Turn quick unlock on again.").into(),
+            KeyCredentialStatus::UserPrefersPassword => tr!("Mesterjelszó választva.", "Master password chosen.").into(),
+            KeyCredentialStatus::SecurityDeviceLocked => tr!("A biztonsági eszköz zárolva van. Próbáld később, vagy add meg a mesterjelszót.", "The security device is locked. Try again later, or enter the master password.").into(),
+            _ => tr!("A Windows Hello nem érhető el.", "Windows Hello is not available.").into(),
         }
     }
 
@@ -205,7 +205,7 @@ mod platform {
             KeyCredentialManager::OpenAsync(&name)
         }
         .and_then(|op| op.join())
-        .map_err(|e| format!("Windows Hello hiba: {e}"))?;
+        .map_err(|e| trf!("Windows Hello hiba: {e}", "Windows Hello error: {e}"))?;
         let status = res.Status().map_err(|e| e.to_string())?;
         if status != KeyCredentialStatus::Success {
             return Err(status_msg(status));
@@ -215,7 +215,7 @@ mod platform {
         if !create {
             bring_prompt_to_front();
         }
-        let signed = cred.RequestSignAsync(&buf).and_then(|op| op.join()).map_err(|e| format!("Windows Hello hiba: {e}"))?;
+        let signed = cred.RequestSignAsync(&buf).and_then(|op| op.join()).map_err(|e| trf!("Windows Hello hiba: {e}", "Windows Hello error: {e}"))?;
         let status = signed.Status().map_err(|e| e.to_string())?;
         if status != KeyCredentialStatus::Success {
             return Err(status_msg(status));
@@ -242,7 +242,7 @@ mod platform {
         let sealed: vault_core::crypto::Sealed = serde_json::from_str(&f.sealed).map_err(|e| e.to_string())?;
         let kek = kek(&challenge, false)?;
         vault_core::crypto::open(&kek, &sealed, f.vault_id.as_bytes())
-            .map_err(|_| "A gyors feloldás adatai nem fejthetők vissza: add meg a mesterjelszót, és kapcsold be újra.".into())
+            .map_err(|_| tr!("A gyors feloldás adatai nem fejthetők vissza: add meg a mesterjelszót, és kapcsold be újra.", "The quick unlock data can't be decrypted. Enter the master password and turn it on again.").into())
     }
 
     pub fn remove() {
@@ -288,11 +288,11 @@ mod platform {
                 let r = if ok.as_bool() {
                     Ok(())
                 } else if err.is_null() {
-                    Err("Megszakítva.".to_string())
+                    Err(tr!("Megszakítva.", "Cancelled.").to_string())
                 } else {
                     let code = (*err).code();
                     // -2 felhasználó megszakította, -4 rendszer, -9 alkalmazás
-                    Err(if code == -2 || code == -4 || code == -9 { "Megszakítva.".to_string() } else { (*err).localizedDescription().to_string() })
+                    Err(if code == -2 || code == -4 || code == -9 { tr!("Megszakítva.", "Cancelled.").to_string() } else { (*err).localizedDescription().to_string() })
                 };
                 if let Some(tx) = tx.lock().ok().and_then(|mut g| g.take()) {
                     let _ = tx.send(r);
@@ -300,20 +300,20 @@ mod platform {
             });
             ctx.evaluatePolicy_localizedReason_reply(LAPolicy::DeviceOwnerAuthentication, &NSString::from_str(reason), &block);
             // A kontextusnak a válaszig élnie kell.
-            let r = rx.recv_timeout(std::time::Duration::from_secs(120)).unwrap_or(Err("Időtúllépés.".into()));
+            let r = rx.recv_timeout(std::time::Duration::from_secs(120)).unwrap_or(Err(tr!("Időtúllépés.", "Timed out.").into()));
             drop(ctx);
             r
         }
     }
 
     pub fn store(f: &mut QuickUnlockFile, key: &[u8]) -> Result<(), String> {
-        confirm("bekapcsolja a gyors feloldást")?;
-        entry(&f.vault_id)?.set_password(&STANDARD.encode(key)).map_err(|e| format!("A kulcskarika nem írható: {e}"))
+        confirm(tr!("bekapcsolja a gyors feloldást", "turn on quick unlock"))?;
+        entry(&f.vault_id)?.set_password(&STANDARD.encode(key)).map_err(|e| trf!("A kulcskarika nem írható: {e}", "Can't write to the keychain: {e}"))
     }
 
     pub fn load(f: &QuickUnlockFile) -> Result<Zeroizing<Vec<u8>>, String> {
-        confirm("feloldja a széfet")?;
-        let s = Zeroizing::new(entry(&f.vault_id)?.get_password().map_err(|_| "A kulcs nincs a kulcskarikában: kapcsold be újra a gyors feloldást.".to_string())?);
+        confirm(tr!("feloldja a széfet", "unlock the vault"))?;
+        let s = Zeroizing::new(entry(&f.vault_id)?.get_password().map_err(|_| tr!("A kulcs nincs a kulcskarikában: kapcsold be újra a gyors feloldást.", "The key is not in the keychain. Turn quick unlock on again.").to_string())?);
         STANDARD.decode(s.as_bytes()).map(Zeroizing::new).map_err(|e| e.to_string())
     }
 
@@ -350,7 +350,7 @@ mod platform {
     }
 
     fn app() -> Result<&'static AppHandle, String> {
-        APP.get().ok_or_else(|| "Az alkalmazás még nem indult el.".to_string())
+        APP.get().ok_or_else(|| tr!("Az alkalmazás még nem indult el.", "The app has not started yet.").to_string())
     }
 
     pub fn available() -> bool {
@@ -361,7 +361,7 @@ mod platform {
         AuthOptions {
             title: Some("Perecix Safe".into()),
             subtitle: Some(reason.into()),
-            cancel_title: Some("Mégse".into()),
+            cancel_title: Some(tr!("Mégse", "Cancel").into()),
             ..Default::default()
         }
     }
@@ -369,30 +369,30 @@ mod platform {
     fn msg(e: tauri_plugin_biometric::Error) -> String {
         let t = e.to_string();
         if t.contains("cancel") || t.contains("Cancel") {
-            "Megszakítva.".into()
+            tr!("Megszakítva.", "Cancelled.").into()
         } else if t.contains("invalidated") || t.contains("KeyPermanentlyInvalidated") {
-            "Megváltoztak az ujjlenyomatok: kapcsold be újra a gyors feloldást.".into()
+            tr!("Megváltoztak az ujjlenyomatok: kapcsold be újra a gyors feloldást.", "The fingerprints have changed. Turn quick unlock on again.").into()
         } else {
-            format!("Az ujjlenyomatos feloldás nem sikerült: {t}")
+            trf!("Az ujjlenyomatos feloldás nem sikerült: {t}", "Fingerprint unlock failed: {t}")
         }
     }
 
     pub fn store(f: &mut QuickUnlockFile, key: &[u8]) -> Result<(), String> {
         let plain = Zeroizing::new(STANDARD.encode(key));
-        let mut o = opts("A gyors feloldás bekapcsolása");
+        let mut o = opts(tr!("A gyors feloldás bekapcsolása", "Turn on quick unlock"));
         o.data_to_encrypt = Some(plain.to_string());
-        let r = app()?.biometric().biometric_cipher("A gyors feloldás bekapcsolása".into(), o).map_err(msg)?;
+        let r = app()?.biometric().biometric_cipher(tr!("A gyors feloldás bekapcsolása", "Turn on quick unlock").into(), o).map_err(msg)?;
         f.sealed = r.data;
         Ok(())
     }
 
     pub fn load(f: &QuickUnlockFile) -> Result<Zeroizing<Vec<u8>>, String> {
         if f.sealed.is_empty() {
-            return Err("Kapcsold be újra a gyors feloldást.".into());
+            return Err(tr!("Kapcsold be újra a gyors feloldást.", "Turn quick unlock on again.").into());
         }
-        let mut o = opts("A széf feloldása");
+        let mut o = opts(tr!("A széf feloldása", "Unlock the vault"));
         o.data_to_decrypt = Some(f.sealed.clone());
-        let r = app()?.biometric().biometric_cipher("A széf feloldása".into(), o).map_err(msg)?;
+        let r = app()?.biometric().biometric_cipher(tr!("A széf feloldása", "Unlock the vault").into(), o).map_err(msg)?;
         let s = Zeroizing::new(r.data);
         STANDARD.decode(s.as_bytes()).map(Zeroizing::new).map_err(|e| e.to_string())
     }
@@ -409,10 +409,10 @@ mod platform {
         false
     }
     pub fn store(_: &mut QuickUnlockFile, _: &[u8]) -> Result<(), String> {
-        Err("Ezen a rendszeren nincs gyors feloldás.".into())
+        Err(tr!("Ezen a rendszeren nincs gyors feloldás.", "Quick unlock is not available on this system.").into())
     }
     pub fn load(_: &QuickUnlockFile) -> Result<Zeroizing<Vec<u8>>, String> {
-        Err("Ezen a rendszeren nincs gyors feloldás.".into())
+        Err(tr!("Ezen a rendszeren nincs gyors feloldás.", "Quick unlock is not available on this system.").into())
     }
     pub fn remove() {}
 }

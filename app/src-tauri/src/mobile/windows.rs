@@ -31,7 +31,7 @@ pub fn start_drag(_app: &AppHandle) {}
 pub fn end_drag(_app: &AppHandle) {}
 pub fn apply_capture_protection(_app: &AppHandle) {}
 pub fn locate_tab(_app: &AppHandle) -> String {
-    "Androidon nincs fül.".into()
+    tr!("Androidon nincs fül.", "There is no tab on Android.").into()
 }
 pub fn reset_tab(_app: &AppHandle) {}
 pub fn show_panel(_app: &AppHandle, _focus: bool) {}

@@ -107,7 +107,7 @@ fn client(app: &AppHandle) -> Option<ClientInner> {
 }
 
 pub fn install_client_file(app: &AppHandle, raw: &str) -> Result<(), String> {
-    parse_client(raw).ok_or("Ez nem Google OAuth-kliensfájl (client_id hiányzik).")?;
+    parse_client(raw).ok_or(tr!("Ez nem Google OAuth-kliensfájl (client_id hiányzik).", "This is not a Google OAuth client file (client_id is missing)."))?;
     let st = app.state::<AppState>();
     crate::store::write_atomic(&st.data_dir.join("google_client.json"), raw.as_bytes(), false).map_err(|e| e.to_string())?;
     refresh_status(app);
@@ -186,7 +186,7 @@ fn email_from_id_token(t: &str) -> Option<String> {
 }
 
 pub async fn login(app: AppHandle) -> Result<String, String> {
-    let c = client(&app).ok_or("Nincs beállítva Google-kliens (google_client.json).")?;
+    let c = client(&app).ok_or(tr!("Nincs beállítva Google-kliens (google_client.json).", "No Google client is set up (google_client.json)."))?;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let redirect = format!("http://127.0.0.1:{port}");
@@ -205,11 +205,11 @@ pub async fn login(app: AppHandle) -> Result<String, String> {
         .append_pair("access_type", "offline")
         .append_pair("prompt", "consent");
     use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url(url.as_str(), None::<&str>).map_err(|e| format!("A böngésző nem nyitható meg: {e}"))?;
+    app.opener().open_url(url.as_str(), None::<&str>).map_err(|e| trf!("A böngésző nem nyitható meg: {e}", "Can't open the browser: {e}"))?;
 
     let code = tokio::time::timeout(Duration::from_secs(300), wait_for_code(listener, &state))
         .await
-        .map_err(|_| "Lejárt az idő: a Google-bejelentkezés 5 percen belül nem fejeződött be.".to_string())??;
+        .map_err(|_| tr!("Lejárt az idő: a Google-bejelentkezés 5 percen belül nem fejeződött be.", "Timed out: the Google sign-in was not finished within 5 minutes.").to_string())??;
 
     let resp = http()
         .post(TOKEN_URL)
@@ -225,15 +225,15 @@ pub async fn login(app: AppHandle) -> Result<String, String> {
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(format!("A Google elutasította a bejelentkezést ({}).", resp.status()));
+        return Err(trf!("A Google elutasította a bejelentkezést ({}).", "Google rejected the sign-in ({}).", resp.status()));
     }
     let tok: TokenResp = resp.json().await.map_err(|e| e.to_string())?;
     if !tok.scope.split_whitespace().any(|s| s == SCOPE_DRIVE) {
-        return Err("A Google Drive-hozzáférést is engedélyezni kell a bejelentkezéskor.".into());
+        return Err(tr!("A Google Drive-hozzáférést is engedélyezni kell a bejelentkezéskor.", "You also need to allow access to Google Drive when signing in.").into());
     }
-    let refresh = tok.refresh_token.clone().ok_or("A Google nem adott tartós hozzáférést; próbáld újra.")?;
+    let refresh = tok.refresh_token.clone().ok_or(tr!("A Google nem adott tartós hozzáférést; próbáld újra.", "Google did not grant lasting access. Try again."))?;
     let email = tok.id_token.as_deref().and_then(email_from_id_token).unwrap_or_default();
-    keyring_entry()?.set_password(&refresh).map_err(|e| format!("A bejelentkezés nem menthető a rendszer kulcstárába: {e}"))?;
+    keyring_entry()?.set_password(&refresh).map_err(|e| trf!("A bejelentkezés nem menthető a rendszer kulcstárába: {e}", "Can't save the sign-in to the system keychain: {e}"))?;
 
     let st = app.state::<AppState>();
     let prev_email = {
@@ -272,14 +272,14 @@ async fn wait_for_code(listener: tokio::net::TcpListener, expected_state: &str) 
             continue;
         }
         let ok = err.is_none();
-        let msg = if ok { "Sikeres bejelentkezés. Bezárhatod ezt a lapot, és visszatérhetsz a Perecix Safe-be." } else { "A bejelentkezés nem sikerült. Zárd be ezt a lapot, és próbáld újra a Perecix Safe-ben." };
+        let msg = if ok { tr!("Sikeres bejelentkezés. Bezárhatod ezt a lapot, és visszatérhetsz a Perecix Safe-be.", "You are signed in. You can close this page and return to Perecix Safe.") } else { tr!("A bejelentkezés nem sikerült. Zárd be ezt a lapot, és próbáld újra a Perecix Safe-ben.", "The sign-in failed. Close this page and try again in Perecix Safe.") };
         let body = format!("<!doctype html><meta charset=utf-8><title>Perecix Safe</title><body style=\"font-family:system-ui;padding:48px;color:#141414\"><h2>Perecix Safe</h2><p>{msg}</p></body>");
         let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
         let _ = sock.write_all(resp.as_bytes()).await;
         if let Some(e) = err {
-            return Err(format!("A Google-bejelentkezés megszakadt: {e}"));
+            return Err(trf!("A Google-bejelentkezés megszakadt: {e}", "The Google sign-in was interrupted: {e}"));
         }
-        return code.ok_or_else(|| "Hiányzó engedélykód.".to_string());
+        return code.ok_or_else(|| tr!("Hiányzó engedélykód.", "The authorization code is missing.").to_string());
     }
 }
 
@@ -319,19 +319,19 @@ async fn access_token(app: &AppHandle) -> Result<String, String> {
             return Ok(t);
         }
     }
-    let c = client(app).ok_or("Nincs beállítva Google-kliens.")?;
-    let rt = refresh_token().ok_or("A Google-bejelentkezés lejárt vagy hiányzik: jelentkezz be újra.")?;
+    let c = client(app).ok_or(tr!("Nincs beállítva Google-kliens.", "No Google client is set up."))?;
+    let rt = refresh_token().ok_or(tr!("A Google-bejelentkezés lejárt vagy hiányzik: jelentkezz be újra.", "The Google sign-in has expired or is missing. Sign in again."))?;
     let resp = http()
         .post(TOKEN_URL)
         .form(&[("client_id", c.client_id.as_str()), ("client_secret", c.client_secret.as_str()), ("refresh_token", rt.as_str()), ("grant_type", "refresh_token")])
         .send()
         .await
-        .map_err(|e| format!("Nincs kapcsolat a Google-lel: {e}"))?;
+        .map_err(|e| trf!("Nincs kapcsolat a Google-lel: {e}", "Can't reach Google: {e}"))?;
     if resp.status().as_u16() == 400 || resp.status().as_u16() == 401 {
-        return Err("A Google-bejelentkezés lejárt vagy visszavonták: jelentkezz be újra.".into());
+        return Err(tr!("A Google-bejelentkezés lejárt vagy visszavonták: jelentkezz be újra.", "The Google sign-in has expired or was revoked. Sign in again.").into());
     }
     if !resp.status().is_success() {
-        return Err(format!("A Google tokenszolgáltatás hibát adott ({}).", resp.status()));
+        return Err(trf!("A Google tokenszolgáltatás hibát adott ({}).", "The Google token service returned an error ({}).", resp.status()));
     }
     let tok: TokenResp = resp.json().await.map_err(|e| e.to_string())?;
     st.sync.inner.lock().access = Some((tok.access_token.clone(), Instant::now() + Duration::from_secs(tok.expires_in.saturating_sub(60))));
@@ -347,7 +347,7 @@ async fn find_remote(token: &str) -> Result<Option<Remote>, String> {
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(format!("Drive-lista hiba ({}).", resp.status()));
+        return Err(trf!("Drive-lista hiba ({}).", "Drive listing error ({}).", resp.status()));
     }
     let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
     Ok(v["files"].as_array().and_then(|a| a.first()).map(|f| Remote {
@@ -359,7 +359,7 @@ async fn find_remote(token: &str) -> Result<Option<Remote>, String> {
 async fn download(token: &str, id: &str) -> Result<Vec<u8>, String> {
     let resp = http().get(format!("{FILES}/{id}")).bearer_auth(token).query(&[("alt", "media")]).send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(format!("Letöltési hiba ({}).", resp.status()));
+        return Err(trf!("Letöltési hiba ({}).", "Download error ({}).", resp.status()));
     }
     Ok(resp.bytes().await.map_err(|e| e.to_string())?.to_vec())
 }
@@ -402,7 +402,7 @@ async fn upload_once(token: &str, existing: Option<&str>, bytes: Vec<u8>) -> Res
         }
     };
     if !resp.status().is_success() {
-        return Err(format!("Feltöltési hiba ({}).", resp.status()));
+        return Err(trf!("Feltöltési hiba ({}).", "Upload error ({}).", resp.status()));
     }
     let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
     Ok(Remote { id: v["id"].as_str().unwrap_or_default().to_string(), md5: v["md5Checksum"].as_str().unwrap_or_default().to_string() })
@@ -519,17 +519,17 @@ async fn run_once(app: &AppHandle) -> Result<bool, String> {
                 match v.merge_from(&bytes) {
                     Ok(o) => o,
                     Err(vault_core::Error::DifferentVault) => {
-                        return Err("CONFLICT:A Google-fiókodban egy másik Perecix Safe széf van. Válaszd ki a Beállítások › Szinkron oldalon, melyiket tartod meg.".into());
+                        return Err(tr!("CONFLICT:A Google-fiókodban egy másik Perecix Safe széf van. Válaszd ki a Beállítások › Szinkron oldalon, melyiket tartod meg.", "CONFLICT:Your Google account holds a different Perecix Safe vault. Choose which one to keep on the Settings › Sync page.").into());
                     }
                     Err(vault_core::Error::KeyRotated) => {
                         drop(g);
                         set_status(app, |s| {
                             s.state = "rekey".into();
-                            s.error = "A mesterjelszó egy másik gépen megváltozott. Add meg az újat a szinkron folytatásához.".into();
+                            s.error = tr!("A mesterjelszó egy másik gépen megváltozott. Add meg az újat a szinkron folytatásához.", "The master password was changed on another computer. Enter the new one to continue syncing.").into();
                         });
                         return Ok(false);
                     }
-                    Err(e) => return Err(format!("A Drive-on lévő széf nem nyitható meg: {e}")),
+                    Err(e) => return Err(trf!("A Drive-on lévő széf nem nyitható meg: {e}", "Can't open the vault on Drive: {e}")),
                 }
             };
             st.sync.inner.lock().seen_md5 = Some(r.md5.clone());
@@ -591,7 +591,7 @@ fn mark_synced(app: &AppHandle, id: String, md5: String) {
 pub async fn use_remote(app: AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     let token = access_token(&app).await?;
-    let r = find_remote(&token).await?.ok_or("A Drive-on nincs széf.")?;
+    let r = find_remote(&token).await?.ok_or(tr!("A Drive-on nincs széf.", "There is no vault on Drive."))?;
     let bytes = download(&token, &r.id).await?;
     vault_core::read_header(&bytes).map_err(|e| e.to_string())?;
     crate::state::lock(&app);
@@ -600,7 +600,7 @@ pub async fn use_remote(app: AppHandle) -> Result<(), String> {
         if st.vault_path.exists() {
             let ts = vault_core::now_ms();
             std::fs::copy(&st.vault_path, st.data_dir.join(format!("vault-helyi-{ts}.gsafe")))
-                .map_err(|e| format!("A helyi széf biztonsági mentése nem sikerült, ezért nem írtam felül: {e}"))?;
+                .map_err(|e| trf!("A helyi széf biztonsági mentése nem sikerült, ezért nem írtam felül: {e}", "The local vault could not be backed up, so it was not overwritten: {e}"))?;
         }
         crate::store::write_atomic(&st.vault_path, &bytes, false).map_err(|e| e.to_string())?;
     }
@@ -616,7 +616,7 @@ pub async fn use_local(app: AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     let bytes = {
         let g = st.vault.lock();
-        g.as_ref().ok_or("Előbb oldd fel a széfet.")?.to_bytes().map_err(|e| e.to_string())?
+        g.as_ref().ok_or(tr!("Előbb oldd fel a széfet.", "Unlock the vault first."))?.to_bytes().map_err(|e| e.to_string())?
     };
     let token = access_token(&app).await?;
     let existing = find_remote(&token).await?;
@@ -624,7 +624,7 @@ pub async fn use_local(app: AppHandle) -> Result<(), String> {
         let old = download(&token, &r.id).await?;
         let ts = vault_core::now_ms();
         crate::store::write_atomic(&st.data_dir.join(format!("vault-drive-{ts}.gsafe")), &old, false)
-            .map_err(|e| format!("A Drive-on lévő széf biztonsági mentése nem sikerült, ezért nem írtam felül: {e}"))?;
+            .map_err(|e| trf!("A Drive-on lévő széf biztonsági mentése nem sikerült, ezért nem írtam felül: {e}", "The vault on Drive could not be backed up, so it was not overwritten: {e}"))?;
     }
     let up = upload(&token, existing.as_ref().map(|r| r.id.as_str()), bytes).await?;
     mark_synced(&app, up.id, up.md5);
@@ -638,15 +638,15 @@ pub async fn use_local(app: AppHandle) -> Result<(), String> {
 pub async fn adopt_new_password(app: AppHandle, new_password: String) -> Result<(), String> {
     let st = app.state::<AppState>();
     let token = access_token(&app).await?;
-    let r = find_remote(&token).await?.ok_or("A Drive-on nincs széf.")?;
+    let r = find_remote(&token).await?.ok_or(tr!("A Drive-on nincs széf.", "There is no vault on Drive."))?;
     let bytes = download(&token, &r.id).await?;
     let current = {
         let g = st.vault.lock();
-        let v = g.as_ref().ok_or("A széf zárolva van.")?;
+        let v = g.as_ref().ok_or(tr!("A széf zárolva van.", "The vault is locked."))?;
         // A helyi tartalom pillanatképe a lassú kulcsszármaztatás idejére (zár nélkül).
         v.to_bytes().map_err(|e| e.to_string())?
     };
-    let key = st.vault.lock().as_ref().map(|v| v.export_key()).ok_or("A széf zárolva van.")?;
+    let key = st.vault.lock().as_ref().map(|v| v.export_key()).ok_or(tr!("A széf zárolva van.", "The vault is locked."))?;
     let (newv, outcome) = tauri::async_runtime::spawn_blocking(move || {
         let local = vault_core::Vault::open_with_key(&current, &key)?;
         local.adopt_rotated(&bytes, &new_password)

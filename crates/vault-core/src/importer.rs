@@ -81,7 +81,7 @@ fn fallback_title(e: &mut Entry) {
             return;
         }
     }
-    e.title = if e.username.is_empty() { "Névtelen".into() } else { e.username.clone() };
+    e.title = if e.username.is_empty() { tr!("Névtelen", "Untitled").into() } else { e.username.clone() };
 }
 
 fn finish(mut e: Entry) -> Option<Entry> {
@@ -94,7 +94,7 @@ fn finish(mut e: Entry) -> Option<Entry> {
     e.totp = e.totp.trim().to_string();
     if !e.totp.is_empty() && crate::totp::parse(&e.totp).is_err() {
         // Érvénytelen 2FA-kulcs: ne vesszen el, de ne is akassza meg a mentést.
-        e.custom_fields.push(CustomField { name: "2FA (importált)".into(), value: std::mem::take(&mut e.totp), hidden: true });
+        e.custom_fields.push(CustomField { name: tr!("2FA (importált)", "2FA (imported)").into(), value: std::mem::take(&mut e.totp), hidden: true });
     }
     fallback_title(&mut e);
     let empty = e.username.is_empty() && e.password.is_empty() && e.urls.is_empty() && e.notes.trim().is_empty() && e.custom_fields.is_empty();
@@ -112,14 +112,14 @@ fn finish(mut e: Entry) -> Option<Entry> {
 fn parse_kdbx(bytes: &[u8], password: &str) -> Result<Parsed> {
     use keepass::{Database, DatabaseKey};
     if password.is_empty() {
-        return Err(Error::Invalid("A KeePass-adatbázis megnyitásához add meg a jelszavát.".into()));
+        return Err(Error::Invalid(tr!("A KeePass-adatbázis megnyitásához add meg a jelszavát.", "Enter the password of the KeePass database to open it.").into()));
     }
     let db = Database::parse(bytes, DatabaseKey::new().with_password(password)).map_err(|e| {
         let msg = e.to_string().to_lowercase();
         if msg.contains("key") || msg.contains("hmac") || msg.contains("credential") || msg.contains("password") {
-            Error::Invalid("Hibás jelszó, vagy a KeePass-adatbázishoz kulcsfájl is kell (az nem támogatott).".into())
+            Error::Invalid(tr!("Hibás jelszó, vagy a KeePass-adatbázishoz kulcsfájl is kell (az nem támogatott).", "Wrong password, or the KeePass database also needs a key file (not supported).").into())
         } else {
-            Error::Invalid(format!("A KeePass-fájl nem olvasható: {e}"))
+            Error::Invalid(trf!("A KeePass-fájl nem olvasható: {e}", "Can't read the KeePass file: {e}"))
         }
     })?;
     let bin = db.recycle_bin().map(|g| g.id());
@@ -183,14 +183,14 @@ fn parse_kdbx(bytes: &[u8], password: &str) -> Result<Parsed> {
 // ---------------------------------------------------------------------------
 
 fn parse_json(text: &str) -> Result<Parsed> {
-    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| Error::Invalid(format!("A JSON-fájl hibás: {e}")))?;
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| Error::Invalid(trf!("A JSON-fájl hibás: {e}", "The JSON file is invalid: {e}")))?;
     if v.get("encrypted").and_then(|x| x.as_bool()) == Some(true) {
         return Err(Error::Invalid(
-            "Ez egy titkosított Bitwarden-export. Exportáld újra „.json” (titkosítatlan) vagy „.csv” formátumban.".into(),
+            tr!("Ez egy titkosított Bitwarden-export. Exportáld újra „.json” (titkosítatlan) vagy „.csv” formátumban.", "This is an encrypted Bitwarden export. Export it again as “.json” (unencrypted) or “.csv”.").into(),
         ));
     }
     let Some(items) = v.get("items").and_then(|x| x.as_array()) else {
-        return Err(Error::Invalid("Ismeretlen JSON-formátum. Bitwarden titkosítatlan JSON-exportja vagy CSV fájl importálható.".into()));
+        return Err(Error::Invalid(tr!("Ismeretlen JSON-formátum. Bitwarden titkosítatlan JSON-exportja vagy CSV fájl importálható.", "Unknown JSON format. You can import an unencrypted Bitwarden JSON export or a CSV file.").into()));
     };
     let folders: std::collections::HashMap<String, String> = v
         .get("folders")
@@ -219,7 +219,7 @@ fn parse_json(text: &str) -> Result<Parsed> {
             }
         }
         if let Some(c) = it.get("card") {
-            for (k, name, hidden) in [("cardholderName", "Kártyabirtokos", false), ("number", "Kártyaszám", true), ("expMonth", "Lejárat hónap", false), ("expYear", "Lejárat év", false), ("code", "Biztonsági kód", true)] {
+            for (k, name, hidden) in [("cardholderName", tr!("Kártyabirtokos", "Cardholder"), false), ("number", tr!("Kártyaszám", "Card number"), true), ("expMonth", tr!("Lejárat hónap", "Expiry month"), false), ("expYear", tr!("Lejárat év", "Expiry year"), false), ("code", tr!("Biztonsági kód", "Security code"), true)] {
                 let val = s(c.get(k));
                 if !val.is_empty() {
                     e.custom_fields.push(CustomField { name: name.into(), value: val, hidden });
@@ -296,7 +296,7 @@ fn parse_csv(text: &str) -> Result<Parsed> {
     let mut rd = csv::ReaderBuilder::new().delimiter(delim).flexible(true).has_headers(true).from_reader(text.as_bytes());
     let header: Vec<String> = rd
         .headers()
-        .map_err(|e| Error::Invalid(format!("A CSV-fájl nem olvasható: {e}")))?
+        .map_err(|e| Error::Invalid(trf!("A CSV-fájl nem olvasható: {e}", "Can't read the CSV file: {e}")))?
         .iter()
         .map(|h| h.trim().to_lowercase())
         .collect();
@@ -314,13 +314,13 @@ fn parse_csv(text: &str) -> Result<Parsed> {
     };
     if c.password.is_none() || (c.title.is_none() && c.url.is_none()) {
         return Err(Error::Invalid(
-            "A CSV fejléce ismeretlen: nem találom a jelszó és a megnevezés vagy webcím oszlopát.".into(),
+            tr!("A CSV fejléce ismeretlen: nem találom a jelszó és a megnevezés vagy webcím oszlopát.", "Unknown CSV header: can't find the password column and a name or web address column.").into(),
         ));
     }
     let source = source_name(&header);
     let mut out = vec![];
     for rec in rd.records() {
-        let rec = rec.map_err(|e| Error::Invalid(format!("Hibás CSV-sor: {e}")))?;
+        let rec = rec.map_err(|e| Error::Invalid(trf!("Hibás CSV-sor: {e}", "Invalid CSV row: {e}")))?;
         let col = |i: Option<usize>| i.and_then(|i| rec.get(i)).unwrap_or("").to_string();
         let url = col(c.url);
         // Firefox a saját fiókja bejegyzését is exportálja; az nem kell.

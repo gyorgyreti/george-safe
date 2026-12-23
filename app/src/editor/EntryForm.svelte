@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, errText, colorFor, initial, type Entry, type UrlMode } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
@@ -33,9 +34,9 @@
   });
 
   const MODES: { v: UrlMode; label: string; hint: string }[] = [
-    { v: 'domain', label: 'Domain', hint: 'A domain minden oldala, aldomainekkel (aldomainen csak kattintásra tölt ki)' },
-    { v: 'url', label: 'URL', hint: 'Ez a cím; a ? és # utáni rész bármi lehet' },
-    { v: 'exact', label: 'Teljes egyezés', hint: 'Pontosan ez a cím, paraméterekkel együtt' },
+    { v: 'domain', label: 'Domain', hint: tr('A domain minden oldala, aldomainekkel (aldomainen csak kattintásra tölt ki)', 'Every page of the domain, including subdomains (on subdomains it fills in only when you click)') },
+    { v: 'url', label: 'URL', hint: tr('Ez a cím; a ? és # utáni rész bármi lehet', 'This address; anything may follow after ? and #') },
+    { v: 'exact', label: tr('Teljes egyezés', 'Exact match'), hint: tr('Pontosan ez a cím, paraméterekkel együtt', 'Exactly this address, including parameters') },
   ];
 
   function addUrl() {
@@ -90,7 +91,7 @@
       return;
     }
     api.totpPreview(t).then(
-      (c) => (totpPreview = `Jelenlegi kód: ${c.code}`),
+      (c) => (totpPreview = tr(`Jelenlegi kód: ${c.code}`, `Current code: ${c.code}`)),
       (err) => (totpPreview = errText(err)),
     );
   });
@@ -99,7 +100,7 @@
     ev.preventDefault();
     error = '';
     if (!e.title.trim()) {
-      error = 'A megnevezés kötelező.';
+      error = tr('A megnevezés kötelező.', 'A name is required.');
       titleEl?.focus();
       return;
     }
@@ -125,18 +126,18 @@
 <form class="form" onsubmit={save}>
   <div class="head">
     <div class="avatar" style="width:48px;height:48px;font-size:20px;border-radius:12px;background:{colorFor(e.title || '?', e.color)}">{initial(e.title || '?')}</div>
-    <h1>{id ? 'Bejegyzés szerkesztése' : 'Új bejegyzés'}</h1>
+    <h1>{id ? tr('Bejegyzés szerkesztése', 'Edit entry') : tr('Új bejegyzés', 'New entry')}</h1>
   </div>
 
-  <label class="field"><span>Megnevezés</span><input bind:this={titleEl} bind:value={e.title} placeholder="pl. GitLab" /></label>
-  <label class="field"><span>Felhasználónév</span><input bind:value={e.username} autocomplete="off" spellcheck="false" /></label>
+  <label class="field"><span>{tr('Megnevezés', 'Name')}</span><input bind:this={titleEl} bind:value={e.title} placeholder={tr('pl. GitLab', 'e.g. GitLab')} /></label>
+  <label class="field"><span>{tr('Felhasználónév', 'Username')}</span><input bind:value={e.username} autocomplete="off" spellcheck="false" /></label>
 
   <div class="field">
-    <span>Jelszó</span>
+    <span>{tr('Jelszó', 'Password')}</span>
     <div class="pwrow">
-      <input class="mono" type={showPw ? 'text' : 'password'} bind:value={e.password} autocomplete="new-password" spellcheck="false" aria-label="Jelszó" />
-      <button type="button" class="btn" onclick={() => (showPw = !showPw)}><Icon name={showPw ? 'eye-off' : 'eye'} />{showPw ? 'Elrejt' : 'Mutat'}</button>
-      <button type="button" class="btn" onclick={() => (showGen = !showGen)}><Icon name="dice" />Generálás</button>
+      <input class="mono" type={showPw ? 'text' : 'password'} bind:value={e.password} autocomplete="new-password" spellcheck="false" aria-label={tr('Jelszó', 'Password')} />
+      <button type="button" class="btn" onclick={() => (showPw = !showPw)}><Icon name={showPw ? 'eye-off' : 'eye'} />{showPw ? tr('Elrejt', 'Hide') : tr('Mutat', 'Show')}</button>
+      <button type="button" class="btn" onclick={() => (showGen = !showGen)}><Icon name="dice" />{tr('Generálás', 'Generate')}</button>
     </div>
     {#if e.password !== originalPw}<Strength password={e.password} />{/if}
     {#if showGen}
@@ -153,72 +154,72 @@
   </div>
 
   <div class="field">
-    <span>Webcím</span>
+    <span>{tr('Webcím', 'Web address')}</span>
     {#each e.urls as _, i}
       <div class="pwrow">
-        <input bind:value={e.urls[i]} placeholder="https://" spellcheck="false" aria-label="Webcím {i + 1}" />
-        <select class="mode" bind:value={e.url_modes[i]} aria-label="Egyezési mód {i + 1}" title={MODES.find((m) => m.v === (e.url_modes[i] ?? 'domain'))?.hint}>
+        <input bind:value={e.urls[i]} placeholder="https://" spellcheck="false" aria-label={tr(`Webcím ${i + 1}`, `Web address ${i + 1}`)} />
+        <select class="mode" bind:value={e.url_modes[i]} aria-label={tr(`Egyezési mód ${i + 1}`, `Match mode ${i + 1}`)} title={MODES.find((m) => m.v === (e.url_modes[i] ?? 'domain'))?.hint}>
           {#each MODES as m}<option value={m.v}>{m.label}</option>{/each}
         </select>
-        {#if e.urls.length > 1}<button type="button" class="icon-btn" aria-label="Webcím törlése" onclick={() => removeUrl(i)}><Icon name="x" /></button>{/if}
+        {#if e.urls.length > 1}<button type="button" class="icon-btn" aria-label={tr('Webcím törlése', 'Delete web address')} onclick={() => removeUrl(i)}><Icon name="x" /></button>{/if}
       </div>
     {/each}
-    <button type="button" class="linkbtn" onclick={addUrl}>+ További webcím</button>
+    <button type="button" class="linkbtn" onclick={addUrl}>{tr('+ További webcím', '+ Another web address')}</button>
     <small class="muted">{MODES.find((m) => m.v === (e.url_modes[0] ?? 'domain'))?.hint}</small>
   </div>
 
   <div class="checks">
-    <label title="A Chrome-bővítmény az illeszkedő oldalon betöltéskor kitölti a mezőket"><input type="checkbox" bind:checked={e.autofill} onchange={() => { if (!e.autofill) e.autologin = false; }} />Automatikus kitöltés a böngészőben</label>
-    <label title="Kitöltés után el is küldi az űrlapot (például Entert nyom)" class:dim={!e.autofill}><input type="checkbox" bind:checked={e.autologin} disabled={!e.autofill} />Automatikus belépés</label>
+    <label title={tr('A Chrome-bővítmény az illeszkedő oldalon betöltéskor kitölti a mezőket', 'The Chrome extension fills in the fields when a matching page loads')}><input type="checkbox" bind:checked={e.autofill} onchange={() => { if (!e.autofill) e.autologin = false; }} />{tr('Automatikus kitöltés a böngészőben', 'Fill in automatically in the browser')}</label>
+    <label title={tr('Kitöltés után el is küldi az űrlapot (például Entert nyom)', 'Also submits the form after filling it in (as if you pressed Enter)')} class:dim={!e.autofill}><input type="checkbox" bind:checked={e.autologin} disabled={!e.autofill} />{tr('Automatikus belépés', 'Sign in automatically')}</label>
   </div>
 
   <label class="field">
-    <span>2FA-kulcs (TOTP)</span>
-    <input class="mono" bind:value={e.totp} placeholder="base32 kulcs vagy otpauth://… cím" spellcheck="false" />
+    <span>{tr('2FA-kulcs (TOTP)', '2FA key (TOTP)')}</span>
+    <input class="mono" bind:value={e.totp} placeholder={tr('base32 kulcs vagy otpauth://… cím', 'base32 key or otpauth://… address')} spellcheck="false" />
     {#if totpPreview}<small class="muted">{totpPreview}</small>{/if}
   </label>
 
-  <label class="field"><span>Megjegyzés</span><textarea rows="4" bind:value={e.notes}></textarea></label>
+  <label class="field"><span>{tr('Megjegyzés', 'Notes')}</span><textarea rows="4" bind:value={e.notes}></textarea></label>
 
   <div class="field">
-    <span>Egyedi mezők</span>
+    <span>{tr('Egyedi mezők', 'Custom fields')}</span>
     {#each e.custom_fields as f, i}
       <div class="pwrow">
-        <input bind:value={f.name} placeholder="Név" aria-label="Mező neve" style="max-width:180px" />
-        <input class:mono={f.hidden} type={f.hidden ? 'password' : 'text'} bind:value={f.value} placeholder="Érték" aria-label="Mező értéke" />
-        <label class="inline"><input type="checkbox" bind:checked={f.hidden} />Rejtett</label>
-        <button type="button" class="icon-btn" aria-label="Mező törlése" onclick={() => (e.custom_fields = e.custom_fields.filter((_, j) => j !== i))}><Icon name="x" /></button>
+        <input bind:value={f.name} placeholder={tr('Név', 'Name')} aria-label={tr('Mező neve', 'Field name')} style="max-width:180px" />
+        <input class:mono={f.hidden} type={f.hidden ? 'password' : 'text'} bind:value={f.value} placeholder={tr('Érték', 'Value')} aria-label={tr('Mező értéke', 'Field value')} />
+        <label class="inline"><input type="checkbox" bind:checked={f.hidden} />{tr('Rejtett', 'Hidden')}</label>
+        <button type="button" class="icon-btn" aria-label={tr('Mező törlése', 'Delete field')} onclick={() => (e.custom_fields = e.custom_fields.filter((_, j) => j !== i))}><Icon name="x" /></button>
       </div>
     {/each}
     <div class="row-btns">
-      <button type="button" class="linkbtn" onclick={() => addField(false)}>+ Szöveges mező</button>
-      <button type="button" class="linkbtn" onclick={() => addField(true)}>+ Rejtett mező (pl. PIN)</button>
+      <button type="button" class="linkbtn" onclick={() => addField(false)}>{tr('+ Szöveges mező', '+ Text field')}</button>
+      <button type="button" class="linkbtn" onclick={() => addField(true)}>{tr('+ Rejtett mező (pl. PIN)', '+ Hidden field (e.g. PIN)')}</button>
     </div>
   </div>
 
   <div class="grid2">
-    <label class="field"><span>Címkék</span><input bind:value={tagText} placeholder="#fejlesztés #pénzügy" spellcheck="false" /></label>
-    <label class="field"><span>Lejárati dátum</span><input type="date" bind:value={e.expires} /></label>
+    <label class="field"><span>{tr('Címkék', 'Tags')}</span><input bind:value={tagText} placeholder={tr('#fejlesztés #pénzügy', '#work #finance')} spellcheck="false" /></label>
+    <label class="field"><span>{tr('Lejárati dátum', 'Expiry date')}</span><input type="date" bind:value={e.expires} /></label>
   </div>
 
   <div class="field">
-    <span>Szín</span>
+    <span>{tr('Szín', 'Color')}</span>
     <div class="colors">
       {#each COLORS as c}
-        <button type="button" class="sw" class:on={e.color === c} style="background:{c || colorFor(e.title || '?')}" aria-label={c ? `Szín ${c}` : 'Automatikus szín'} title={c ? c : 'Automatikus'} onclick={() => (e.color = c)}>{c ? '' : 'A'}</button>
+        <button type="button" class="sw" class:on={e.color === c} style="background:{c || colorFor(e.title || '?')}" aria-label={c ? tr(`Szín ${c}`, `Color ${c}`) : tr('Automatikus szín', 'Automatic color')} title={c ? c : tr('Automatikus', 'Automatic')} onclick={() => (e.color = c)}>{c ? '' : 'A'}</button>
       {/each}
     </div>
   </div>
 
   <div class="checks">
-    <label><input type="checkbox" bind:checked={e.on_tab} />A fülön látszik</label>
-    <label><input type="checkbox" bind:checked={e.favorite} />Kedvenc</label>
+    <label><input type="checkbox" bind:checked={e.on_tab} />{tr('A fülön látszik', 'Shown on the tab')}</label>
+    <label><input type="checkbox" bind:checked={e.favorite} />{tr('Kedvenc', 'Favorite')}</label>
   </div>
 
   {#if error}<div class="error" role="alert">{error}</div>{/if}
   <div class="actions">
-    <button type="button" class="btn" onclick={onCancel}>Mégse</button>
-    <button type="submit" class="btn primary" disabled={busy}>{busy ? 'Mentés…' : 'Mentés'}</button>
+    <button type="button" class="btn" onclick={onCancel}>{tr('Mégse', 'Cancel')}</button>
+    <button type="submit" class="btn primary" disabled={busy}>{busy ? tr('Mentés…', 'Saving…') : tr('Mentés', 'Save')}</button>
   </div>
 </form>
 

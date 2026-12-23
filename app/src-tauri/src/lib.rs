@@ -1,6 +1,9 @@
 #![cfg_attr(mobile, allow(dead_code, unused_mut))]
 //! Perecix Safe asztali alkalmazás.
 
+#[macro_use]
+extern crate vault_core;
+
 mod biometric;
 mod bridge;
 #[cfg_attr(mobile, path = "mobile/clipboard.rs")]
@@ -9,6 +12,7 @@ mod commands;
 #[cfg_attr(mobile, path = "mobile/idle.rs")]
 mod idle;
 mod keystore;
+mod lang;
 #[cfg_attr(mobile, path = "mobile/resume.rs")]
 mod resume;
 mod settings;
@@ -45,17 +49,37 @@ fn autostart() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 }
 
 #[cfg(desktop)]
-fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Szerkesztő megnyitása", true, None::<&str>)?;
-    let panel = MenuItem::with_id(app, "panel", "Panel megnyitása", true, None::<&str>)?;
-    let lock = MenuItem::with_id(app, "lock", "Zárolás", true, None::<&str>)?;
-    let tab = MenuItem::with_id(app, "tab", "Fül megjelenítése vagy elrejtése", true, None::<&str>)?;
-    let locate = MenuItem::with_id(app, "locate", "Hol a fül?", true, None::<&str>)?;
-    let reset = MenuItem::with_id(app, "reset", "Fül helyének visszaállítása", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Kilépés", true, None::<&str>)?;
+fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(app, "open", tr!("Szerkesztő megnyitása", "Open editor"), true, None::<&str>)?;
+    let panel = MenuItem::with_id(app, "panel", tr!("Panel megnyitása", "Open panel"), true, None::<&str>)?;
+    let lock = MenuItem::with_id(app, "lock", tr!("Zárolás", "Lock"), true, None::<&str>)?;
+    let tab = MenuItem::with_id(app, "tab", tr!("Fül megjelenítése vagy elrejtése", "Show or hide the tab"), true, None::<&str>)?;
+    let locate = MenuItem::with_id(app, "locate", tr!("Hol a fül?", "Where is the tab?"), true, None::<&str>)?;
+    let reset = MenuItem::with_id(app, "reset", tr!("Fül helyének visszaállítása", "Reset tab position"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", tr!("Kilépés", "Quit"), true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &panel, &lock, &sep, &locate, &tab, &reset, &sep2, &quit])?;
+    Menu::with_items(app, &[&open, &panel, &lock, &sep, &locate, &tab, &reset, &sep2, &quit])
+}
+
+/// Nyelvváltás után: a tálcamenü és az ablakcímek az új nyelven; az ablakok és a bővítmény jelzést kapnak.
+pub fn language_changed(app: &AppHandle) {
+    #[cfg(desktop)]
+    {
+        if let (Some(tray), Ok(menu)) = (app.tray_by_id("main"), tray_menu(app)) {
+            let _ = tray.set_menu(Some(menu));
+        }
+        if let Some(t) = app.get_webview_window(windows::TAB) {
+            let _ = t.set_title(windows::tab_title());
+        }
+    }
+    bridge::language_changed();
+    let _ = app.emit("language-changed", ());
+}
+
+#[cfg(desktop)]
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let menu = tray_menu(app)?;
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().expect("alkalmazásikon"))
         .tooltip("Perecix Safe")
@@ -239,6 +263,7 @@ pub fn run() {
             commands::strength,
             commands::run_audit,
             commands::check_breaches,
+            commands::language,
             commands::get_settings,
             commands::set_settings,
             commands::get_shared,

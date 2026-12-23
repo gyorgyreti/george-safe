@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Perecix Safe",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "identifier": "hu.gyorgyreti.georgesafe",
   "build": {
     "beforeDevCommand": "npm run bridge && npm run dev",
@@ -28,8 +28,8 @@
     "publisher": "Perecix",
     "copyright": "MIT",
     "category": "Utility",
-    "shortDescription": "Lebegő jelszókezelő",
-    "longDescription": "Perecix Safe: mindig kéznél lévő, titkosított jelszókezelő oldalsó füllel és Google-szinkronnal.",
+    "shortDescription": "Floating password manager",
+    "longDescription": "Perecix Safe: an encrypted password manager that is always at hand, with a side tab and Google sync.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -41,8 +41,8 @@
       "nsis": {
         "installMode": "currentUser",
         "languages": [
-          "Hungarian",
-          "English"
+          "English",
+          "Hungarian"
         ],
         "displayLanguageSelector": false,
         "installerHooks": "nsis/hooks.nsh",

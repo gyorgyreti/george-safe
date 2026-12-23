@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
-  import { api, errText, type Status, type QuickStatus } from '../lib/api';
+  import { api, errText, isCancelled, type Status, type QuickStatus } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Logo from '../lib/Logo.svelte';
 
@@ -33,7 +34,7 @@
       onDone();
     } catch (err) {
       const t = errText(err);
-      if (t !== 'Megszakítva.' && t !== 'Mesterjelszó választva.') error = t;
+      if (!isCancelled(t)) error = t;
       quick = await api.quickStatus().catch(() => null);
       input?.focus();
     } finally {
@@ -62,8 +63,8 @@
   async function useRecovery(e: Event) {
     e.preventDefault();
     error = '';
-    if (np1.length < 8) return (error = 'Az új mesterjelszó legalább 8 karakter legyen.');
-    if (np1 !== np2) return (error = 'A két jelszó nem egyezik.');
+    if (np1.length < 8) return (error = tr('Az új mesterjelszó legalább 8 karakter legyen.', 'The new master password must be at least 8 characters long.'));
+    if (np1 !== np2) return (error = tr('A két jelszó nem egyezik.', 'The two passwords don\'t match.'));
     busy = true;
     try {
       await api.unlockRecovery(rk, np1);
@@ -82,32 +83,32 @@
     <div class="brand"><h1><Logo size={26} /></h1></div>
     {#if !recovery}
       <form onsubmit={unlock}>
-        <label class="field"><span>Mesterjelszó</span><input bind:this={input} type="password" bind:value={pw} autocomplete="current-password" disabled={busy} /></label>
+        <label class="field"><span>{tr('Mesterjelszó', 'Master password')}</span><input bind:this={input} type="password" bind:value={pw} autocomplete="current-password" disabled={busy} /></label>
         {#if error}<div class="error" role="alert">{error}</div>{/if}
-        <button class="btn primary" type="submit" disabled={busy || !pw}>{busy ? 'Feloldás…' : 'Feloldás'}</button>
+        <button class="btn primary" type="submit" disabled={busy || !pw}>{busy ? tr('Feloldás…', 'Unlocking…') : tr('Feloldás', 'Unlock')}</button>
         {#if quick?.enabled}
           {#if quick.blocked}
             <p class="muted small">{quick.method}: {quick.blocked}</p>
           {:else}
-            <button class="btn" type="button" onclick={unlockQuick} disabled={busy}><Icon name="lock" size={15} />Feloldás: {quick.method}</button>
+            <button class="btn" type="button" onclick={unlockQuick} disabled={busy}><Icon name="lock" size={15} />{tr('Feloldás', 'Unlock')}: {quick.method}</button>
           {/if}
         {/if}
       </form>
       {#if status.has_recovery}
-        <button class="link" onclick={() => ((recovery = true), (error = ''))}>Elfelejtettem a mesterjelszót – feloldás helyreállító kulccsal</button>
+        <button class="link" onclick={() => ((recovery = true), (error = ''))}>{tr('Elfelejtettem a mesterjelszót – feloldás helyreállító kulccsal', 'I forgot my master password. Unlock with a recovery key')}</button>
       {/if}
       {#if status.sync.signed_in}
-        <p class="muted small">Szinkron: {status.sync.email}</p>
+        <p class="muted small">{tr('Szinkron', 'Sync')}: {status.sync.email}</p>
       {/if}
     {:else}
       <form onsubmit={useRecovery}>
-        <label class="field"><span>Helyreállító kulcs</span><input class="mono" bind:value={rk} placeholder="ABCD-EFGH-…" spellcheck="false" /></label>
-        <label class="field"><span>Új mesterjelszó</span><input type="password" bind:value={np1} autocomplete="new-password" /></label>
-        <label class="field"><span>Új mesterjelszó még egyszer</span><input type="password" bind:value={np2} autocomplete="new-password" /></label>
+        <label class="field"><span>{tr('Helyreállító kulcs', 'Recovery key')}</span><input class="mono" bind:value={rk} placeholder="ABCD-EFGH-…" spellcheck="false" /></label>
+        <label class="field"><span>{tr('Új mesterjelszó', 'New master password')}</span><input type="password" bind:value={np1} autocomplete="new-password" /></label>
+        <label class="field"><span>{tr('Új mesterjelszó még egyszer', 'New master password again')}</span><input type="password" bind:value={np2} autocomplete="new-password" /></label>
         {#if error}<div class="error" role="alert">{error}</div>{/if}
         <div class="actions">
-          <button type="button" class="btn" onclick={() => ((recovery = false), (error = ''))}>Vissza</button>
-          <button class="btn primary" type="submit" disabled={busy}>{busy ? 'Feloldás…' : 'Feloldás és új jelszó'}</button>
+          <button type="button" class="btn" onclick={() => ((recovery = false), (error = ''))}>{tr('Vissza', 'Back')}</button>
+          <button class="btn primary" type="submit" disabled={busy}>{busy ? tr('Feloldás…', 'Unlocking…') : tr('Feloldás és új jelszó', 'Unlock and set new password')}</button>
         </div>
       </form>
     {/if}

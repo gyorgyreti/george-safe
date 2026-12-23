@@ -23,10 +23,10 @@ pub struct TotpCode {
 pub fn parse(input: &str) -> Result<TotpSpec> {
     let input = input.trim();
     if input.is_empty() {
-        return Err(Error::Invalid("Üres 2FA-kulcs.".into()));
+        return Err(Error::Invalid(tr!("Üres 2FA-kulcs.", "The 2FA key is empty.").into()));
     }
     let (secret_txt, mut digits, mut period, mut algorithm) = if input.to_lowercase().starts_with("otpauth://") {
-        let u = url::Url::parse(input).map_err(|_| Error::Invalid("Hibás otpauth cím.".into()))?;
+        let u = url::Url::parse(input).map_err(|_| Error::Invalid(tr!("Hibás otpauth cím.", "Invalid otpauth address.").into()))?;
         let mut secret = String::new();
         let (mut d, mut p, mut a) = (6, 30, "SHA1".to_string());
         for (k, v) in u.query_pairs() {
@@ -45,9 +45,9 @@ pub fn parse(input: &str) -> Result<TotpSpec> {
     let clean: String = secret_txt.chars().filter(|c| !c.is_whitespace() && *c != '-' && *c != '=').map(|c| c.to_ascii_uppercase()).collect();
     let secret = data_encoding::BASE32_NOPAD
         .decode(clean.as_bytes())
-        .map_err(|_| Error::Invalid("A 2FA-kulcs nem érvényes base32 szöveg.".into()))?;
+        .map_err(|_| Error::Invalid(tr!("A 2FA-kulcs nem érvényes base32 szöveg.", "The 2FA key is not valid base32 text.").into()))?;
     if secret.is_empty() {
-        return Err(Error::Invalid("Üres 2FA-kulcs.".into()));
+        return Err(Error::Invalid(tr!("Üres 2FA-kulcs.", "The 2FA key is empty.").into()));
     }
     if !(6..=8).contains(&digits) {
         digits = 6;

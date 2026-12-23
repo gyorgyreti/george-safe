@@ -46,10 +46,14 @@ fn window_rect(w: &WebviewWindow) -> Option<Rect> {
     Some(Rect { x: p.x as f64, y: p.y as f64, w: s.width as f64, h: s.height as f64 })
 }
 
+pub fn tab_title() -> &'static str {
+    tr!("Perecix Safe fül", "Perecix Safe tab")
+}
+
 pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
     let protect = app.state::<AppState>().settings.lock().hide_from_capture;
     let tab = WebviewWindowBuilder::new(app, TAB, WebviewUrl::App("index.html#tab".into()))
-        .title("Perecix Safe fül")
+        .title(tab_title())
         .inner_size(TAB_SHORT, TAB_LONG)
         .decorations(false)
         .transparent(true)
@@ -304,20 +308,20 @@ pub fn locate_tab(app: &AppHandle) -> String {
         });
     }
     let edge = match s.tab_edge.as_str() {
-        "left" => "bal",
-        "top" => "felső",
-        "bottom" => "alsó",
-        _ => "jobb",
+        "left" => tr!("bal", "left"),
+        "top" => tr!("felső", "top"),
+        "bottom" => tr!("alsó", "bottom"),
+        _ => tr!("jobb", "right"),
     };
     let pos = (s.tab_ratio * 100.0).round();
     let monitor = if mons.len() > 1 {
         let idx = m.as_ref().and_then(|m| mons.iter().position(|x| x.name() == m.name())).map(|i| i + 1).unwrap_or(1);
         let primary = app.primary_monitor().ok().flatten().map(|p| Some(p.name()) == m.as_ref().map(|m| m.name())).unwrap_or(false);
-        format!("a {idx}. monitor{} ", if primary { " (fő monitor)" } else { "" })
+        trf!("a {idx}. monitor{} ", " of monitor {idx}{}", if primary { tr!(" (fő monitor)", " (main monitor)") } else { "" })
     } else {
         String::new()
     };
-    format!("A fül {monitor}{edge} szélén van, a szél {pos}%-ánál; most felvillan.")
+    trf!("A fül {monitor}{edge} szélén van, a szél {pos}%-ánál; most felvillan.", "The tab is on the {edge} edge{monitor}, {pos}% along it. It is flashing now.")
 }
 
 pub fn reset_tab(app: &AppHandle) {

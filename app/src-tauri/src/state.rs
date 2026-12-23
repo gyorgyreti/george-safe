@@ -59,9 +59,17 @@ pub struct UiTimers {
 impl AppState {
     pub fn new(data_dir: PathBuf) -> Self {
         let settings_path = data_dir.join("settings.json");
-        let settings = LocalSettings::load(&settings_path);
+        let vault_path = data_dir.join("vault.gsafe");
+        let settings = LocalSettings::load(&settings_path, vault_path.exists());
+        crate::lang::apply(&settings.language);
+        // Az első indításkor kiválasztott nyelv maradjon meg akkor is, ha a beállításokhoz nem nyúl.
+        if !settings_path.exists() {
+            if let Err(e) = settings.save(&settings_path) {
+                log::error!("a beállítások mentése sikertelen: {e}");
+            }
+        }
         Self {
-            vault_path: data_dir.join("vault.gsafe"),
+            vault_path,
             settings_path,
             data_dir,
             vault: Mutex::new(None),
@@ -109,7 +117,7 @@ pub fn write_vault_file(app: &AppHandle) -> Result<bool, String> {
             None => return Ok(false),
         }
     };
-    crate::store::write_atomic(&st.vault_path, &bytes, true).map_err(|e| format!("Mentés sikertelen: {e}"))?;
+    crate::store::write_atomic(&st.vault_path, &bytes, true).map_err(|e| trf!("Mentés sikertelen: {e}", "Saving failed: {e}"))?;
     Ok(true)
 }
 
@@ -117,7 +125,7 @@ pub fn write_vault_file(app: &AppHandle) -> Result<bool, String> {
 pub fn persist(app: &AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     if !write_vault_file(app)? {
-        return Err("A széf zárolva van.".into());
+        return Err(tr!("A széf zárolva van.", "The vault is locked.").into());
     }
     write_locked_names(app);
     st.sync.local_changed();

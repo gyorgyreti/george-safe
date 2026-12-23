@@ -76,10 +76,10 @@ fn after_unlock(app: &AppHandle) {
 pub async fn create_vault(app: AppHandle, password: String) -> Res<()> {
     let st = app.state::<AppState>();
     if st.vault_path.exists() {
-        return Err("Már van széf ezen a gépen.".into());
+        return Err(tr!("Már van széf ezen a gépen.", "There is already a vault on this computer.").into());
     }
     if password.chars().count() < 8 {
-        return Err("A mesterjelszó legalább 8 karakter legyen.".into());
+        return Err(tr!("A mesterjelszó legalább 8 karakter legyen.", "The master password must be at least 8 characters long.").into());
     }
     let v = tauri::async_runtime::spawn_blocking(move || Vault::create(&password, KdfParams::desktop())).await.map_err(err)?.map_err(err)?;
     {
@@ -87,7 +87,7 @@ pub async fn create_vault(app: AppHandle, password: String) -> Res<()> {
         let _w = st.file_lock.lock();
         if st.vault_path.exists() {
             let _ = app.emit("vault-available", ());
-            return Err("Közben megérkezett a Google-fiókodban lévő széf: oldd fel annak a mesterjelszavával.".into());
+            return Err(tr!("Közben megérkezett a Google-fiókodban lévő széf: oldd fel annak a mesterjelszavával.", "The vault from your Google account has arrived in the meantime. Unlock it with its own master password.").into());
         }
         let bytes = v.to_bytes().map_err(err)?;
         crate::store::write_atomic(&st.vault_path, &bytes, false).map_err(err)?;
@@ -105,7 +105,7 @@ pub async fn unlock(app: AppHandle, password: String) -> Res<()> {
     if st.is_unlocked() {
         return Ok(());
     }
-    let bytes = std::fs::read(&st.vault_path).map_err(|_| "Nincs széf ezen a gépen.".to_string())?;
+    let bytes = std::fs::read(&st.vault_path).map_err(|_| tr!("Nincs széf ezen a gépen.", "There is no vault on this computer.").to_string())?;
     let v = tauri::async_runtime::spawn_blocking(move || Vault::open(&bytes, &password)).await.map_err(err)?.map_err(err)?;
     quick_password_used(&app, &v);
     *st.vault.lock() = Some(v);
@@ -166,7 +166,7 @@ pub async fn quick_status(app: AppHandle) -> QuickStatus {
         enabled: file.is_some(),
         method: crate::biometric::method_name(),
         blocked: if crate::state::UPDATING.load(std::sync::atomic::Ordering::SeqCst) {
-            Some("Frissítés folyamatban…".into())
+            Some(tr!("Frissítés folyamatban…", "Update in progress…").into())
         } else {
             file.as_ref().and_then(|f| crate::biometric::blocked_reason(f, vault_core::now_ms()))
         },
@@ -180,7 +180,7 @@ pub async fn quick_enable(app: AppHandle, password: String) -> Res<()> {
     let (header, key, vault_id, days) = with_vault(&st, |v| Ok((v.header().clone(), v.export_key(), v.vault_id().to_string(), v.data.shared.quick_unlock_days)))?;
     let dir = st.data_dir.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        vault_core::check_password(&header, &password).map_err(|_| "Hibás mesterjelszó.".to_string())?;
+        vault_core::check_password(&header, &password).map_err(|_| tr!("Hibás mesterjelszó.", "Wrong master password.").to_string())?;
         crate::biometric::enroll(&dir, &vault_id, &key, days)
     })
     .await
@@ -200,16 +200,16 @@ pub async fn unlock_quick(app: AppHandle) -> Res<()> {
         return Ok(());
     }
     if crate::state::UPDATING.load(std::sync::atomic::Ordering::SeqCst) {
-        return Err("Frissítés folyamatban…".into());
+        return Err(tr!("Frissítés folyamatban…", "Update in progress…").into());
     }
-    let bytes = std::fs::read(&st.vault_path).map_err(|_| "Nincs széf ezen a gépen.".to_string())?;
+    let bytes = std::fs::read(&st.vault_path).map_err(|_| tr!("Nincs széf ezen a gépen.", "There is no vault on this computer.").to_string())?;
     let dir = st.data_dir.clone();
     let v = tauri::async_runtime::spawn_blocking(move || {
         let key = crate::biometric::retrieve(&dir)?;
         Vault::open_with_key(&bytes, &key).map_err(|e| match e {
             vault_core::Error::KeyRotated | vault_core::Error::Crypto => {
                 crate::biometric::disable(&dir);
-                "A mesterjelszó megváltozott: add meg az újat. Utána a gyors feloldás újra bekapcsolható.".to_string()
+                tr!("A mesterjelszó megváltozott: add meg az újat. Utána a gyors feloldás újra bekapcsolható.", "The master password has changed. Enter the new one, then you can turn quick unlock on again.").to_string()
             }
             e => e.to_string(),
         })
@@ -225,9 +225,9 @@ pub async fn unlock_quick(app: AppHandle) -> Res<()> {
 pub async fn unlock_recovery(app: AppHandle, recovery: String, new_password: String) -> Res<()> {
     let st = app.state::<AppState>();
     if new_password.chars().count() < 8 {
-        return Err("Az új mesterjelszó legalább 8 karakter legyen.".into());
+        return Err(tr!("Az új mesterjelszó legalább 8 karakter legyen.", "The new master password must be at least 8 characters long.").into());
     }
-    let bytes = std::fs::read(&st.vault_path).map_err(|_| "Nincs széf ezen a gépen.".to_string())?;
+    let bytes = std::fs::read(&st.vault_path).map_err(|_| tr!("Nincs széf ezen a gépen.", "There is no vault on this computer.").to_string())?;
     let v = tauri::async_runtime::spawn_blocking(move || {
         let mut v = Vault::open_with_recovery(&bytes, &recovery)?;
         v.change_password(&new_password)?;
@@ -305,7 +305,7 @@ fn summary(e: &Entry) -> Summary {
 
 pub(crate) fn with_vault<T>(st: &AppState, f: impl FnOnce(&mut Vault) -> Res<T>) -> Res<T> {
     let mut g = st.vault.lock();
-    let v = g.as_mut().ok_or("A széf zárolva van.")?;
+    let v = g.as_mut().ok_or(tr!("A széf zárolva van.", "The vault is locked."))?;
     st.touch();
     f(v)
 }
@@ -391,7 +391,7 @@ pub struct Detail {
 #[tauri::command]
 pub fn get_entry(st: State<AppState>, id: String) -> Res<Detail> {
     with_vault(&st, |v| {
-        let e = v.data.get(&id).ok_or("A bejegyzés nem található.")?;
+        let e = v.data.get(&id).ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
         let bits = generator::entropy_bits(&e.password);
         Ok(Detail {
             id: e.id.clone(),
@@ -422,7 +422,7 @@ pub fn get_entry(st: State<AppState>, id: String) -> Res<Detail> {
 #[tauri::command]
 pub fn get_entry_for_edit(st: State<AppState>, id: String) -> Res<Entry> {
     with_vault(&st, |v| {
-        let mut e = v.data.get(&id).cloned().ok_or("A bejegyzés nem található.")?;
+        let mut e = v.data.get(&id).cloned().ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
         e.history.clear();
         Ok(e)
     })
@@ -432,7 +432,7 @@ pub fn get_entry_for_edit(st: State<AppState>, id: String) -> Res<Entry> {
 #[tauri::command]
 pub fn reveal(st: State<AppState>, id: String, field: String) -> Res<String> {
     with_vault(&st, |v| {
-        let e = v.data.get(&id).ok_or("A bejegyzés nem található.")?;
+        let e = v.data.get(&id).ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
         secret_field(e, &field)
     })
 }
@@ -444,9 +444,9 @@ fn secret_field(e: &Entry, field: &str) -> Res<String> {
         "username" => e.username.clone(),
         "url" => e.urls.first().cloned().unwrap_or_default(),
         "totp" => totp::current(&e.totp).map_err(err)?.code,
-        f if f.starts_with("custom:") => e.custom_fields.get(idx("custom:").ok_or("hibás mező")?).map(|f| f.value.clone()).ok_or("hibás mező")?,
-        f if f.starts_with("history:") => e.history.get(idx("history:").ok_or("hibás mező")?).map(|h| h.password.clone()).ok_or("hibás mező")?,
-        _ => return Err("Ismeretlen mező.".into()),
+        f if f.starts_with("custom:") => e.custom_fields.get(idx("custom:").ok_or(tr!("hibás mező", "invalid field"))?).map(|f| f.value.clone()).ok_or(tr!("hibás mező", "invalid field"))?,
+        f if f.starts_with("history:") => e.history.get(idx("history:").ok_or(tr!("hibás mező", "invalid field"))?).map(|h| h.password.clone()).ok_or(tr!("hibás mező", "invalid field"))?,
+        _ => return Err(tr!("Ismeretlen mező.", "Unknown field.").into()),
     })
 }
 
@@ -462,7 +462,7 @@ pub fn save_entry(app: AppHandle, input: SaveInput) -> Res<String> {
         let mut e = input.entry;
         e.title = e.title.trim().to_string();
         if e.title.is_empty() {
-            return Err("A megnevezés kötelező.".into());
+            return Err(tr!("A megnevezés kötelező.", "A name is required.").into());
         }
         if !e.totp.trim().is_empty() {
             totp::parse(&e.totp).map_err(err)?;
@@ -511,11 +511,11 @@ pub fn save_entry(app: AppHandle, input: SaveInput) -> Res<String> {
 pub fn set_flag(app: AppHandle, id: String, flag: String, value: bool) -> Res<()> {
     let st = app.state::<AppState>();
     with_vault(&st, |v| {
-        let mut e = v.data.get(&id).cloned().ok_or("A bejegyzés nem található.")?;
+        let mut e = v.data.get(&id).cloned().ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
         match flag.as_str() {
             "favorite" => e.favorite = value,
             "on_tab" => e.on_tab = value,
-            _ => return Err("Ismeretlen jelző.".into()),
+            _ => return Err(tr!("Ismeretlen jelző.", "Unknown flag.").into()),
         }
         v.data.upsert(e);
         if flag == "on_tab" {
@@ -538,12 +538,12 @@ pub fn entry_action(app: AppHandle, id: String, action: String) -> Res<()> {
             "trash" => v.data.trash(&id),
             "restore" => v.data.restore(&id),
             "purge" => v.data.purge(&id),
-            _ => return Err("Ismeretlen művelet.".into()),
+            _ => return Err(tr!("Ismeretlen művelet.", "Unknown action.").into()),
         };
         if ok {
             Ok(())
         } else {
-            Err("A bejegyzés nem található.".into())
+            Err(tr!("A bejegyzés nem található.", "Entry not found.").into())
         }
     })?;
     persist(&app)
@@ -579,7 +579,7 @@ pub fn copy(app: AppHandle, id: String, field: String) -> Res<u32> {
     let st = app.state::<AppState>();
     let secs = st.settings.lock().clipboard_seconds;
     let (text, secret) = with_vault(&st, |v| {
-        let e = v.data.get(&id).ok_or("A bejegyzés nem található.")?;
+        let e = v.data.get(&id).ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
         let secret = !matches!(field.as_str(), "username" | "url") && !(field.starts_with("custom:") && !e.custom_fields.get(field[7..].parse::<usize>().unwrap_or(usize::MAX)).map(|f| f.hidden).unwrap_or(true));
         let t = secret_field(e, &field)?;
         if field == "password" || field == "totp" {
@@ -588,7 +588,7 @@ pub fn copy(app: AppHandle, id: String, field: String) -> Res<u32> {
         Ok((t, secret))
     })?;
     if text.is_empty() {
-        return Err("Ez a mező üres.".into());
+        return Err(tr!("Ez a mező üres.", "This field is empty.").into());
     }
     let rec = crate::clipboard::copy(&text, secret, secs)?;
     if rec.is_some() {
@@ -612,7 +612,7 @@ pub fn copy_text(st: State<AppState>, text: String) -> Res<u32> {
 #[tauri::command]
 pub fn totp_code(st: State<AppState>, id: String) -> Res<totp::TotpCode> {
     with_vault(&st, |v| {
-        let e = v.data.get(&id).ok_or("A bejegyzés nem található.")?;
+        let e = v.data.get(&id).ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
         totp::current(&e.totp).map_err(err)
     })
 }
@@ -626,12 +626,12 @@ pub fn totp_preview(secret: String) -> Res<totp::TotpCode> {
 pub fn open_url(app: AppHandle, st: State<AppState>, id: String) -> Res<()> {
     let url = with_vault(&st, |v| Ok(v.data.get(&id).and_then(|e| e.urls.first().cloned()).unwrap_or_default()))?;
     if url.is_empty() {
-        return Err("Ehhez a bejegyzéshez nincs webcím.".into());
+        return Err(tr!("Ehhez a bejegyzéshez nincs webcím.", "This entry has no web address.").into());
     }
     let url = if url.contains("://") { url } else { format!("https://{url}") };
-    let parsed = url::Url::parse(&url).map_err(|_| "Hibás webcím.".to_string())?;
+    let parsed = url::Url::parse(&url).map_err(|_| tr!("Hibás webcím.", "Invalid web address.").to_string())?;
     if parsed.scheme() != "https" && parsed.scheme() != "http" {
-        return Err("Csak http(s) webcím nyitható meg.".into());
+        return Err(tr!("Csak http(s) webcím nyitható meg.", "Only http(s) addresses can be opened.").into());
     }
     use tauri_plugin_opener::OpenerExt;
     app.opener().open_url(parsed.as_str(), None::<&str>).map_err(err)
@@ -717,7 +717,7 @@ pub async fn check_breaches(app: AppHandle) -> Res<Vec<Breach>> {
                 .header("Add-Padding", "true")
                 .send()
                 .await
-                .map_err(|e| format!("A kiszivárgás-ellenőrző szolgáltatás nem érhető el: {e}"))?
+                .map_err(|e| trf!("A kiszivárgás-ellenőrző szolgáltatás nem érhető el: {e}", "Can't reach the breach check service: {e}"))?
                 .text()
                 .await
                 .map_err(err)?;
@@ -735,6 +735,13 @@ pub async fn check_breaches(app: AppHandle) -> Res<Vec<Breach>> {
 // Beállítások, mesterjelszó, helyreállító kulcs, export
 // ---------------------------------------------------------------------------
 
+/// A felület nyelve („hu” vagy „en”); az ablakok betöltéskor kérdezik le.
+#[tauri::command]
+pub fn language(st: State<AppState>, browser: String) -> &'static str {
+    crate::lang::set_browser_locale(&browser);
+    crate::lang::apply(&st.settings.lock().language).code()
+}
+
 #[tauri::command]
 pub fn get_settings(st: State<AppState>) -> LocalSettings {
     st.settings.lock().clone()
@@ -750,7 +757,7 @@ pub fn set_settings(app: AppHandle, settings: LocalSettings) -> Res<()> {
         use tauri_plugin_autostart::ManagerExt;
         let al = app.autolaunch();
         let r = if new.autostart { al.enable() } else { al.disable() };
-        r.map_err(|e| format!("Az automatikus indítás nem állítható: {e}"))?;
+        r.map_err(|e| trf!("Az automatikus indítás nem állítható: {e}", "Can't change automatic startup: {e}"))?;
     }
     {
         let mut s = st.settings.lock();
@@ -775,6 +782,10 @@ pub fn set_settings(app: AppHandle, settings: LocalSettings) -> Res<()> {
         }
     }
     windows::place_tab(&app);
+    if new.language != old.language {
+        crate::lang::apply(&new.language);
+        crate::language_changed(&app);
+    }
     let _ = app.emit("settings-changed", ());
     Ok(())
 }
@@ -816,17 +827,17 @@ pub fn reset_tab(app: AppHandle) {
 #[tauri::command]
 pub async fn change_password(app: AppHandle, old: String, new: String) -> Res<bool> {
     if new.chars().count() < 8 {
-        return Err("Az új mesterjelszó legalább 8 karakter legyen.".into());
+        return Err(tr!("Az új mesterjelszó legalább 8 karakter legyen.", "The new master password must be at least 8 characters long.").into());
     }
     let st = app.state::<AppState>();
     let (header, kdf) = {
         let g = st.vault.lock();
-        let v = g.as_ref().ok_or("A széf zárolva van.")?;
+        let v = g.as_ref().ok_or(tr!("A széf zárolva van.", "The vault is locked."))?;
         (v.header().clone(), v.kdf_for_change())
     };
     // A lassú kulcsszármaztatás zár nélkül fut; a széf közben használható marad.
     let (old_key, kek) = tauri::async_runtime::spawn_blocking(move || {
-        let k = vault_core::check_password(&header, &old).map_err(|_| "A jelenlegi mesterjelszó hibás.".to_string())?;
+        let k = vault_core::check_password(&header, &old).map_err(|_| tr!("A jelenlegi mesterjelszó hibás.", "The current master password is wrong.").to_string())?;
         let kek = vault_core::derive_password_kek(&new, &kdf).map_err(err)?;
         Ok::<_, String>((k, (kek, kdf)))
     })
@@ -834,9 +845,9 @@ pub async fn change_password(app: AppHandle, old: String, new: String) -> Res<bo
     .map_err(err)??;
     let had_recovery = {
         let mut g = st.vault.lock();
-        let v = g.as_mut().ok_or("A széf közben zárolódott; próbáld újra.")?;
+        let v = g.as_mut().ok_or(tr!("A széf közben zárolódott; próbáld újra.", "The vault was locked in the meantime. Try again."))?;
         if !v.key_matches(&old_key) {
-            return Err("A széf közben megváltozott; próbáld újra.".into());
+            return Err(tr!("A széf közben megváltozott; próbáld újra.", "The vault has changed in the meantime. Try again.").into());
         }
         let had = v.has_recovery();
         v.apply_password_change(&kek.0, kek.1).map_err(err)?;
@@ -877,7 +888,7 @@ fn picked_name(p: &tauri_plugin_dialog::FilePath) -> String {
     match p {
         FilePath::Path(path) => path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
         // A content:// cím nem árulja el a fájl nevét.
-        FilePath::Url(_) => "kiválasztott fájl".into(),
+        FilePath::Url(_) => tr!("kiválasztott fájl", "selected file").into(),
     }
 }
 
@@ -885,12 +896,12 @@ fn read_picked(app: &AppHandle, p: &tauri_plugin_dialog::FilePath, max: u64, too
     use tauri_plugin_dialog::FilePath;
     use tauri_plugin_fs::FsExt;
     if let FilePath::Path(path) = p {
-        let meta = std::fs::metadata(path).map_err(|e| format!("A fájl nem olvasható: {e}"))?;
+        let meta = std::fs::metadata(path).map_err(|e| trf!("A fájl nem olvasható: {e}", "Can't read the file: {e}"))?;
         if meta.len() > max {
             return Err(too_big.into());
         }
     }
-    let bytes = zeroize::Zeroizing::new(app.fs().read(p.clone()).map_err(|e| format!("A fájl nem olvasható: {e}"))?);
+    let bytes = zeroize::Zeroizing::new(app.fs().read(p.clone()).map_err(|e| trf!("A fájl nem olvasható: {e}", "Can't read the file: {e}"))?);
     if bytes.len() as u64 > max {
         return Err(too_big.into());
     }
@@ -902,12 +913,12 @@ fn write_picked(app: &AppHandle, p: tauri_plugin_dialog::FilePath, bytes: &[u8])
     use tauri_plugin_dialog::FilePath;
     use tauri_plugin_fs::{FsExt, OpenOptions};
     match p {
-        FilePath::Path(path) => crate::store::write_atomic(&path, bytes, false).map_err(|e| format!("A fájl nem írható: {e}")),
+        FilePath::Path(path) => crate::store::write_atomic(&path, bytes, false).map_err(|e| trf!("A fájl nem írható: {e}", "Can't write the file: {e}")),
         url => {
             let mut o = OpenOptions::new();
             o.write(true).create(true).truncate(true);
-            let mut f = app.fs().open(url, o).map_err(|e| format!("A fájl nem írható: {e}"))?;
-            f.write_all(bytes).and_then(|_| f.flush()).map_err(|e| format!("A fájl nem írható: {e}"))
+            let mut f = app.fs().open(url, o).map_err(|e| trf!("A fájl nem írható: {e}", "Can't write the file: {e}"))?;
+            f.write_all(bytes).and_then(|_| f.flush()).map_err(|e| trf!("A fájl nem írható: {e}", "Can't write the file: {e}"))
         }
     }
 }
@@ -918,13 +929,13 @@ pub async fn export(app: AppHandle, kind: String) -> Res<bool> {
     use tauri_plugin_dialog::DialogExt;
     let st = app.state::<AppState>();
     if !st.is_unlocked() {
-        return Err("A széf zárolva van.".into());
+        return Err(tr!("A széf zárolva van.", "The vault is locked.").into());
     }
     let day = vault_core::audit::date_from_ms(vault_core::now_ms());
     let (name, filter, ext) = match kind.as_str() {
-        "backup" => (format!("perecix-safe-mentes-{day}.gsafe"), "Perecix Safe széf", "gsafe"),
+        "backup" => (trf!("perecix-safe-mentes-{day}.gsafe", "perecix-safe-backup-{day}.gsafe"), tr!("Perecix Safe széf", "Perecix Safe vault"), "gsafe"),
         "csv" => (format!("perecix-safe-{day}.csv"), "CSV", "csv"),
-        _ => return Err("Ismeretlen exportformátum.".into()),
+        _ => return Err(tr!("Ismeretlen exportformátum.", "Unknown export format.").into()),
     };
     let mut dlg = app.dialog().file().set_file_name(&name);
     if cfg!(desktop) {
@@ -956,14 +967,14 @@ pub async fn import_pick(app: AppHandle) -> Res<Option<ImportFile>> {
     use tauri_plugin_dialog::DialogExt;
     let st = app.state::<AppState>();
     if !st.is_unlocked() {
-        return Err("A széf zárolva van.".into());
+        return Err(tr!("A széf zárolva van.", "The vault is locked.").into());
     }
     let mut dlg = app.dialog().file();
     if cfg!(desktop) {
-        dlg = dlg.add_filter("Jelszókezelő-export", &["csv", "json", "kdbx", "txt"]).add_filter("Minden fájl", &["*"]);
+        dlg = dlg.add_filter(tr!("Jelszókezelő-export", "Password manager export"), &["csv", "json", "kdbx", "txt"]).add_filter(tr!("Minden fájl", "All files"), &["*"]);
     }
     let Some(path) = dlg.blocking_pick_file() else { return Ok(None) };
-    let bytes = read_picked(&app, &path, 50 * 1024 * 1024, "A fájl túl nagy (legfeljebb 50 MB).")?;
+    let bytes = read_picked(&app, &path, 50 * 1024 * 1024, tr!("A fájl túl nagy (legfeljebb 50 MB).", "The file is too large (50 MB at most)."))?;
     let kind = vault_core::importer::detect(&bytes);
     let name = picked_name(&path);
     *st.import.lock() = Some(crate::state::ImportJob { bytes, parsed: None });
@@ -976,7 +987,7 @@ pub async fn import_preview(app: AppHandle, password: Option<String>) -> Res<vau
     let st = app.state::<AppState>();
     let bytes = {
         let g = st.import.lock();
-        let job = g.as_ref().ok_or("Nincs kiválasztott fájl.")?;
+        let job = g.as_ref().ok_or(tr!("Nincs kiválasztott fájl.", "No file is selected."))?;
         job.bytes.clone()
     };
     let password = password.map(zeroize::Zeroizing::new);
@@ -996,8 +1007,8 @@ pub async fn import_preview(app: AppHandle, password: Option<String>) -> Res<vau
 #[tauri::command]
 pub fn import_commit(app: AppHandle) -> Res<usize> {
     let st = app.state::<AppState>();
-    let mut job = st.import.lock().take().ok_or("Nincs előkészített import.")?;
-    let parsed = job.parsed.take().ok_or("Előbb nézd meg az előnézetet.")?;
+    let mut job = st.import.lock().take().ok_or(tr!("Nincs előkészített import.", "No import is prepared."))?;
+    let parsed = job.parsed.take().ok_or(tr!("Előbb nézd meg az előnézetet.", "Look at the preview first."))?;
     let n = with_vault(&st, |v| Ok(v.data.import(parsed)))?;
     persist(&app)?;
     Ok(n)
@@ -1094,7 +1105,7 @@ pub async fn sync_resolve(app: AppHandle, keep: String) -> Res<()> {
     match keep.as_str() {
         "remote" => crate::sync::use_remote(app).await,
         "local" => crate::sync::use_local(app).await,
-        _ => Err("Ismeretlen választás.".into()),
+        _ => Err(tr!("Ismeretlen választás.", "Unknown choice.").into()),
     }
 }
 
@@ -1103,11 +1114,11 @@ pub async fn install_google_client(app: AppHandle) -> Res<bool> {
     use tauri_plugin_dialog::DialogExt;
     let mut dlg = app.dialog().file();
     if cfg!(desktop) {
-        dlg = dlg.add_filter("Google OAuth-kliens", &["json"]);
+        dlg = dlg.add_filter(tr!("Google OAuth-kliens", "Google OAuth client"), &["json"]);
     }
     let Some(path) = dlg.blocking_pick_file() else { return Ok(false) };
-    let bytes = read_picked(&app, &path, 64 * 1024, "Ez nem Google OAuth-kliensfájl (túl nagy).")?;
-    let raw = String::from_utf8(bytes.to_vec()).map_err(|_| "Ez nem Google OAuth-kliensfájl.".to_string())?;
+    let bytes = read_picked(&app, &path, 64 * 1024, tr!("Ez nem Google OAuth-kliensfájl (túl nagy).", "This is not a Google OAuth client file (too large)."))?;
+    let raw = String::from_utf8(bytes.to_vec()).map_err(|_| tr!("Ez nem Google OAuth-kliensfájl.", "This is not a Google OAuth client file.").to_string())?;
     crate::sync::install_client_file(&app, &raw)?;
     Ok(true)
 }

@@ -66,7 +66,7 @@ class BubbleService : Service() {
     private fun startInForeground() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(CHANNEL, "Lebegő buborék", NotificationManager.IMPORTANCE_MIN)
+            val ch = NotificationChannel(CHANNEL, tr(this, "Lebegő buborék", "Floating bubble"), NotificationManager.IMPORTANCE_MIN)
             ch.setShowBadge(false)
             nm.createNotificationChannel(ch)
         }
@@ -75,7 +75,7 @@ class BubbleService : Service() {
         val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         val n = b.setSmallIcon(R.drawable.gs_bubble_lock)
             .setContentTitle("Perecix Safe")
-            .setContentText("A lebegő buborék be van kapcsolva")
+            .setContentText(tr(this, "A lebegő buborék be van kapcsolva", "The floating bubble is on"))
             .setContentIntent(pi)
             .setOngoing(true)
             .build()
@@ -126,7 +126,7 @@ class BubbleService : Service() {
         var longPressed = false
         val longPress = Runnable {
             longPressed = true
-            Toast.makeText(this, "A buborék kikapcsolva. A Perecix Safe beállításaiban kapcsolhatod vissza.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, tr(this, "A buborék kikapcsolva. A Perecix Safe beállításaiban kapcsolhatod vissza.", "The bubble is off. You can turn it back on in the Perecix Safe settings."), Toast.LENGTH_LONG).show()
             BubblePlugin.instance?.hiddenByUser()
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("off_by_user", true).apply()
             stopSelf()

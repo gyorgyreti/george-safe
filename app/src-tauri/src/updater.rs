@@ -27,7 +27,7 @@ fn info(u: &Update) -> UpdateInfo {
 
 pub async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
     let updater = app.updater().map_err(|e| e.to_string())?;
-    let found = updater.check().await.map_err(|e| format!("A frissítés nem ellenőrizhető: {e}"))?;
+    let found = updater.check().await.map_err(|e| trf!("A frissítés nem ellenőrizhető: {e}", "Can't check for updates: {e}"))?;
     let st = app.state::<UpdateState>();
     let out = found.as_ref().map(info);
     *st.pending.lock() = found;
@@ -47,7 +47,7 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
         Some(u) => u,
         None => {
             check(&app).await?;
-            app.state::<UpdateState>().pending.lock().take().ok_or("Nincs elérhető frissítés.")?
+            app.state::<UpdateState>().pending.lock().take().ok_or(tr!("Nincs elérhető frissítés.", "No update is available."))?
         }
     };
     // A feloldott állapot átvitele az újraindításon (legfeljebb 5 percig érvényes), majd zárolás
@@ -79,7 +79,7 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
         crate::resume::clear();
         app.state::<crate::state::AppState>().pinned.store(false, std::sync::atomic::Ordering::Relaxed);
         let _ = app.emit("locked", ());
-        format!("A frissítés nem sikerült: {e}")
+        trf!("A frissítés nem sikerült: {e}", "The update failed: {e}")
     })?;
     app.restart();
 }

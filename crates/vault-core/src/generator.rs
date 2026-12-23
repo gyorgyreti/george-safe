@@ -16,6 +16,14 @@ const AMBIGUOUS: &str = "Il1O0o";
 // Jelmondathoz: kiejthető szótagokból álló szavak (mássalhangzó + magánhangzó).
 const CONS: &[&str] = &["b", "d", "f", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s", "t", "v", "z", "sz", "cs", "gy", "ny"];
 const VOWELS: &[&str] = &["a", "e", "i", "o", "u", "á", "é", "ó"];
+// Angolul csak olyan betűk, amelyek minden billentyűzeten megvannak.
+const CONS_EN: &[&str] = &["b", "d", "f", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s", "t", "v", "w", "z", "ch", "sh", "th"];
+const VOWELS_EN: &[&str] = &["a", "e", "i", "o", "u"];
+
+fn syllables() -> (&'static [&'static str], &'static [&'static str]) {
+    tr!((CONS, VOWELS), (CONS_EN, VOWELS_EN))
+}
+
 const SYLLABLES_PER_WORD: u32 = 3;
 
 pub fn generate(s: &GeneratorSettings) -> Result<String> {
@@ -35,11 +43,11 @@ pub fn generate_chars(s: &GeneratorSettings) -> Result<String> {
         }
     }
     if classes.is_empty() {
-        return Err(Error::Invalid("Legalább egy karaktertípust ki kell választani.".into()));
+        return Err(Error::Invalid(tr!("Legalább egy karaktertípust ki kell választani.", "Select at least one character type.").into()));
     }
     let len = s.length as usize;
     if len < classes.len() || len > 256 {
-        return Err(Error::Invalid(format!("A hossz {} és 256 között legyen.", classes.len())));
+        return Err(Error::Invalid(trf!("A hossz {} és 256 között legyen.", "The length must be between {} and 256.", classes.len())));
     }
     let all: Vec<char> = classes.iter().flatten().copied().collect();
     let mut rng = OsRng;
@@ -53,13 +61,14 @@ pub fn generate_chars(s: &GeneratorSettings) -> Result<String> {
 
 pub fn generate_words(words: u32, separator: &str, with_digit: bool) -> Result<String> {
     if !(3..=12).contains(&words) {
-        return Err(Error::Invalid("A szavak száma 3 és 12 között legyen.".into()));
+        return Err(Error::Invalid(tr!("A szavak száma 3 és 12 között legyen.", "The number of words must be between 3 and 12.").into()));
     }
+    let (cons, vowels) = syllables();
     let mut rng = OsRng;
     let mut out: Vec<String> = (0..words)
         .map(|_| {
             (0..SYLLABLES_PER_WORD)
-                .map(|_| format!("{}{}", CONS.choose(&mut rng).unwrap(), VOWELS.choose(&mut rng).unwrap()))
+                .map(|_| format!("{}{}", cons.choose(&mut rng).unwrap(), vowels.choose(&mut rng).unwrap()))
                 .collect::<String>()
         })
         .collect();
@@ -72,7 +81,8 @@ pub fn generate_words(words: u32, separator: &str, with_digit: bool) -> Result<S
 
 /// A generált jelmondat elméleti erőssége bitben.
 pub fn words_entropy(words: u32, with_digit: bool) -> f64 {
-    let per_word = (SYLLABLES_PER_WORD as f64) * ((CONS.len() * VOWELS.len()) as f64).log2();
+    let (cons, vowels) = syllables();
+    let per_word = (SYLLABLES_PER_WORD as f64) * ((cons.len() * vowels.len()) as f64).log2();
     let mut bits = per_word * words as f64;
     if with_digit {
         bits += (10.0f64).log2() + (words as f64).log2();
@@ -112,12 +122,12 @@ pub fn entropy_bits(password: &str) -> f64 {
 
 pub fn strength_label(bits: f64) -> &'static str {
     if bits < 40.0 {
-        "Gyenge"
+        tr!("Gyenge", "Weak")
     } else if bits < 60.0 {
-        "Közepes"
+        tr!("Közepes", "Fair")
     } else if bits < 90.0 {
-        "Erős"
+        tr!("Erős", "Strong")
     } else {
-        "Nagyon erős"
+        tr!("Nagyon erős", "Very strong")
     }
 }

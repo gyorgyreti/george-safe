@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from '../lib/i18n';
   import { afterSecretCopy } from '../lib/bubble';
   import { onMount } from 'svelte';
   import { api, errText, colorFor, initial, fmtDate, type Detail, type TotpCode } from '../lib/api';
@@ -70,11 +71,11 @@
   async function remove() {
     if (!d) return;
     const { ask } = await import('@tauri-apps/plugin-dialog');
-    const ok = await ask(`Biztosan törlöd ezt a bejegyzést: „${d.title}”?\n\nA törlés végleges, nem vonható vissza, és minden szinkronizált gépedről eltűnik.`, {
-      title: 'Bejegyzés törlése',
+    const ok = await ask(tr(`Biztosan törlöd ezt a bejegyzést: „${d.title}”?\n\nA törlés végleges, nem vonható vissza, és minden szinkronizált gépedről eltűnik.`, `Delete the entry “${d.title}”?\n\nThis is permanent, can't be undone, and removes it from all your synced devices.`), {
+      title: tr('Bejegyzés törlése', 'Delete entry'),
       kind: 'warning',
-      okLabel: 'Végleges törlés',
-      cancelLabel: 'Mégse',
+      okLabel: tr('Végleges törlés', 'Delete permanently'),
+      cancelLabel: tr('Mégse', 'Cancel'),
     });
     if (!ok) return;
     try {
@@ -95,70 +96,70 @@
       <div class="avatar" style="width:48px;height:48px;font-size:20px;border-radius:12px;background:{colorFor(d.title, d.color)}">{initial(d.title)}</div>
       <div class="ht">
         <h1>{d.title}</h1>
-        <div class="muted small">Módosítva {fmtDate(d.modified)}</div>
+        <div class="muted small">{tr('Módosítva', 'Changed')} {fmtDate(d.modified)}</div>
       </div>
-      <button class="icon-btn" class:fav={d.favorite} title={d.favorite ? 'Kivétel a kedvencek közül' : 'Kedvenc'} aria-label="Kedvenc" aria-pressed={d.favorite} onclick={() => flag('favorite')}><Icon name="star" fill={d.favorite} /></button>
-      <button class="btn" onclick={onEdit}><Icon name="edit" />Szerkesztés</button>
-      <button class="icon-btn" title="Törlés" aria-label="Törlés" onclick={remove}><Icon name="trash" /></button>
+      <button class="icon-btn" class:fav={d.favorite} title={d.favorite ? tr('Kivétel a kedvencek közül', 'Remove from favorites') : tr('Kedvenc', 'Favorite')} aria-label={tr('Kedvenc', 'Favorite')} aria-pressed={d.favorite} onclick={() => flag('favorite')}><Icon name="star" fill={d.favorite} /></button>
+      <button class="btn" onclick={onEdit}><Icon name="edit" />{tr('Szerkesztés', 'Edit')}</button>
+      <button class="icon-btn" title={tr('Törlés', 'Delete')} aria-label={tr('Törlés', 'Delete')} onclick={remove}><Icon name="trash" /></button>
     </div>
 
     <div class="chips">
-      <button class="chip" class:accent={d.on_tab} onclick={() => flag('on_tab')} title="Kattints a módosításhoz">{d.on_tab ? 'A fülön látszik' : 'Nincs a fülön'}</button>
+      <button class="chip" class:accent={d.on_tab} onclick={() => flag('on_tab')} title={tr('Kattints a módosításhoz', 'Click to change')}>{d.on_tab ? tr('A fülön látszik', 'Shown on the tab') : tr('Nincs a fülön', 'Not on the tab')}</button>
       {#each d.tags as t}<span class="chip">#{t}</span>{/each}
-      {#if d.expires}<span class="chip">Lejár: {d.expires}</span>{/if}
+      {#if d.expires}<span class="chip">{tr('Lejár', 'Expires')}: {d.expires}</span>{/if}
     </div>
 
     <div class="fields">
       {#if d.username}
         <div class="f">
-          <div class="l">Felhasználónév</div>
+          <div class="l">{tr('Felhasználónév', 'Username')}</div>
           <div class="v">{d.username}</div>
-          <div class="b"><button class="btn small" onclick={() => copy('username')}>{flash === 'username' ? 'Másolva' : 'Másolás'}</button></div>
+          <div class="b"><button class="btn small" onclick={() => copy('username')}>{flash === 'username' ? tr('Másolva', 'Copied') : tr('Másolás', 'Copy')}</button></div>
         </div>
       {/if}
       {#if d.password_len}
         <div class="f">
-          <div class="l">Jelszó</div>
+          <div class="l">{tr('Jelszó', 'Password')}</div>
           <div class="v">
             <div class="mono pw">{shown.password ?? '•'.repeat(Math.min(d.password_len, 24))}</div>
           </div>
           <div class="b">
-            <button class="btn small" onclick={() => toggle('password')}>{shown.password !== undefined ? 'Elrejt' : 'Mutat'}</button>
-            <button class="btn small primary" onclick={() => copy('password')}>{flash === 'password' ? 'Másolva' : 'Másolás'}</button>
+            <button class="btn small" onclick={() => toggle('password')}>{shown.password !== undefined ? tr('Elrejt', 'Hide') : tr('Mutat', 'Show')}</button>
+            <button class="btn small primary" onclick={() => copy('password')}>{flash === 'password' ? tr('Másolva', 'Copied') : tr('Másolás', 'Copy')}</button>
           </div>
         </div>
       {/if}
       {#if d.has_totp}
         <div class="f">
-          <div class="l">2FA-kód</div>
+          <div class="l">{tr('2FA-kód', '2FA code')}</div>
           <div class="v totp">
-            {#if code}<span class="mono code">{code.code.replace(/^(\d{3})(\d+)$/, '$1 $2')}</span><span class="muted small">még {code.remaining} mp</span>{:else}<span class="error">Hibás 2FA-kulcs</span>{/if}
+            {#if code}<span class="mono code">{code.code.replace(/^(\d{3})(\d+)$/, '$1 $2')}</span><span class="muted small">{tr(`még ${code.remaining} mp`, `${code.remaining} s left`)}</span>{:else}<span class="error">{tr('Hibás 2FA-kulcs', 'Invalid 2FA key')}</span>{/if}
           </div>
-          <div class="b"><button class="btn small" onclick={() => copy('totp')}>{flash === 'totp' ? 'Másolva' : 'Másolás'}</button></div>
+          <div class="b"><button class="btn small" onclick={() => copy('totp')}>{flash === 'totp' ? tr('Másolva', 'Copied') : tr('Másolás', 'Copy')}</button></div>
         </div>
       {/if}
       {#each d.urls as u, i}
         <div class="f">
-          <div class="l">{i === 0 ? 'Webcím' : ''}</div>
+          <div class="l">{i === 0 ? tr('Webcím', 'Web address') : ''}</div>
           <div class="v url">{u}</div>
           <div class="b">
-            {#if i === 0}<button class="btn small" onclick={() => api.openUrl(id)}>Megnyitás</button>{/if}
+            {#if i === 0}<button class="btn small" onclick={() => api.openUrl(id)}>{tr('Megnyitás', 'Open')}</button>{/if}
           </div>
         </div>
       {/each}
       {#each d.custom_fields as cf, i}
         <div class="f">
-          <div class="l">{cf.name || 'Mező'}</div>
+          <div class="l">{cf.name || tr('Mező', 'Field')}</div>
           <div class="v" class:mono={cf.hidden}>{cf.hidden ? (shown[`custom:${i}`] ?? '••••••••') : cf.value}</div>
           <div class="b">
-            {#if cf.hidden}<button class="btn small" onclick={() => toggle(`custom:${i}`)}>{shown[`custom:${i}`] !== undefined ? 'Elrejt' : 'Mutat'}</button>{/if}
-            <button class="btn small" onclick={() => copy(`custom:${i}`)}>{flash === `custom:${i}` ? 'Másolva' : 'Másolás'}</button>
+            {#if cf.hidden}<button class="btn small" onclick={() => toggle(`custom:${i}`)}>{shown[`custom:${i}`] !== undefined ? tr('Elrejt', 'Hide') : tr('Mutat', 'Show')}</button>{/if}
+            <button class="btn small" onclick={() => copy(`custom:${i}`)}>{flash === `custom:${i}` ? tr('Másolva', 'Copied') : tr('Másolás', 'Copy')}</button>
           </div>
         </div>
       {/each}
       {#if d.notes}
         <div class="f">
-          <div class="l">Megjegyzés</div>
+          <div class="l">{tr('Megjegyzés', 'Notes')}</div>
           <div class="v notes">{d.notes}</div>
           <div class="b"></div>
         </div>
@@ -167,18 +168,18 @@
 
     {#if d.history.length}
       <div class="hist">
-        <h2>Jelszóelőzmények</h2>
+        <h2>{tr('Jelszóelőzmények', 'Password history')}</h2>
         {#each d.history as when, i}
           <div class="hrow">
-            <span class="muted">{fmtDate(when)} – előző jelszó</span>
+            <span class="muted">{fmtDate(when)} – {tr('előző jelszó', 'previous password')}</span>
             <span class="mono">{shown[`history:${i}`] ?? '••••••••'}</span>
-            <button class="btn small" onclick={() => toggle(`history:${i}`)}>{shown[`history:${i}`] !== undefined ? 'Elrejt' : 'Mutat'}</button>
-            <button class="btn small" onclick={() => copy(`history:${i}`)}>{flash === `history:${i}` ? 'Másolva' : 'Másolás'}</button>
+            <button class="btn small" onclick={() => toggle(`history:${i}`)}>{shown[`history:${i}`] !== undefined ? tr('Elrejt', 'Hide') : tr('Mutat', 'Show')}</button>
+            <button class="btn small" onclick={() => copy(`history:${i}`)}>{flash === `history:${i}` ? tr('Másolva', 'Copied') : tr('Másolás', 'Copy')}</button>
           </div>
         {/each}
       </div>
     {/if}
-    <div class="meta muted small">Létrehozva {fmtDate(d.created)} · jelszó utoljára módosítva {fmtDate(d.password_changed)}</div>
+    <div class="meta muted small">{tr('Létrehozva', 'Created')} {fmtDate(d.created)} · {tr('jelszó utoljára módosítva', 'password last changed')} {fmtDate(d.password_changed)}</div>
   </div>
 {/if}
 

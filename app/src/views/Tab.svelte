@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { Menu } from '@tauri-apps/api/menu';
@@ -72,12 +73,12 @@
     e.preventDefault();
     const m = await Menu.new({
       items: [
-        { id: 'editor', text: 'Szerkesztő megnyitása', action: () => api.openEditor() },
-        { id: 'lock', text: 'Zárolás', enabled: unlocked, action: () => api.lock() },
-        { id: 'settings', text: 'Beállítások', action: () => api.openEditor('settings/tab') },
+        { id: 'editor', text: tr('Szerkesztő megnyitása', 'Open editor'), action: () => api.openEditor() },
+        { id: 'lock', text: tr('Zárolás', 'Lock'), enabled: unlocked, action: () => api.lock() },
+        { id: 'settings', text: tr('Beállítások', 'Settings'), action: () => api.openEditor('settings/tab') },
         {
           id: 'hide',
-          text: 'Fül elrejtése',
+          text: tr('Fül elrejtése', 'Hide tab'),
           action: async () => {
             const s = await api.getSettings();
             await api.setSettings({ ...s, tab_visible: false });
@@ -97,8 +98,8 @@
   style="background: {drag ? '#4E7364' : (settings?.tab_color ?? '#141414')}; opacity: {open || drag || flash ? 1 : (settings?.tab_opacity ?? 0.85)}"
   role="button"
   tabindex="-1"
-  aria-label="Perecix Safe fül"
-  title="Perecix Safe – húzd a képernyő bármelyik szélére"
+  aria-label={tr('Perecix Safe fül', 'Perecix Safe tab')}
+  title={tr('Perecix Safe – húzd a képernyő bármelyik szélére', 'Perecix Safe – drag it to any edge of the screen')}
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}

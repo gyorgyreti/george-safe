@@ -1,6 +1,9 @@
 //! Perecix Safe mag: a széffájl formátuma, titkosítás, adatmodell, összefésülés,
 //! generátor, TOTP és biztonsági ellenőrzés. Platformfüggetlen, hálózat nélkül.
 
+#[macro_use]
+pub mod lang;
+
 pub mod audit;
 pub mod autofill;
 pub mod crypto;
@@ -23,19 +26,19 @@ pub const VERSION: u32 = 1;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("Hibás mesterjelszó.")]
+    #[error("{}", tr!("Hibás mesterjelszó.", "Wrong master password."))]
     WrongPassword,
-    #[error("Hibás helyreállító kulcs.")]
+    #[error("{}", tr!("Hibás helyreállító kulcs.", "Wrong recovery key."))]
     InvalidRecoveryKey,
-    #[error("A széf nem fejthető vissza (sérült vagy módosított fájl, vagy hibás kulcs).")]
+    #[error("{}", tr!("A széf nem fejthető vissza (sérült vagy módosított fájl, vagy hibás kulcs).", "The vault can't be decrypted (damaged or modified file, or wrong key)."))]
     Crypto,
-    #[error("A széffájl formátuma hibás: {0}")]
+    #[error("{prefix}: {0}", prefix = tr!("A széffájl formátuma hibás", "The vault file format is invalid"))]
     Format(String),
     #[error("{0}")]
     Invalid(String),
-    #[error("A két széf nem ugyanaz (más azonosító), nem fésülhetők össze.")]
+    #[error("{}", tr!("A két széf nem ugyanaz (más azonosító), nem fésülhetők össze.", "The two vaults are not the same (different identifiers) and can't be merged."))]
     DifferentVault,
-    #[error("A mesterjelszó egy másik gépen megváltozott: add meg az újat.")]
+    #[error("{}", tr!("A mesterjelszó egy másik gépen megváltozott: add meg az újat.", "The master password was changed on another computer. Enter the new one."))]
     KeyRotated,
 }
 
@@ -146,10 +149,10 @@ pub fn read_header(bytes: &[u8]) -> Result<Header> {
 fn parse(bytes: &[u8]) -> Result<FileDoc> {
     let doc: FileDoc = serde_json::from_slice(bytes).map_err(|e| Error::Format(e.to_string()))?;
     if doc.header.format != FORMAT {
-        return Err(Error::Format("ez nem Perecix Safe széf".into()));
+        return Err(Error::Format(tr!("ez nem Perecix Safe széf", "this is not a Perecix Safe vault").into()));
     }
     if doc.header.version > VERSION {
-        return Err(Error::Format("a széfet a program újabb verziója készítette".into()));
+        return Err(Error::Format(tr!("a széfet a program újabb verziója készítette", "the vault was made by a newer version of the app").into()));
     }
     Ok(doc)
 }
@@ -183,7 +186,7 @@ pub fn check_password(header: &Header, password: &str) -> Result<Key> {
 impl Vault {
     pub fn create(password: &str, kdf: KdfParams) -> Result<Self> {
         if password.is_empty() {
-            return Err(Error::Invalid("A mesterjelszó nem lehet üres.".into()));
+            return Err(Error::Invalid(tr!("A mesterjelszó nem lehet üres.", "The master password can't be empty.").into()));
         }
         let vault_id = uuid::Uuid::new_v4().to_string();
         let key = crypto::random_key();
@@ -291,7 +294,7 @@ impl Vault {
 
     pub fn change_password(&mut self, new_password: &str) -> Result<()> {
         if new_password.is_empty() {
-            return Err(Error::Invalid("A mesterjelszó nem lehet üres.".into()));
+            return Err(Error::Invalid(tr!("A mesterjelszó nem lehet üres.", "The master password can't be empty.").into()));
         }
         let kdf = self.kdf_for_change();
         let kek = crypto::derive_password_key(new_password, &kdf)?;
