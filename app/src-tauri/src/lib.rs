@@ -302,13 +302,12 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("a Perecix Safe nem indult el")
-        .run(|app, ev| {
-            if let tauri::RunEvent::ExitRequested { api, code, .. } = ev {
-                // Az ablakok bezárása nem lép ki: a program a tálcán fut tovább.
-                if code.is_none() {
-                    api.prevent_exit();
-                }
-                let _ = app;
-            }
+        .run(|_app, ev| match ev {
+            // Az ablakok bezárása nem lép ki: a program a tálcán fut tovább.
+            tauri::RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+            // Kattintás a Dock ikonjára.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => windows::open_editor(_app, None),
+            _ => {}
         });
 }

@@ -118,7 +118,7 @@ pub fn open_editor(app: &AppHandle, route: Option<&str>) {
     if let Some(w) = app.get_webview_window(EDITOR) {
         let _ = w.unminimize();
         let _ = w.show();
-        let _ = w.set_focus();
+        to_front(&w);
         if let Some(r) = route {
             let _ = w.emit("navigate", r.to_string());
         }
@@ -142,7 +142,22 @@ pub fn open_editor(app: &AppHandle, route: Option<&str>) {
                 let _ = w2.hide();
             }
         });
-        let _ = w.set_focus();
+        to_front(&w);
+    }
+}
+
+fn to_front(w: &WebviewWindow) {
+    let _ = w.set_focus();
+    // A macOS nem mindig engedi előre a programot (például amíg egy másikban jelszómezőbe írnak): az ablak akkor is
+    // legyen legfelül.
+    #[cfg(target_os = "macos")]
+    {
+        let w2 = w.clone();
+        let _ = w.run_on_main_thread(move || {
+            if let Ok(p) = w2.ns_window() {
+                let _: () = unsafe { objc2::msg_send![p as *mut objc2::runtime::AnyObject, orderFrontRegardless] };
+            }
+        });
     }
 }
 
