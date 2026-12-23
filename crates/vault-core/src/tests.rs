@@ -368,9 +368,9 @@ fn csv_export_escapes() {
 
 #[test]
 fn search_matches_multiple_words() {
-    let mut e = entry("MBH intranet", "x");
+    let mut e = entry("Minta intranet", "x");
     e.username = "gyorgy".into();
-    assert!(e.matches("mbh gyo"));
+    assert!(e.matches("minta gyo"));
     assert!(!e.matches("gmail"));
 }
 
@@ -425,15 +425,15 @@ fn import_bitwarden_csv() {
 
 #[test]
 fn import_bitwarden_json() {
-    let json = r#"{"encrypted":false,"folders":[{"id":"f1","name":"Bank"}],"items":[
-      {"type":1,"name":"OTP Bank","notes":null,"favorite":false,"folderId":"f1",
-       "login":{"username":"u","password":"p","totp":null,"uris":[{"uri":"https://otpbank.hu"}]},
+    let json = r#"{"encrypted":false,"folders":[{"id":"f1","name":"Bolt"}],"items":[
+      {"type":1,"name":"Minta Bolt","notes":null,"favorite":false,"folderId":"f1",
+       "login":{"username":"u","password":"p","totp":null,"uris":[{"uri":"https://bolt.example"}]},
        "fields":[{"name":"Ügyfélszám","value":"42","type":1}]}]}"#;
     let p = importer::parse(json.as_bytes(), None).unwrap();
     assert_eq!(p.entries.len(), 1);
     let e = &p.entries[0];
-    assert_eq!(e.tags, vec!["Bank"]);
-    assert_eq!(e.urls, vec!["https://otpbank.hu"]);
+    assert_eq!(e.tags, vec!["Bolt"]);
+    assert_eq!(e.urls, vec!["https://bolt.example"]);
     assert!(e.custom_fields[0].hidden);
     let enc = importer::parse(br#"{"encrypted":true,"data":"x"}"#, None);
     assert!(enc.is_err());
@@ -501,12 +501,12 @@ fn import_kdbx() {
     {
         let mut root = db.root_mut();
         let mut g = root.add_group();
-        g.name = "Bank".into();
+        g.name = "Bolt".into();
         let mut e = g.add_entry();
-        e.set_unprotected(fields::TITLE, "Netbank");
+        e.set_unprotected(fields::TITLE, "Webbolt");
         e.set_unprotected(fields::USERNAME, "gyuri");
         e.set_protected(fields::PASSWORD, "s3cret");
-        e.set_unprotected(fields::URL, "https://netbank.hu");
+        e.set_unprotected(fields::URL, "https://webbolt.example");
         e.set_unprotected("otp", "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP");
         e.set_protected("PIN", "9999");
     }
@@ -517,9 +517,9 @@ fn import_kdbx() {
     let p = importer::parse(&buf, Some("demo")).unwrap();
     assert_eq!(p.entries.len(), 1);
     let e = &p.entries[0];
-    assert_eq!(e.title, "Netbank");
+    assert_eq!(e.title, "Webbolt");
     assert_eq!(e.password, "s3cret");
-    assert_eq!(e.tags, vec!["Bank"]);
+    assert_eq!(e.tags, vec!["Bolt"]);
     assert!(e.totp.starts_with("otpauth://"));
     assert_eq!(e.custom_fields[0].name, "PIN");
     assert!(e.custom_fields[0].hidden);
