@@ -1,4 +1,5 @@
-# macOS-telepítő (.dmg, Apple Silicon). A kész telepítő a futás oldalán,
+# macOS-telepítő (.dmg, Apple Siliconra és Intelre is). Inteles gépen épül, mert az Apple Silicon-os gépekre
+# gyakran órákat kell várni. A kész telepítő a futás oldalán,
 # az „Artifacts” résznél tölthető le (GitHub-bejelentkezéssel).
 name: macOS-telepítő
 
@@ -17,7 +18,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
 
@@ -28,6 +29,8 @@ jobs:
           cache-dependency-path: app/package-lock.json
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
 
@@ -42,11 +45,15 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           npm ci
-          npx tauri build --bundles app,dmg
+          npx tauri build --target universal-apple-darwin --bundles app,dmg
 
       - name: Próbaindítás
         run: |
-          APP=$(ls -d target/release/bundle/macos/*.app | head -1)
+          APP=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          for f in george-safe george-safe-bridge; do
+            lipo -archs "$APP/Contents/MacOS/$f" | grep arm64 | grep x86_64 || { echo "::error title=Próbaindítás::a(z) $f nem mindkét géptípusra készült"; exit 1; }
+            codesign -dv --arch arm64 "$APP/Contents/MacOS/$f" || { echo "::error title=Próbaindítás::a(z) $f arm64-es része nincs aláírva, Apple Siliconon nem indulna"; exit 1; }
+          done
           "$APP/Contents/MacOS/george-safe" &
           PID=$!
           sleep 15
@@ -67,7 +74,7 @@ jobs:
           DATA="$HOME/Library/Application Support/George Safe"; mkdir -p "$DATA"
           cp crates/vault-core/tests-data/george-safe-0.6.7.json "$DATA/vault.gsafe"
           rm -rf "$APP"; mkdir "$APP"
-          tar -xzf target/release/bundle/macos/*.app.tar.gz -C "$APP" --strip-components 1
+          tar -xzf target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz -C "$APP" --strip-components 1
           open -n -g "$APP"; sleep 12
           pgrep -f "$APP/Contents/MacOS/george-safe" || fail "az új program nem indul el a régi nevű csomagból"
           cmp crates/vault-core/tests-data/george-safe-0.6.7.json "$DATA/vault.gsafe" || fail "a széffájl megváltozott"
@@ -78,6 +85,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Perecix-Safe-mac-apple-silicon
-          path: target/release/bundle/dmg/*.dmg
+          name: Perecix-Safe-mac
+          path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error

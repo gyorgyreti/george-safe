@@ -13,18 +13,19 @@ on:
         # kiadáshoz és latest.json-hoz adódik hozzá.
         description: Melyik asztali rendszerre
         type: choice
-        options: [mind, windows-latest, macos-latest]
+        options: [mind, windows-latest, macos-15-intel]
         default: mind
 
 permissions:
   contents: write
 
+# A macOS-változat inteles gépen épül mindkét géptípusra: az Apple Silicon-os gépekre gyakran órákat kell várni.
 jobs:
   release:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON((inputs.platform || 'mind') == 'mind' && '["windows-latest","macos-latest"]' || format('["{0}"]', inputs.platform)) }}
+        platform: ${{ fromJSON((inputs.platform || 'mind') == 'mind' && '["windows-latest","macos-15-intel"]' || format('["{0}"]', inputs.platform)) }}
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
@@ -36,6 +37,8 @@ jobs:
           cache-dependency-path: app/package-lock.json
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-15-intel' && 'aarch64-apple-darwin' || '' }}
 
       - uses: Swatinem/rust-cache@v2
 
@@ -56,15 +59,15 @@ jobs:
           projectPath: app
           tagName: v__VERSION__
           releaseName: Perecix Safe __VERSION__
-          releaseBody: "A program korábbi neve George Safe volt. Telepítés: Windowson a *_x64-setup.exe, macOS-en (Apple Silicon) a *.dmg, Androidon a perecix-safe-*.apk (a george-safe-*.apk ugyanaz, a régi változatok frissítéséhez). A már telepített program magától felajánlja a frissítést.\n\nInstall: on Windows the *_x64-setup.exe, on macOS (Apple Silicon) the *.dmg, on Android the perecix-safe-*.apk. An installed app offers the update by itself. The app is available in English and Hungarian."
+          releaseBody: "A program korábbi neve George Safe volt. Telepítés: Windowson a *_x64-setup.exe, macOS-en a *.dmg (Apple Siliconra és Intelre is), Androidon a perecix-safe-*.apk (a george-safe-*.apk ugyanaz, a régi változatok frissítéséhez). A már telepített program magától felajánlja a frissítést.\n\nInstall: on Windows the *_x64-setup.exe, on macOS the *.dmg (Apple Silicon and Intel), on Android the perecix-safe-*.apk. An installed app offers the update by itself. The app is available in English and Hungarian."
           releaseDraft: false
           prerelease: false
-          args: ${{ matrix.platform == 'macos-latest' && '--bundles app,dmg' || '--bundles nsis' }}
+          args: ${{ matrix.platform == 'macos-15-intel' && '--target universal-apple-darwin --bundles app,dmg' || '--bundles nsis' }}
 
   # Android: az APK a kész kiadáshoz kerül (a Windows-feladat hozza létre a kiadást).
   android:
     needs: release
-    if: ${{ !cancelled() && inputs.platform != 'macos-latest' }}
+    if: ${{ !cancelled() && inputs.platform != 'macos-15-intel' }}
     uses: ./.github/workflows/android.yml
     secrets: inherit
 
