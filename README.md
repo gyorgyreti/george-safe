@@ -34,7 +34,7 @@ tetején megjelenik egy sáv: **Frissítés most** – a meglévőre települ, e
 A frissítés aláírt: a program csak a saját aláírókulccsal készült frissítést fogadja el.
 **Eltávolítás:** Gépházban az alkalmazások között; a széf mappája megmarad, azt kézzel törölheted.
 
-### macOS (Apple Silicon)
+### macOS (Apple Silicon és Intel)
 
 1. A **Releases** oldalról töltsd le a `.dmg`-t.
 2. Nyisd meg a `.dmg`-t, és húzd a **Perecix Safe**-et az **Applications** mappára.
