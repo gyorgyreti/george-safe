@@ -22,7 +22,7 @@ function tools(e, canFill) {
     'span',
     { class: 'tools' },
     canFill ? el('button', { class: 'btn small primary', text: tr('Kitöltés', 'Fill in'), title: tr('Kitöltés ezen az oldalon', 'Fill in on this page'), onclick: (ev) => (ev.stopPropagation(), fillIt(e)) }) : null,
-    e.username ? el('button', { class: 'btn small', text: tr('Név', 'Name'), title: tr('Felhasználónév másolása', 'Copy username'), onclick: (ev) => (ev.stopPropagation(), copy(e, 'username')) }) : null,
+    e.username ? el('button', { class: 'btn small', text: tr('Név', 'User'), title: tr('Felhasználónév másolása', 'Copy username'), onclick: (ev) => (ev.stopPropagation(), copy(e, 'username')) }) : null,
     el('button', { class: 'btn small', text: tr('Jelszó', 'Password'), title: tr('Jelszó másolása', 'Copy password'), onclick: (ev) => (ev.stopPropagation(), copy(e, 'password')) }),
     e.has_totp ? el('button', { class: 'btn small', text: '2FA', title: tr('2FA-kód másolása', 'Copy 2FA code'), onclick: (ev) => (ev.stopPropagation(), copy(e, 'totp')) }) : null,
   );
