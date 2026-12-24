@@ -100,7 +100,7 @@ jobs:
           name: perecix-safe-android
           path: out/*.apk
 
-      description: Which desktop system
+      - name: Upload to the release
         if: ${{ inputs.upload }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
