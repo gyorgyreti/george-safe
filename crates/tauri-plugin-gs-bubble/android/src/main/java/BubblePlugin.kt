@@ -17,15 +17,10 @@ import app.tauri.plugin.PluginManager
 /** Controls the floating padlock from the interface. It is visible only while Perecix Safe is in the background. */
 @TauriPlugin
 class BubblePlugin(private val first: Activity) : Plugin(first) {
-    companion object {
-        var instance: BubblePlugin? = null
-    }
-
     /** The plugin outlives the screen it was made for: the app may be swiped away and opened again. */
     private val activity: Activity get() = PluginManager.activity ?: first
 
     override fun load(webView: WebView) {
-        instance = this
         Padlock.follow(first.application)
         if ((first as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != false) Padlock.screenShown(first)
     }
@@ -89,9 +84,5 @@ class BubblePlugin(private val first: Activity) : Plugin(first) {
         val a = invoke.getArgs()
         if (a.optBoolean("on")) SignInService.start(activity, a.optString("text")) else SignInService.stop(activity)
         invoke.resolve()
-    }
-
-    fun hiddenByUser() {
-        trigger("hidden", JSObject())
     }
 }

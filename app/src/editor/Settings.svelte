@@ -86,13 +86,10 @@
   onMount(() => {
     if (!isMobile) return;
     loadBubble();
+    // It may have been allowed in the phone's settings, or turned off with a long press.
     const f = () => document.visibilityState === 'visible' && loadBubble();
     document.addEventListener('visibilitychange', f);
-    const h = bubble.onHidden(() => (bubbleOn = false));
-    return () => {
-      document.removeEventListener('visibilitychange', f);
-      h.then((x) => x.unregister()).catch(() => {});
-    };
+    return () => document.removeEventListener('visibilitychange', f);
   });
 
   onMount(() => {

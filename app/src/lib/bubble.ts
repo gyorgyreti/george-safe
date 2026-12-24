@@ -1,5 +1,5 @@
 // Floating padlock on Android (the Kotlin side of the gs-bubble plugin). Not used on desktops.
-import { invoke, addPluginListener } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 import { isMobile } from './api';
 import { lang } from './i18n';
 
@@ -20,7 +20,6 @@ export const bubble = {
   show: () => invoke<void>('plugin:gs-bubble|show', { lang }),
   hide: () => invoke<void>('plugin:gs-bubble|hide'),
   back: () => invoke<void>('plugin:gs-bubble|back'),
-  onHidden: (cb: () => void) => addPluginListener('gs-bubble', 'hidden', cb),
 };
 
 /** Starts the padlock unless the user has turned it off. True if the user has to be asked for the permission first. */

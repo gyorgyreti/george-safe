@@ -458,11 +458,18 @@ def floating_padlock():
     sh("input keyevent BACK")
     closed()
 
+    start()
+    tap("^Menu$", 60)
+    tap("^Settings$")
+    find("^Floating padlock over other apps$")
+    switch = lambda: [n.get("checked") for n in nodes() if n.get("class") == "android.widget.CheckBox"][:1]
+    wait("the switch in the settings is on", lambda: switch() == ["true"])
+    another_app()
     x, y = middle(padlock())
     sh(f"input swipe {x} {y} {x} {y} 1500")
     wait("a long press turns it off", lambda: not padlock())
     start()
-    find("^Menu$", 60)
+    wait("the switch in the settings is off", lambda: switch() == ["false"])
     sh("input keyevent HOME")
     time.sleep(3)
     assert not padlock() and "BubbleService" not in sh(f"dumpsys activity services {PKG}"), "it came back although it was turned off"

@@ -144,7 +144,6 @@ class BubbleService : Service() {
             longPressed = true
             Toast.makeText(this, tr(this, "A lebegő lakat kikapcsolva. A Perecix Safe beállításaiban kapcsolhatod vissza.", "The floating padlock is off. You can turn it back on in the Perecix Safe settings."), Toast.LENGTH_LONG).show()
             Padlock.setWanted(this, false)
-            BubblePlugin.instance?.hiddenByUser()
             stopSelf()
         }
         root.setOnTouchListener { _, e ->
