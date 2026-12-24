@@ -281,6 +281,18 @@ def padlock():
     return None
 
 
+def padlock_there(seconds=15):
+    """Its place, once it is visible: after the panel has closed it needs a moment."""
+    end = time.time() + seconds
+    while time.time() < end:
+        r = padlock()
+        if r:
+            return r
+        time.sleep(0.5)
+    shot("no-padlock")
+    raise AssertionError("the padlock is not there")
+
+
 def middle(r):
     return (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
 
@@ -313,7 +325,7 @@ def other_in_front():
 
 
 def open_panel():
-    x, y = middle(padlock())
+    x, y = middle(padlock_there())
     sh(f"input tap {x} {y}")
     wait("a tap on the padlock opens the panel", panel_open, 20)
 
@@ -428,16 +440,16 @@ def floating_panel():
     closed()
 
     # Dragged to the other edge, and the phone turned.
-    x, y = middle(padlock())
+    x, y = middle(padlock_there())
     sh(f"input swipe {x} {y} 200 {y + 400} 600")
     time.sleep(1)
-    left = padlock()
+    left = padlock_there()
     assert left and left[0] == 0 and abs(middle(left)[1] - y - 400) < 60, f"after dragging it is at {left}"
     sh("settings put system accelerometer_rotation 0")
     sh("settings put system user_rotation 1")
     time.sleep(3)
     shot("padlock-turned")
-    turned = padlock()
+    turned = padlock_there()
     assert turned and turned[0] < 300 and 0 <= turned[1] and turned[3] <= 1080, f"on the turned phone it is at {turned}"
     open_panel()
     find("^Copy password: Bank$")
@@ -445,7 +457,8 @@ def floating_panel():
     sh("input keyevent BACK")
     sh("settings put system user_rotation 0")
     time.sleep(3)
-    assert padlock() == left, f"turned back it is at {padlock()}"
+    back = padlock_there()
+    assert back == left, f"turned back it is at {back}"
     print("fine: dragging and turning", flush=True)
 
     start()
@@ -455,7 +468,7 @@ def floating_panel():
     switch = lambda: [n.get("checked") for n in nodes() if n.get("checkable") == "true"][:1]
     wait("the switch in the settings is on", lambda: switch() == ["true"])
     another_app()
-    x, y = middle(padlock())
+    x, y = middle(padlock_there())
     sh(f"input swipe {x} {y} {x} {y} 1500")
     wait("a long press turns it off", lambda: not padlock())
     start()
@@ -474,9 +487,9 @@ def padlock_stays():
     sh("input keyevent APP_SWITCH")
     time.sleep(3)
     shot("recent-apps")
-    for _ in range(3):  # the first touch may only close a tip of the phone
+    for ms in (300, 600, 1000):  # the first touch may only close a tip of the phone
         if f"{PKG}/.MainActivity" in sh("dumpsys activity activities"):
-            sh("input swipe 540 1200 540 100 150")
+            sh(f"input swipe 540 1500 540 60 {ms}")
             time.sleep(3)
     wait("Safe is swiped away", lambda: f"{PKG}/.MainActivity" not in sh("dumpsys activity activities"), 15)
     another_app()
