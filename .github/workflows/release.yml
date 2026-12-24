@@ -50,6 +50,7 @@ jobs:
               if [ $SECONDS -ge "$late" ]; then echo "mac=later" >> "$GITHUB_OUTPUT"; run=$rest; break; fi
             else
               read -r id status conclusion <<< "$(build)" || true
+              if [ "$status" = completed ] && .github/scripts/restart-lost.sh "$id"; then continue; fi
               if [ -z "$id" ] || [ "$status" = completed ]; then
                 # not tried yet: once it is done here, a second failure is final
                 [ -z "$started" ] || { echo "::error::Build $id ended with: $conclusion"; exit 1; }
@@ -77,6 +78,7 @@ jobs:
           while run=$(.github/scripts/tested.sh find "$key"); [ -z "$run" ]; do
             if [ "$(gh run view ${{ steps.passed.outputs.run }} --json status --jq .status)" = completed ]; then
               sleep 20; run=$(.github/scripts/tested.sh find "$key"); [ -z "$run" ] || break
+              if .github/scripts/restart-lost.sh ${{ steps.passed.outputs.run }}; then continue; fi
               echo "::error title=macOS::the Mac's build did not pass, so $VERSION is out without it: https://github.com/$GITHUB_REPOSITORY/actions/runs/${{ steps.passed.outputs.run }}"; exit 1
             fi
             sleep 20

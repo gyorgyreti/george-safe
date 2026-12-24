@@ -1,6 +1,8 @@
 # Tests, the installers of every system, and trials on clean machines, all side by side. A release (release.yml) publishes
 # these very files, so nothing is built twice: content that has passed once (a pull request) is not built again when it
 # gets to main or is released. How deep the trials go depends on what changed since the last release (scope.py).
+# The Mac's installer and the APK may come from our own Mac, which makes and tries them faster (build-here.sh): then they are
+# only waited for here. If nobody has started that, they are made here.
 # The installers are at the run's page, under "Artifacts" (signed in to GitHub).
 name: Build
 
@@ -36,11 +38,15 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write   # without it the draft of build-here.sh can't be seen; a pull request from a fork never gets it
+      actions: read
     outputs:
       key: ${{ steps.plan.outputs.key }}
       build: ${{ steps.plan.outputs.build }}
       depth: ${{ steps.plan.outputs.depth }}
       android: ${{ steps.plan.outputs.android }}
+      here: ${{ steps.plan.outputs.here }}
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
@@ -61,6 +67,10 @@ jobs:
             fi ;;
           esac
           echo "build=$build" >> "$GITHUB_OUTPUT"
+          # is our own Mac working on it?
+          if [ -z "$FULL" ] && gh release view "local-$key" > /dev/null 2>&1; then
+            echo "here=yes" >> "$GITHUB_OUTPUT"; echo "::notice title=Our own Mac::the Mac's installer and the APK come from there"
+          fi
 
   tests:
     needs: plan
@@ -269,7 +279,7 @@ jobs:
   # One installer for both kinds of Mac. It is made on an Intel one: the Apple silicon machines may keep us waiting for hours.
   macos:
     needs: plan
-    if: needs.plan.outputs.build == 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'yes'
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -284,27 +294,8 @@ jobs:
         env:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
         run: |
-          jq -e '.installed.client_id // .web.client_id' <<< "$GOOGLE_CLIENT_JSON" > /dev/null || { echo "::error title=Google client::the GOOGLE_CLIENT_JSON secret is missing or not an OAuth client file"; exit 1; }
-          (cd app && npm ci && TAURI_ENV_TARGET_TRIPLE=universal-apple-darwin npm run bridge:release && npm run build)
-          # "tauri build" makes the two kinds one after the other. Side by side they take little longer than one: the last step
-          # of each uses a single processor core.
-          export MACOSX_DEPLOYMENT_TARGET=$(jq -r .bundle.macOS.minimumSystemVersion app/src-tauri/tauri.conf.json)
-          cargo build --release -p george-safe --bins --features tauri/custom-protocol --target aarch64-apple-darwin --target x86_64-apple-darwin
-          both=target/universal-apple-darwin/release; mkdir -p $both
-          lipo -create -output $both/george-safe target/{aarch64,x86_64}-apple-darwin/release/george-safe
-          for kind in arm64 x86_64; do
-            [ "$(otool -arch $kind -l $both/george-safe | awk '$1 == "minos" || ($1 == "version" && v) {print $2; exit} /LC_VERSION_MIN_MACOSX/ {v=1}')" = "$MACOSX_DEPLOYMENT_TARGET" ] || { echo "::error title=macOS::the $kind part does not start on macOS $MACOSX_DEPLOYMENT_TARGET"; exit 1; }
-          done
-          cd app
-          # now and then macOS does not let go of the disk image ("Resource busy"): only the packing is tried again
-          for i in 1 2 3; do
-            npx tauri bundle --target universal-apple-darwin --bundles app,dmg && exit 0
-            hdiutil info | awk '/^\/dev\/disk[0-9]+[ \t]/ {print $1}' | xargs -n1 hdiutil detach -force || true
-            rm -f ../target/universal-apple-darwin/release/bundle/macos/rw.*.dmg; sleep 10
-          done
-          exit 1
-      - name: The package installed copies update from
-        run: COPYFILE_DISABLE=1 tar -czf "target/Perecix Safe_universal.app.tar.gz" -C target/universal-apple-darwin/release/bundle/macos "Perecix Safe.app"
+          (cd app && npm ci)
+          .github/scripts/mac-installer.sh
       - uses: actions/upload-artifact@v5
         with:
           name: Perecix-Safe-mac
@@ -318,55 +309,19 @@ jobs:
       - name: Keychain entries with a new name
         run: (cd app && npm run bridge) && cargo test -p george-safe --lib keystore
 
-      - name: Trial start
-        run: |
-          APP=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
-          for f in george-safe george-safe-bridge; do
-            lipo -archs "$APP/Contents/MacOS/$f" | grep arm64 | grep x86_64 || { echo "::error title=Trial start::$f was not built for both processor types"; exit 1; }
-            codesign -dv --arch arm64 "$APP/Contents/MacOS/$f" || { echo "::error title=Trial start::the arm64 part of $f is not signed, it would not start on Apple silicon"; exit 1; }
-          done
-          "$APP/Contents/MacOS/george-safe" &
-          PID=$!
-          sleep 15
-          if ! kill -0 $PID 2>/dev/null; then echo "::error title=Trial start::the app has quit"; exit 1; fi
-          echo "::notice title=Trial start (macOS)::Perecix Safe has started and is running"
-          kill $PID || true
+      - name: Trial start, upgrade from George Safe 0.6.7
+        run: .github/scripts/mac-trial.sh target/*.app.tar.gz ${{ needs.plan.outputs.depth }}
 
-      # The updater puts the new content in the place of the bundle with the old name (George Safe.app), then
-      # starts it again with the open command.
-      - name: Upgrade from George Safe 0.6.7
-        if: needs.plan.outputs.depth != 'texts'
-        run: |
-          fail() { echo "::error title=Upgrade::$1"; exit 1; }
-          D="$RUNNER_TEMP/upgrade"; mkdir -p "$D"
-          curl -sfL -o "$D/old.tar.gz" https://github.com/gyorgyreti/perecix-safe/releases/download/v0.6.7/George.Safe_aarch64.app.tar.gz
-          tar -xzf "$D/old.tar.gz" -C "$D"
-          APP="$D/George Safe.app"
-          [ -d "$APP" ] || fail "0.6.7 is not there"
-          DATA="$HOME/Library/Application Support/George Safe"; mkdir -p "$DATA"
-          cp crates/vault-core/tests-data/george-safe-0.6.7.json "$DATA/vault.gsafe"
-          rm -rf "$APP"; mkdir "$APP"
-          tar -xzf target/*.app.tar.gz -C "$APP" --strip-components 1
-          open -n -g "$APP"; sleep 12
-          pgrep -f "$APP/Contents/MacOS/george-safe" || fail "the new app does not start from the bundle with the old name"
-          cmp crates/vault-core/tests-data/george-safe-0.6.7.json "$DATA/vault.gsafe" || fail "the vault file has changed"
-          [ "$(plutil -extract CFBundleDisplayName raw "$APP/Contents/Info.plist")" = "Perecix Safe" ] || fail "not the new name"
-          [ "$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" = "hu.gyorgyreti.georgesafe" ] || fail "the identifier has changed"
-          echo "::notice title=Upgrade (macOS)::the new app starts from the bundle with the old name too, the vault stayed in its place"
-          pkill -f "$APP/Contents/MacOS/george-safe" || true
-
-  # Signed with the ANDROID_KEYSTORE secret if it is set, so it installs over the old version on the phone; without it, with
-  # a new throwaway key for each run, only good for trying out: release.yml does not let that out.
   android:
     needs: plan
-    if: needs.plan.outputs.build == 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'yes'
     strategy:
       fail-fast: false
       matrix:
         include:
           # The emulator is x86, phones are ARM: the same release build in separate packages.
-          - { name: phone, targets: "aarch64-linux-android,armv7-linux-androideabi", args: "--target aarch64 --target armv7" }
-          - { name: emulator, targets: x86_64-linux-android, args: "--target x86_64" }
+          - { name: phone, targets: "aarch64-linux-android,armv7-linux-androideabi", kinds: aarch64 armv7 }
+          - { name: emulator, targets: x86_64-linux-android, kinds: x86_64 }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -389,17 +344,13 @@ jobs:
           key: gradle-${{ hashFiles('app/package-lock.json', 'crates/tauri-plugin-gs-bubble/android/build.gradle.kts') }}
           restore-keys: gradle-
       - name: APK
-        working-directory: app
         env:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
         run: |
-          mkdir -p ~/.gradle/init.d && cp ../.github/scripts/maven-mirror.init.gradle ~/.gradle/init.d/
+          mkdir -p ~/.gradle/init.d && cp .github/scripts/maven-mirror.init.gradle ~/.gradle/init.d/
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          npm ci
-          npx tauri android init --ci
-          cp -r src-tauri/icons/android/* src-tauri/gen/android/app/src/main/res/
-          rm -f src-tauri/gen/android/app/src/main/res/drawable*/ic_launcher_*.xml
-          npx tauri android build --apk ${{ matrix.args }} --ci
+          (cd app && npm ci)
+          .github/scripts/android-apk.sh unsigned.apk ${{ matrix.kinds }}
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main' && matrix.name == 'phone' && steps.gradle.outputs.cache-hit != 'true'
         with:
@@ -407,33 +358,10 @@ jobs:
           key: ${{ steps.gradle.outputs.cache-primary-key }}
 
       - name: Signing
-        env:
+        env: &keystore
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          set -e
-          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          apk=$(find app/src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' | head -1)
-          [ -n "$apk" ] || { echo "::error title=APK::there is no unsigned APK"; find app/src-tauri/gen/android/app/build/outputs; exit 1; }
-          if [ -n "$ANDROID_KEYSTORE" ]; then
-            echo "$ANDROID_KEYSTORE" | base64 -d > ks.jks
-            pass="$ANDROID_KEYSTORE_PASSWORD"
-          else
-            echo "::warning title=Signing::no ANDROID_KEYSTORE - signed with a throwaway key, the old version has to be removed before an update"
-            pass=throwaway-key
-            keytool -genkeypair -keystore ks.jks -storepass "$pass" -keypass "$pass" -alias george-safe \
-              -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Perecix Safe"
-          fi
-          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
-          mkdir -p out
-          # The signing key keeps its old name (alias): this is its name in the keystore.
-          "$bt/zipalign" -f -p 4 "$apk" aligned.apk
-          "$bt/apksigner" sign --ks ks.jks --ks-pass "pass:$pass" --ks-key-alias george-safe \
-            --out "out/perecix-safe-$version.apk" aligned.apk
-          "$bt/apksigner" verify "out/perecix-safe-$version.apk"
-          # The 0.6.x on phones looks for the update under this old name.
-          cp "out/perecix-safe-$version.apk" "out/george-safe-$version.apk"
-          rm -f ks.jks
+        run: .github/scripts/sign-apk.sh unsigned.apk out
 
       - uses: actions/upload-artifact@v5
         with: { name: "Perecix-Safe-android-${{ matrix.name }}", path: "out/*.apk", if-no-files-found: error }
@@ -482,10 +410,65 @@ jobs:
         if: always()
         with: { name: "screenshots-android-${{ matrix.part }}", path: screenshots }
 
+  # What our own Mac has made and tried (build-here.sh). The APK gets its signature here: that computer has no signing key.
+  from-our-mac:
+    needs: plan
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      DRAFT: local-${{ needs.plan.outputs.key }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Wait for it
+        run: |
+          until gh release download "$DRAFT" --pattern ready.json --dir mac 2> /dev/null; do
+            gh release view "$DRAFT" > /dev/null || { echo "::error title=Our own Mac::it has given up. Run all the jobs again, and GitHub makes everything"; exit 1; }
+            sleep 5
+          done
+          gh release download "$DRAFT" --dir mac --clobber
+          cat mac/ready.json
+          jq -e --argjson wanted '${{ needs.plan.outputs.android }}' '$wanted - .android == []' mac/ready.json || { echo "::error title=Our own Mac::it has not made every trial wanted here: ${{ join(fromJSON(needs.plan.outputs.android)) }}"; exit 1; }
+          mkdir package tests && mv mac/*.dmg mac/*.app.tar.gz package/ && mv mac/keychain-test tests/
+      - name: Signing
+        env: *keystore
+        run: .github/scripts/sign-apk.sh mac/unsigned.apk out
+      - uses: actions/upload-artifact@v5
+        with: { name: Perecix-Safe-mac, path: package/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@v5
+        with: { name: keychain-test, path: tests/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@v5
+        with: { name: Perecix-Safe-android-phone, path: "out/*.apk", if-no-files-found: error }
+      - run: gh release delete "$DRAFT" --yes
+
+  macos-trial:
+    needs: [plan, from-our-mac]
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: Perecix-Safe-mac, path: package }
+      - uses: actions/download-artifact@v5
+        with: { name: keychain-test, path: tests }
+      - name: Keychain entries with a new name
+        run: |
+          chmod +x tests/keychain-test
+          tests/keychain-test keystore | tee out.txt
+          grep -E '^test result: ok\. [1-9]' out.txt
+      - name: Trial start, upgrade from George Safe 0.6.7
+        run: |
+          hdiutil verify -quiet package/*.dmg
+          .github/scripts/mac-trial.sh package/*.app.tar.gz ${{ needs.plan.outputs.depth }}
+
   # Everything has passed but the Mac, which may have to wait long for a machine: a release can come out without it, and gets
   # the Mac's files later.
   tested-without-mac:
-    needs: [plan, tests, windows, android, android-trial]
+    needs: [plan, tests, windows, android, android-trial, from-our-mac]
+    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.windows.result == 'success' && (needs.android-trial.result == 'success' && needs.android.result == 'success' || needs.from-our-mac.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -495,7 +478,8 @@ jobs:
 
   # Everything has passed: from now on this content can be released.
   tested:
-    needs: [plan, tests, windows, macos, android, android-trial]
+    needs: [plan, tests, windows, macos, android, android-trial, from-our-mac, macos-trial]
+    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.windows.result == 'success' && (needs.macos.result == 'success' && needs.android.result == 'success' && needs.android-trial.result == 'success' || needs.macos-trial.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
