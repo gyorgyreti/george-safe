@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "Only on phones: the floating bubble",
+  "description": "Only on phones: the floating padlock",
   "platforms": ["android", "iOS"],
   "windows": ["editor"],
   "permissions": ["gs-bubble:default"]

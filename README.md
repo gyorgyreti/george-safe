@@ -47,9 +47,12 @@ hand.
 2. Open the downloaded file. If the phone asks, allow the browser to install unknown apps.
 3. At the first start you can create a new vault, or sign in to your Google account on the **Settings › Sync** page, and
    the vault on your computers is downloaded.
-4. **Floating bubble:** Settings › General › the floating padlock above other apps. Once allowed, the padlock is shown
-   while Perecix Safe is in the background. A tap brings up the entries put on the tab; after copying a password you get
-   back to the previous app. Drag it to move it, press it long to turn it off.
+4. **Floating padlock:** it is on by default, the app asks once for the permission to display over other apps. (If the phone
+   does not let you turn that on: Settings › Apps › Perecix Safe › ⋮ › Allow restricted settings.) The padlock is shown
+   while Perecix Safe is in the background, after a restart of the phone too. A tap opens a small panel above the app in
+   use, with only the entries put on the tab; a locked vault asks for the fingerprint or the master password first. One tap
+   on an entry copies its password and closes the panel. The panel can't be seen in screenshots. Drag the padlock to move
+   it, press it long to turn it off; the switch is under Settings › General.
 5. **Fingerprint unlock:** Settings › Security › Quick unlock.
 6. The app tells you about a new version; after "Download" the new APK installs over the old one, and the data is kept.
 

@@ -1,5 +1,5 @@
-//! Floating bubble on Android: a small padlock above other apps, a tap on it brings Perecix Safe
-//! forward with the entries put on the tab. The commands are handled by the Kotlin side (`BubblePlugin`),
+//! Floating padlock on Android: a tap on it opens a small panel above the app in use with the entries put on the tab
+//! (its Rust side is app/src-tauri/src/mobile/panel.rs). The commands are handled by the Kotlin side (`BubblePlugin`),
 //! the interface calls them directly (`plugin:gs-bubble|show` etc.). It has no effect on desktops.
 
 #[cfg(target_os = "android")]

@@ -1,5 +1,5 @@
 """Tries the Android app on an emulator with real touches: its icon among the apps, the way back from the Google
-sign-in, the phone's Back button, and unlocking with a fingerprint. Usage: android-trial.py <apk> <folder of the pictures>"""
+sign-in, the phone's Back button, unlocking with a fingerprint, and the floating padlock with its panel. Usage: android-trial.py <apk> <folder of the pictures>"""
 
 import os
 import re
@@ -20,7 +20,7 @@ count = 0
 
 
 def adb(*args, check=True, binary=False):
-    r = subprocess.run([ADB, *args], capture_output=True, timeout=60)
+    r = subprocess.run([ADB, *args], capture_output=True, timeout=200)
     if check and r.returncode:
         raise RuntimeError(f"adb {args}: {r.stderr.decode()}")
     return r.stdout if binary else r.stdout.decode(errors="replace")
@@ -262,6 +262,222 @@ def quick_unlock():
     shot("opened-with-the-fingerprint")
 
 
+def padlock():
+    """Where the floating padlock is on the screen, or None if it can't be seen."""
+    for w in re.split(r"\n  Window #", sh("dumpsys window windows")):
+        if PKG in w.split("\n")[0] and "APPLICATION_OVERLAY" in w and "isVisible=true" in w:
+            m = re.search(r"[ ]frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", w)
+            if m:
+                return tuple(map(int, m.groups()))
+    return None
+
+
+def middle(r):
+    return (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
+
+
+def panel_open():
+    return bool(re.search(r"topResumedActivity.*PanelActivity", sh("dumpsys activity activities")))
+
+
+def screen(name):
+    """A picture from outside the phone: the panel is left out of the phone's own screenshots."""
+    global count
+    before = set(os.listdir(SHOTS))
+    adb("emu", "screenrecord", "screenshot", os.path.abspath(SHOTS), check=False)
+    time.sleep(2)
+    for f in set(os.listdir(SHOTS)) - before:
+        count += 1
+        os.rename(f"{SHOTS}/{f}", f"{SHOTS}/{count:02}-{name}.png")
+
+
+def another_app():
+    sh("am start -a android.settings.SETTINGS")
+    wait("another app is in front with the padlock above it", lambda: not in_front() and padlock(), 20)
+
+
+def open_panel():
+    x, y = middle(padlock())
+    sh(f"input tap {x} {y}")
+    wait("a tap on the padlock opens the panel", panel_open, 20)
+
+
+def with_finger():
+    find("^Unlock the vault$")
+    finger()
+    find("^Copy password: Bank$")
+
+
+def closed():
+    wait("the panel is closed, the other app is in front again", lambda: not panel_open() and "com.android.settings" in sh("dumpsys activity activities | grep topResumedActivity"), 10)
+
+
+def no_crash():
+    crash = [l for l in sh("logcat -d -b crash").splitlines() if PKG in l]
+    assert not crash, crash
+
+
+def floating_padlock():
+    find("^The floating padlock brings up")
+    shot("padlock-offer")
+    tap("^Allow$")
+    tap("(?i)^Allow display over other apps$")
+    shot("permission")
+    sh("input keyevent BACK")
+    wait("the padlock is allowed, the question is gone", lambda: in_front() and visible("^Menu$") and not visible("^The floating padlock brings up"))
+    assert not padlock(), "the padlock is above Safe itself"
+
+    tap("^New entry$")
+    time.sleep(1)
+    sh("input text 'Bank'")
+    for field, text in (("^Username$", "trial-user"), ("^Password$", "bank-password")):
+        # The label comes first, then the field itself.
+        fields = [n for n in nodes() if n.get("class") == "android.widget.EditText"]
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", fields[1 if field == "^Username$" else 2].get("bounds")))
+        sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        time.sleep(1)
+        sh(f"input text '{text}'")
+    sh("input keyevent BACK")  # the keyboard
+    time.sleep(1)
+    for _ in range(8):
+        if visible("^Shown on the tab$"):
+            break
+        sh("input swipe 540 1700 540 900 300")
+        time.sleep(1)
+    tap("^Shown on the tab$")
+    shot("entry-on-the-tab")
+    tap("^Save$")
+    find("^Edit$")
+
+    another_app()
+    shot("padlock")
+    open_panel()
+    find("^Copy password: Bank$")
+    screen("panel")
+    assert not visible("Signing"), "an entry that is not on the tab is in the panel"
+    assert "SECURE" in "".join(w for w in re.split(r"\n  Window #", sh("dumpsys window windows")) if "PanelActivity" in w.split("\n")[0]), "the panel can be seen in screenshots"
+    tap("^Copy password: Bank$")
+    closed()
+    tap("(?i)^Search settings$")
+    time.sleep(2)
+    sh("input keyevent PASTE")
+    find("^bank-password$")
+    print("fine: the password can be pasted in the other app", flush=True)
+    sh("am force-stop com.android.settings")
+
+    another_app()
+    open_panel()
+    tap("^Lock$")
+    closed()
+    open_panel()
+    find("^Unlock the vault$")
+    screen("panel-fingerprint")
+    with_finger()
+    print("fine: the locked panel opens with the fingerprint", flush=True)
+    tap("^Lock$")
+    closed()
+    open_panel()
+    tap("^Master password$")
+    time.sleep(2)
+    screen("panel-master-password")
+    sh("input text 'trial-password'")
+    sh("input keyevent ENTER")
+    find("^Copy password: Bank$", 60)
+    print("fine: the locked panel opens with the master password", flush=True)
+    sh("input keyevent BACK")
+    closed()
+
+    # Dragged to the other edge, and the phone turned.
+    x, y = middle(padlock())
+    sh(f"input swipe {x} {y} 200 {y + 400} 600")
+    time.sleep(1)
+    left = padlock()
+    assert left and left[0] == 0 and abs(middle(left)[1] - y - 400) < 60, f"after dragging it is at {left}"
+    sh("settings put system accelerometer_rotation 0")
+    sh("settings put system user_rotation 1")
+    time.sleep(3)
+    shot("padlock-turned")
+    turned = padlock()
+    assert turned and turned[0] < 300 and 0 <= turned[1] and turned[3] <= 1080, f"on the turned phone it is at {turned}"
+    open_panel()
+    find("^Copy password: Bank$")
+    screen("panel-turned")
+    sh("input keyevent BACK")
+    sh("settings put system user_rotation 0")
+    time.sleep(3)
+    assert padlock() == left, f"turned back it is at {padlock()}"
+    print("fine: dragging and turning", flush=True)
+
+    # Safe is swiped away from the recent apps, then opened again.
+    start()
+    sh("input keyevent APP_SWITCH")
+    time.sleep(3)
+    shot("recent-apps")
+    sh("input swipe 540 1200 540 100 150")
+    wait("Safe is swiped away", lambda: f"{PKG}/.MainActivity" not in sh("dumpsys activity activities"), 15)
+    sh("input keyevent HOME")
+    another_app()
+    open_panel()
+    find("^Copy password: Bank$")
+    sh("input keyevent BACK")
+    start()
+    find("^Menu$", 40)
+    shot("opened-after-swiping-away")
+    press_back_twice()
+    no_crash()
+
+    # The system stops the whole app: the padlock has to come back by itself, and work before the app is opened.
+    another_app()
+    pid = sh(f"pidof {PKG}").strip()
+    sh(f"kill -9 {pid}")
+    wait("the padlock came back after the app was stopped", lambda: sh(f"pidof {PKG}", check=False).strip() not in ("", pid) and padlock(), 90)
+    open_panel()
+    with_finger()
+    tap("^Copy password: Bank$")
+    closed()
+    start()
+    find("^Menu$", 60)
+    print("fine: the app opens unlocked after the panel", flush=True)
+    no_crash()
+
+    adb("reboot")
+    time.sleep(20)
+    adb("wait-for-device")
+    wait("the phone restarted", lambda: sh("getprop sys.boot_completed", check=False).strip() == "1", 180)
+    time.sleep(10)
+    sh("input keyevent WAKEUP")
+    sh("wm dismiss-keyguard")
+    time.sleep(3)
+    sh("input text 1111")
+    sh("input keyevent ENTER")
+    wait("the padlock is there after a restart", padlock, 120)
+    another_app()
+    open_panel()
+    with_finger()
+    screen("panel-after-restart")
+    sh("input keyevent BACK")
+    closed()
+
+    x, y = middle(padlock())
+    sh(f"input swipe {x} {y} {x} {y} 1500")
+    wait("a long press turns it off", lambda: not padlock())
+    start()
+    find("^Menu$", 60)
+    sh("input keyevent HOME")
+    time.sleep(3)
+    assert not padlock() and "BubbleService" not in sh(f"dumpsys activity services {PKG}"), "it came back although it was turned off"
+    start()
+    assert not visible("^The floating padlock brings up"), "it is offered again although it was turned off"
+
+
+def press_back_twice():
+    """Back works on the screen that was opened again too: the menu closes, then the app is left."""
+    tap("^Menu$")
+    press_back("the menu closes on the reopened screen", "^Menu$", "^Close menu$")
+    sh("input keyevent BACK")
+    wait("Back leaves the reopened screen", lambda: not in_front(), 10)
+
+
 def main():
     adb("root", check=False)
     time.sleep(3)
@@ -286,9 +502,9 @@ def main():
         press_back("from the sign-in to the choice", "^Create a new vault", "^Sign in with Google$")
     back_button()
     quick_unlock()
+    floating_padlock()
 
-    crash = [l for l in sh("logcat -d -b crash").splitlines() if PKG in l]
-    assert not crash, crash
+    no_crash()
     print("all is well")
 
 

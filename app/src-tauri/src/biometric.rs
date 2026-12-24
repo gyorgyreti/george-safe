@@ -109,11 +109,25 @@ pub fn retrieve(data_dir: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
     if let Some(r) = blocked_reason(&f, vault_core::now_ms()) {
         return Err(r);
     }
-    let key = platform::load(&f)?;
+    checked(&f, platform::load(&f)?)
+}
+
+fn checked(f: &QuickUnlockFile, key: Zeroizing<Vec<u8>>) -> Result<Zeroizing<Vec<u8>>, String> {
     if key_check(&key) != f.key_check {
         return Err(tr!("A tárolt kulcs érvénytelen. Add meg a mesterjelszót.", "The stored key is invalid. Enter the master password.").into());
     }
     Ok(key)
+}
+
+/// The vault key from what the floating panel decrypted with the fingerprint.
+#[cfg(target_os = "android")]
+pub fn stored_key(data_dir: &Path, decrypted: &str) -> Result<Zeroizing<Vec<u8>>, String> {
+    use base64::Engine;
+    let f = load(data_dir).ok_or(tr!("A gyors feloldás nincs bekapcsolva.", "Quick unlock is not turned on."))?;
+    if let Some(r) = blocked_reason(&f, vault_core::now_ms()) {
+        return Err(r);
+    }
+    checked(&f, base64::engine::general_purpose::STANDARD.decode(decrypted).map(Zeroizing::new).map_err(|e| e.to_string())?)
 }
 
 /// After unlocking with the master password: refreshes the time stamp and the days. True if the stored key

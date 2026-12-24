@@ -18,6 +18,12 @@ pub struct ClipRecord {
     pub clear_after: Duration,
 }
 
+impl ClipRecord {
+    pub fn new(text: &str, clear_after_secs: u32) -> Self {
+        Self { hash: hash(text), at: Instant::now(), clear_after: Duration::from_secs(clear_after_secs as u64) }
+    }
+}
+
 fn hash(s: &str) -> [u8; 32] {
     Sha256::digest(s.as_bytes()).into()
 }
@@ -28,7 +34,7 @@ pub fn copy(text: &str, secret: bool, clear_after_secs: u32) -> Result<Option<Cl
     if secret { app.clipboard().write_secret(text.to_string()) } else { app.clipboard().write_text(text.to_string()) }
         .map_err(|e| e.to_string())?;
     if secret && clear_after_secs > 0 {
-        Ok(Some(ClipRecord { hash: hash(text), at: Instant::now(), clear_after: Duration::from_secs(clear_after_secs as u64) }))
+        Ok(Some(ClipRecord::new(text, clear_after_secs)))
     } else {
         Ok(None)
     }

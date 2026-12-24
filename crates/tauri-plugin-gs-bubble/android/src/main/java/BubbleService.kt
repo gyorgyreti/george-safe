@@ -5,19 +5,25 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -26,13 +32,12 @@ import kotlin.math.abs
 
 /**
  * A foreground service that keeps a draggable padlock, snapped to the screen edge, above other
- * apps. Tap: Perecix Safe comes forward. Long press: the bubble turns off.
+ * apps. Tap: the panel with the entries on the tab opens (PanelActivity). Long press: the padlock turns off.
  */
 class BubbleService : Service() {
     companion object {
         var instance: BubbleService? = null
         private const val CHANNEL = "gs-bubble"
-        private const val PREFS = "gs-bubble"
     }
 
     private lateinit var wm: WindowManager
@@ -44,11 +49,26 @@ class BubbleService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        instance = this
-        startInForeground()
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        addBubble()
-        setShown(!BubblePlugin.foreground)
+        try {
+            startInForeground()
+            addBubble()
+            instance = this
+            update()
+        } catch (e: Exception) {
+            // The permission was taken away meanwhile, or the system does not let it start now.
+            Log.w("Padlock", "it can't be shown", e)
+            stopSelf()
+        }
+    }
+
+    /** The screen was turned: the padlock stays at the same edge and height. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        view?.let {
+            place()
+            runCatching { wm.updateViewLayout(it, lp) }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
@@ -66,7 +86,7 @@ class BubbleService : Service() {
     private fun startInForeground() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(CHANNEL, tr(this, "Lebegő buborék", "Floating bubble"), NotificationManager.IMPORTANCE_MIN)
+            val ch = NotificationChannel(CHANNEL, tr(this, "Lebegő lakat", "Floating padlock"), NotificationManager.IMPORTANCE_MIN)
             ch.setShowBadge(false)
             nm.createNotificationChannel(ch)
         }
@@ -75,7 +95,7 @@ class BubbleService : Service() {
         val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         val n = b.setSmallIcon(R.drawable.gs_bubble_lock)
             .setContentTitle("Perecix Safe")
-            .setContentText(tr(this, "A lebegő buborék be van kapcsolva", "The floating bubble is on"))
+            .setContentText(tr(this, "A lebegő lakat be van kapcsolva", "The floating padlock is on"))
             .setContentIntent(pi)
             .setOngoing(true)
             .build()
@@ -111,11 +131,7 @@ class BubbleService : Service() {
             PixelFormat.TRANSLUCENT
         )
         lp.gravity = Gravity.TOP or Gravity.START
-        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val sw = resources.displayMetrics.widthPixels
-        val sh = resources.displayMetrics.heightPixels
-        lp.x = if (prefs.getBoolean("left", false)) 0 else sw - size
-        lp.y = (prefs.getFloat("ratio", 0.4f) * (sh - size)).toInt()
+        place()
 
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         var downX = 0f
@@ -126,9 +142,9 @@ class BubbleService : Service() {
         var longPressed = false
         val longPress = Runnable {
             longPressed = true
-            Toast.makeText(this, tr(this, "A buborék kikapcsolva. A Perecix Safe beállításaiban kapcsolhatod vissza.", "The bubble is off. You can turn it back on in the Perecix Safe settings."), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, tr(this, "A lebegő lakat kikapcsolva. A Perecix Safe beállításaiban kapcsolhatod vissza.", "The floating padlock is off. You can turn it back on in the Perecix Safe settings."), Toast.LENGTH_LONG).show()
+            Padlock.setWanted(this, false)
             BubblePlugin.instance?.hiddenByUser()
-            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("off_by_user", true).apply()
             stopSelf()
         }
         root.setOnTouchListener { _, e ->
@@ -163,28 +179,56 @@ class BubbleService : Service() {
         view = root
     }
 
+    /** The part of the screen without the status bar and the navigation bar. */
+    private fun area(): Rect {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val m = wm.maximumWindowMetrics
+            val i = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            return Rect(i.left, i.top, m.bounds.width() - i.right, m.bounds.height() - i.bottom)
+        }
+        return resources.displayMetrics.let { Rect(0, 0, it.widthPixels, it.heightPixels) }
+    }
+
+    /** Puts it to its saved place. */
+    private fun place() {
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val a = area()
+        lp.x = if (prefs.getBoolean("left", false)) a.left else a.right - lp.width
+        lp.y = a.top + (prefs.getFloat("ratio", 0.4f) * (a.height() - lp.height)).toInt()
+    }
+
     private fun snap(v: View) {
-        val sw = resources.displayMetrics.widthPixels
-        val sh = resources.displayMetrics.heightPixels
-        val left = lp.x + lp.width / 2 < sw / 2
-        lp.x = if (left) 0 else sw - lp.width
-        lp.y = lp.y.coerceIn(0, sh - lp.height)
-        runCatching { wm.updateViewLayout(v, lp) }
+        val a = area()
+        val ratio = (lp.y - a.top).toFloat() / (a.height() - lp.height).coerceAtLeast(1)
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean("left", left)
-            .putFloat("ratio", lp.y.toFloat() / (sh - lp.height).coerceAtLeast(1))
+            .putBoolean("left", lp.x + lp.width / 2 < a.centerX())
+            .putFloat("ratio", ratio.coerceIn(0f, 1f))
             .apply()
+        place()
+        runCatching { wm.updateViewLayout(v, lp) }
     }
 
     private fun tap() {
-        val i = packageManager.getLaunchIntentForPackage(packageName) ?: return
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        BubblePlugin.pendingTap = true
+        val i = Intent(this, PanelActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(PanelActivity.LEFT, lp.x + lp.width / 2 < area().centerX())
+            .putExtra(PanelActivity.MIDDLE, lp.y + lp.height / 2)
         startActivity(i)
-        BubblePlugin.instance?.tapped()
     }
 
-    fun setShown(shown: Boolean) {
-        handler.post { view?.visibility = if (shown) View.VISIBLE else View.GONE }
+    /** For a secret copied while the app itself does not run. In the background the clipboard can't be read, only cleared. */
+    fun clearClipboardIn(seconds: Int) {
+        handler.removeCallbacks(clearClipboard)
+        handler.postDelayed(clearClipboard, seconds * 1000L)
+    }
+
+    private val clearClipboard = Runnable {
+        val c = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        runCatching { if (Build.VERSION.SDK_INT >= 28) c.clearPrimaryClip() else c.setPrimaryClip(ClipData.newPlainText("", "")) }
+    }
+
+    /** Above Safe itself and its panel the padlock is hidden. */
+    fun update() {
+        handler.post { view?.visibility = if (Padlock.hidden) View.GONE else View.VISIBLE }
     }
 }

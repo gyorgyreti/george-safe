@@ -1,5 +1,8 @@
 //! Detects the system's idle time and the screen lock.
 
+/// A moment to measure idle time from.
+pub use std::time::Instant as Moment;
+
 /// How long the keyboard/mouse has not been touched (seconds), if the system tells it.
 pub fn system_idle_secs() -> Option<u64> {
     #[cfg(windows)]

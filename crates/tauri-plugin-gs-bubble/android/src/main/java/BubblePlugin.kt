@@ -3,44 +3,40 @@ package hu.gyorgyreti.georgesafe.bubble
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import android.webkit.WebView
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import app.tauri.plugin.PluginManager
 
-/**
- * Controls the floating bubble from the interface. The bubble is visible only while Perecix Safe
- * is in the background; a tap brings the app forward, and the interface gets a "tap" event.
- */
+/** Controls the floating padlock from the interface. It is visible only while Perecix Safe is in the background. */
 @TauriPlugin
-class BubblePlugin(private val activity: Activity) : Plugin(activity) {
+class BubblePlugin(private val first: Activity) : Plugin(first) {
     companion object {
         var instance: BubblePlugin? = null
-        @Volatile var foreground = true
-        /** The bubble was tapped, but the interface has not asked for it yet (e.g. the app is just starting). */
-        @Volatile var pendingTap = false
     }
+
+    /** The plugin outlives the screen it was made for: the app may be swiped away and opened again. */
+    private val activity: Activity get() = PluginManager.activity ?: first
 
     override fun load(webView: WebView) {
         instance = this
+        Padlock.follow(first.application)
+        if ((first as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != false) Padlock.screenShown(first)
     }
-
-    private fun canDraw(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(activity)
 
     @Command
     fun status(invoke: Invoke) {
         saveLang(activity, invoke.getArgs().optString("lang"))
         val r = JSObject()
-        r.put("permission", canDraw())
+        r.put("permission", Padlock.allowed(activity))
         r.put("running", BubbleService.instance != null)
-        r.put("tapped", pendingTap)
-        pendingTap = false
+        Padlock.wanted(activity)?.let { r.put("on", it) }
         invoke.resolve(r)
     }
 
@@ -56,28 +52,31 @@ class BubblePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** Turns it on. It starts only once it is allowed. */
     @Command
     fun show(invoke: Invoke) {
         saveLang(activity, invoke.getArgs().optString("lang"))
-        if (!canDraw()) {
+        Padlock.setWanted(activity, true)
+        if (!Padlock.allowed(activity)) {
             invoke.reject(tr(activity, "Nincs engedély a más alkalmazások fölötti megjelenítéshez.", "Perecix Safe is not allowed to display over other apps."))
             return
         }
         try {
-            ContextCompat.startForegroundService(activity, Intent(activity, BubbleService::class.java))
+            Padlock.start(activity)
             invoke.resolve()
         } catch (e: Exception) {
-            invoke.reject(tr(activity, "A buborék nem indítható", "Can't start the bubble") + ": ${e.message}")
+            invoke.reject(tr(activity, "A lebegő lakat nem indítható", "Can't start the floating padlock") + ": ${e.message}")
         }
     }
 
     @Command
     fun hide(invoke: Invoke) {
-        activity.stopService(Intent(activity, BubbleService::class.java))
+        Padlock.setWanted(activity, false)
+        Padlock.stop(activity)
         invoke.resolve()
     }
 
-    /** Back to the previous app (after copying). */
+    /** The app goes to the background as it is. */
     @Command
     fun back(invoke: Invoke) {
         activity.moveTaskToBack(true)
@@ -90,21 +89,6 @@ class BubblePlugin(private val activity: Activity) : Plugin(activity) {
         val a = invoke.getArgs()
         if (a.optBoolean("on")) SignInService.start(activity, a.optString("text")) else SignInService.stop(activity)
         invoke.resolve()
-    }
-
-    override fun onResume() {
-        foreground = true
-        BubbleService.instance?.setShown(false)
-    }
-
-    override fun onPause() {
-        foreground = false
-        BubbleService.instance?.setShown(true)
-    }
-
-    fun tapped() {
-        pendingTap = true
-        trigger("tap", JSObject())
     }
 
     fun hiddenByUser() {

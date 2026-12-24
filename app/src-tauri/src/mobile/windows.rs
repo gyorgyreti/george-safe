@@ -1,5 +1,5 @@
-//! Android has a single window (the editor); the floating bubble takes over the place of the tab and the
-//! panel. These functions give the interface of the desktop `windows` module, without any effect.
+//! Android has a single window (the editor); the floating padlock and its panel (panel.rs) take over the
+//! place of the tab and the panel. These functions give the interface of the desktop `windows` module, without any effect.
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -24,6 +24,14 @@ pub fn open_editor(app: &AppHandle, route: Option<&str>) {
         return;
     }
     let _ = WebviewWindowBuilder::new(app, EDITOR, WebviewUrl::App(url.into())).build();
+}
+
+/// Gives the window to a screen that Android has opened by itself.
+#[cfg(target_os = "android")]
+pub fn attach_editor(app: &AppHandle, activity_id: i32) {
+    if let Err(e) = WebviewWindowBuilder::new(app, EDITOR, WebviewUrl::App("index.html#editor".into())).activity_id(activity_id).build() {
+        log::error!("the window can't be opened again: {e}");
+    }
 }
 
 pub fn place_tab(_app: &AppHandle) {}

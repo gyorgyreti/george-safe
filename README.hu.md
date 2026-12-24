@@ -47,10 +47,13 @@ A frissítés aláírt: a program csak a saját aláírókulccsal készült fris
    alkalmazások telepítését”.
 3. Első indításkor új széfet hozhatsz létre, vagy a **Beállítások › Szinkron** oldalon bejelentkezel
    a Google-fiókodba, és a gépeiden lévő széf töltődik le.
-4. **Lebegő buborék:** Beállítások › Általános › „Lebegő lakat más alkalmazások fölött”. Az engedély
-   megadása után a lakat akkor látszik, amikor a Perecix Safe a háttérben van. Koppintásra a fülre tett
-   bejegyzések jönnek elő; a jelszó másolása után visszakerülsz az előző alkalmazásba. Húzással
-   áthelyezhető, hosszan nyomva kikapcsol.
+4. **Lebegő lakat:** alapból be van kapcsolva, az app egyszer elkéri hozzá a más alkalmazások fölötti megjelenítés
+   engedélyét. (Ha a telefon nem hagyja bekapcsolni: Beállítások › Alkalmazások › Perecix Safe › ⋮ › Korlátozott
+   beállítások engedélyezése.) A lakat akkor látszik, amikor a Perecix Safe a háttérben van, a telefon újraindítása után
+   is. Koppintásra egy kis ablak nyílik az éppen használt alkalmazás fölött, csak a fülre tett bejegyzésekkel; a zárolt
+   széf előbb az ujjlenyomatot vagy a mesterjelszót kéri. Egy bejegyzésre koppintva a jelszava a vágólapra kerül, és az
+   ablak bezárul. Az ablak képernyőképen nem látszik. A lakat húzással áthelyezhető, hosszan nyomva kikapcsol; a kapcsolója
+   a Beállítások › Általános alatt van.
 5. **Ujjlenyomatos feloldás:** Beállítások › Biztonság › Gyors feloldás.
 6. Új verziónál az app jelez; a „Letöltés” után az új APK a régire települ, az adatok megmaradnak.
 
