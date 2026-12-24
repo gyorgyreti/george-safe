@@ -146,7 +146,7 @@ jobs:
           image="system-images;android-35;google_apis;x86_64"
           (yes || true) | "$sdk/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$sdk/avdmanager" create avd -n trial -k "$image" -d pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd trial -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd trial -no-window -no-audio -no-boot-anim -no-snapshot -dns-server 8.8.8.8,1.1.1.1 -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
           emu=$!
           for i in $(seq 100); do
             [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && exit 0

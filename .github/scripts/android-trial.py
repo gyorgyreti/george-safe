@@ -105,6 +105,8 @@ def sign_in(button, refused):
     by itself, and Google's refusal shows that it reached the network."""
     sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line")
     sh("am set-debug-app --persistent com.android.chrome")
+    sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS", check=False)  # so that Chrome does not ask
+    wait("the phone is online", lambda: "VALIDATED" in sh("dumpsys connectivity | grep 'NetworkAgentInfo{'", check=False), 60)
     tap(button)
     wait("the browser opened for the sign-in", lambda: not in_front())
     wait("the sign-in's address is known", sign_in_address, 60)
