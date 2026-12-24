@@ -19,6 +19,8 @@ ADB = os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb")
 CHROME = "/data/data/com.android.chrome/app_chrome/Default"
 os.makedirs(SHOTS, exist_ok=True)
 count = 0
+began = time.time()
+eyes = None
 
 
 def adb(*args, check=True, binary=False):
@@ -29,6 +31,13 @@ def adb(*args, check=True, binary=False):
 
 
 def sh(cmd, check=True):
+    if check and cmd.startswith("dumpsys"):  # a busy phone now and then drops a question: that is not the app's fault
+        for _ in range(2):
+            try:
+                return adb("shell", cmd)
+            except RuntimeError as e:
+                print("asked again:", e, flush=True)
+                time.sleep(1)
     return adb("shell", cmd, check=check)
 
 
@@ -39,13 +48,53 @@ def shot(name):
         f.write(adb("exec-out", "screencap", "-p", binary=True))
 
 
-def nodes():
-    sh("uiautomator dump /sdcard/ui.xml", check=False)
-    raw = sh("cat /sdcard/ui.xml", check=False)
+def tool(name):
+    """A program of the newest Android build tools."""
+    folder = os.path.join(os.environ["ANDROID_HOME"], "build-tools")
+    return os.path.join(folder, max(os.listdir(folder), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), name)
+
+
+def reader():
+    """Screen.java on the phone: "uiautomator dump" would start again for every look, over two seconds each time."""
+    platforms = os.path.join(os.environ["ANDROID_HOME"], "platforms")
+    android = os.path.join(platforms, max(os.listdir(platforms), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), "android.jar")
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run(["javac", "-nowarn", "--release", "11", "-cp", android, "-d", d, os.path.join(os.path.dirname(os.path.abspath(__file__)), "Screen.java")], check=True, capture_output=True)
+        subprocess.run([tool("d8"), "--min-api", "34", "--lib", android, "--output", d, f"{d}/Screen.class"], check=True, capture_output=True)
+        adb("push", f"{d}/classes.dex", "/data/local/tmp/screen.dex")
+
+
+def look(calm=300):
+    """The screen's XML, once nothing has moved on it for so many milliseconds."""
+    global eyes
+    for _ in range(3):  # it ends when the phone restarts
+        if not eyes or eyes.poll() is not None:
+            eyes = subprocess.Popen([ADB, "shell", "-T", "CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/screen.dex app_process /system/bin Screen"],
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            eyes.stdin.write(b"%d\n" % calm)
+            eyes.stdin.flush()
+            length = eyes.stdout.readline()
+            if length:
+                return eyes.stdout.read(int(length)).decode(errors="replace")
+        except BrokenPipeError:
+            pass
+        eyes.wait(20)
+        time.sleep(1)
+    return ""
+
+
+def nodes(calm=300):
     try:
-        return list(ET.fromstring(raw).iter("node"))
+        return list(ET.fromstring(look(calm)).iter("node"))
     except ET.ParseError:
         return []
+
+
+def settle():
+    """What was touched has its effect: the screen changes, then it is calm again."""
+    time.sleep(0.3)
+    look()
 
 
 def find(text, seconds=20):
@@ -57,27 +106,35 @@ def find(text, seconds=20):
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
                 if x2 > x1 and y2 > y1:
                     return (x1 + x2) // 2, (y1 + y2) // 2
-        time.sleep(0.7)
+        time.sleep(0.3)
     shot("not-found")
     seen = [n.get("text") or n.get("content-desc") for n in nodes()]
     raise AssertionError(f"not visible: {text}; what is visible: {[s for s in seen if s]}")
 
 
-def tap(text, seconds=20, hold=0):
-    x, y = find(text, seconds)
+def tap(text, seconds=20, hold=0, later=0):
+    """Later: the phone's own windows show their buttons some time before they take a touch."""
+    x, y = 0, 0
+    if later:
+        find(text, seconds)
+        time.sleep(later)
+    while (x, y) != (at := find(text, seconds)):  # a page still being laid out would move it from under the finger
+        x, y = at
+        time.sleep(0.3)
     sh(f"input swipe {x} {y} {x} {y} {hold}" if hold else f"input tap {x} {y}")
-    time.sleep(1.2)
+    settle()
 
 
 def wait(what, condition, seconds=20):
     end = time.time() + seconds
     while time.time() < end:
         if condition():
-            print("fine:", what, flush=True)
+            print(f"{time.time() - began:4.0f} s  fine: {what}", flush=True)
             return
-        time.sleep(0.7)
+        time.sleep(0.3)
     shot("error")
-    adb("pull", "/sdcard/ui.xml", f"{SHOTS}/error.xml", check=False)
+    with open(f"{SHOTS}/error.xml", "w") as f:
+        f.write(look())
     pid = sh(f"pidof {PKG}", check=False).strip()
     if pid:  # where the app is, in case it hangs
         with open(f"{SHOTS}/stacks.txt", "w") as f:
@@ -141,22 +198,23 @@ def sign_in(button):
 
 
 def visible(text):
-    return any(re.search(text, n.get("text", "")) or re.search(text, n.get("content-desc", "")) for n in nodes())
+    return any(re.search(text, n.get("text", "")) or re.search(text, n.get("content-desc", "")) for n in nodes(1000))
 
 
 def press_back(what, there, gone=None):
     """The phone's Back: one step inside the app. With the keyboard open, the first one only closes that."""
     if "mInputShown=true" in sh("dumpsys input_method"):
         sh("input keyevent BACK")
-        time.sleep(1.5)
+        settle()
     sh("input keyevent BACK")
-    time.sleep(1.5)
+    settle()
     shot("back")
     wait(f"Back: {what}", lambda: in_front() and visible(there) and not (gone and visible(gone)), 10)
 
 
 def leave():
     """Back on the first screen leaves the app, which has to be there unchanged when it is opened again."""
+    look(1000)
     sh("input keyevent BACK")
     wait("Back on the first screen leaves the app", lambda: not in_front(), 10)
     time.sleep(2)
@@ -164,8 +222,11 @@ def leave():
 
 
 def start():
-    sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+    # just as the icon among the apps does it
+    sh(f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n {PKG}/.MainActivity")
     wait("the app is in front", in_front, 60)
+    settle()
+    look(1000)
 
 
 def back_button():
@@ -186,7 +247,6 @@ def back_button():
     tap("^Menu$")
     tap("^Keys")
     tap("^New$|^New entry$")
-    time.sleep(1)
     sh("input text 'Signing'")
     sh("input keyevent ENTER")
     find("^Edit$")
@@ -206,7 +266,6 @@ def back_button():
     tap("^Edit$")
     press_back("from editing to the key", "^Edit$", "^Save$")
     tap("^Edit$")
-    time.sleep(1)
     sh("input text 'X'")
     press_back("it asks before throwing away what was written", "(?i)^Keep editing$")
     tap("(?i)^Keep editing$")
@@ -229,14 +288,24 @@ def finger():
     time.sleep(0.8)
 
 
+def finger_for(title):
+    """The phone shows its question some time before the sensor listens, so the finger may have to touch it again."""
+    find(title)
+    for _ in range(5):
+        time.sleep(0.5)
+        finger()
+        if not visible("^Touch the fingerprint sensor$"):
+            return
+
+
 def add_fingerprint():
     """A screen lock and a fingerprint in the phone's own settings."""
     sh("locksettings set-pin 1111")
     sh("am start -a android.settings.FINGERPRINT_ENROLL")
-    time.sleep(3)
+    wait("the phone asks for its PIN", lambda: any(n.get("password") == "true" for n in nodes(1000)))
     sh("input text 1111")
     sh("input keyevent ENTER")
-    time.sleep(3)
+    settle()
     end = time.time() + 90
     while time.time() < end and "\"count\":1" not in sh("dumpsys fingerprint").replace(" ", ""):
         for text in ("(?i)^More$", "(?i)^I agree$", "(?i)^Next$", "(?i)^Start$", "(?i)^Continue$"):
@@ -261,13 +330,11 @@ def quick_unlock():
     find("^Unlock with your fingerprint next time", 60)
     shot("offer")
     tap("^Turn on$")
-    find("^Turn on quick unlock$")
-    finger()
+    finger_for("^Turn on quick unlock$")
     wait("quick unlock is on", lambda: visible("^Lock$") and not visible("^Not now$"))
     tap("^Lock$")
     tap("^Unlock: Fingerprint$")
-    find("^Unlock the vault$")
-    finger()
+    finger_for("^Unlock the vault$")
     find("^Menu$")
     print("fine: the fingerprint opened the vault", flush=True)
     time.sleep(2)
@@ -310,7 +377,10 @@ def screen(name):
     global count
     before = set(os.listdir(SHOTS))
     adb("emu", "screenrecord", "screenshot", os.path.abspath(SHOTS), check=False)
-    time.sleep(2)
+    end = time.time() + 3
+    while set(os.listdir(SHOTS)) == before and time.time() < end:
+        time.sleep(0.1)
+    time.sleep(0.3)
     for f in set(os.listdir(SHOTS)) - before:
         count += 1
         os.rename(f"{SHOTS}/{f}", f"{SHOTS}/{count:02}-{name}.png")
@@ -321,7 +391,7 @@ def another_app():
     quiet_chrome()
     sh("am start -a android.intent.action.VIEW -d about:blank com.android.chrome")
     wait("another app is in front with the padlock above it", lambda: other_in_front() and padlock(), 30)
-    time.sleep(2)
+    settle()
 
 
 def other_in_front():
@@ -335,8 +405,7 @@ def open_panel():
 
 
 def with_finger():
-    find("^Unlock the vault$")
-    finger()
+    finger_for("^Unlock the vault$")
     find("^Copy password: Bank$")
 
 
@@ -359,11 +428,12 @@ def new_vault():
     find("^Menu$", 60)
 
 
-def with_password():
-    if visible("^Unlock the vault$"):
-        tap("^Master password$")
+def with_password(instead_of_finger=False):
+    if instead_of_finger:
+        find("^Unlock the vault$")
+        tap("^Master password$", later=1)
     find("^Unlock$")
-    time.sleep(2)
+    settle()
     sh("input text 'trial-password'")
     sh("input keyevent ENTER")
     find("^Copy password: Bank$", 60)
@@ -375,33 +445,31 @@ def allow_padlock():
     find("^The floating padlock brings up")
     shot("padlock-offer")
     tap("^Allow$")
-    tap("^Perecix Safe$")  # Android opens the list of all apps
-    tap("(?i)^Allow display over other apps$")
+    tap("^Perecix Safe$", later=1.5)  # Android opens the list of all apps
+    tap("(?i)^Allow display over other apps$", later=1)
     shot("permission")
     sh("input keyevent BACK")
-    time.sleep(1)
+    settle()
     sh("input keyevent BACK")
     wait("the padlock is allowed, the question is gone", lambda: in_front() and visible("^Menu$") and not visible("^The floating padlock brings up"))
     assert not padlock(), "the padlock is above Safe itself"
 
     tap("^New entry$")
-    time.sleep(1)
     sh("input text 'Bank'")
     for field, text in (("^Username$", "trial-user"), ("^Password$", "bank-password")):
         # The label comes first, then the field itself.
         fields = [n for n in nodes() if n.get("class") == "android.widget.EditText"]
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", fields[1 if field == "^Username$" else 2].get("bounds")))
         sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-        time.sleep(1)
+        settle()
         sh(f"input text '{text}'")
     sh("input keyevent BACK")  # the keyboard
-    time.sleep(1)
+    settle()
     shot("entry")
     tap("^Save$")
     find("^Edit$")
     tap("^Back$")
     tap("^New entry$")
-    time.sleep(1)
     sh("input text 'Private'")
     tap("^Keys$")
     tap("^Save$")
@@ -410,12 +478,13 @@ def allow_padlock():
 
 def switched(name):
     """Whether the only checkbox on the page is filled: its state is not among what the webview tells about it."""
-    box = next(n for n in nodes() if n.get("class") == "android.widget.CheckBox")
+    box = next(n for n in nodes(1000) if n.get("class") == "android.widget.CheckBox")
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", box.get("bounds")))
     shot(name)
     raw = adb("exec-out", "screencap", binary=True)
     width = int.from_bytes(raw[:4], "little")
     at = len(raw) - width * int.from_bytes(raw[4:8], "little") * 4 + (((y1 + y2) // 2) * width + x1 + (x2 - x1) // 5) * 4
+    assert at < len(raw), f"the box is at {box.get('bounds')}, the picture is {width} wide and has {len(raw)} bytes"
     return raw[at] < 128
 
 
@@ -429,9 +498,11 @@ def floating_panel():
     assert "SECURE" in "".join(w for w in re.split(r"\n  Window #", sh("dumpsys window windows")) if "PanelActivity" in w.split("\n")[0]), "the panel can be seen in screenshots"
     tap("^Copy password: Bank$")
     closed()
-    x1, y1, x2, y2 = next(map(int, re.findall(r"\d+", n.get("bounds"))) for n in nodes() if n.get("resource-id", "").endswith("id/url_bar"))
+    bar = lambda: [n.get("bounds") for n in nodes() if n.get("resource-id", "").endswith("id/url_bar")]
+    wait("the browser's address can be typed", bar)
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", bar()[0]))
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-    time.sleep(2)
+    settle()
     sh("input keyevent PASTE")
     find("^bank-password$")
     print("fine: the password can be pasted in the other app", flush=True)
@@ -449,7 +520,7 @@ def floating_panel():
     tap("^Lock$")
     closed()
     open_panel()
-    with_password()
+    with_password(instead_of_finger=True)
     print("fine: the locked panel opens with the master password", flush=True)
     sh("input keyevent BACK")
     closed()
@@ -462,7 +533,7 @@ def floating_panel():
     assert left and left[0] == 0 and abs(middle(left)[1] - y - 400) < 60, f"after dragging it is at {left}"
     sh("settings put system accelerometer_rotation 0")
     sh("settings put system user_rotation 1")
-    time.sleep(3)
+    settle()
     shot("padlock-turned")
     turned = padlock_there()
     assert turned and turned[0] < 300 and 0 <= turned[1] and turned[3] <= 1080, f"on the turned phone it is at {turned}"
@@ -471,9 +542,7 @@ def floating_panel():
     screen("panel-turned")
     sh("input keyevent BACK")
     sh("settings put system user_rotation 0")
-    time.sleep(3)
-    back = padlock_there()
-    assert back == left, f"turned back it is at {back}"
+    wait("turned back, it is where it was", lambda: padlock() == left, 10)
     print("fine: dragging and turning", flush=True)
 
     start()
@@ -494,12 +563,32 @@ def floating_panel():
     assert not visible("^The floating padlock brings up"), "it is offered again although it was turned off"
 
 
+def unlock():
+    """The restarted phone's PIN, touched on its number pad: the lock screen does not always hand typed keys to it."""
+    end = time.time() + 120
+    while "KeyguardShowing=true" in sh("dumpsys window"):
+        assert time.time() < end, "the phone can't be unlocked"
+        sh("wm dismiss-keyguard")
+        settle()
+        if not visible("(?i)PIN"):
+            continue
+        x, y = find("^1$")
+        for _ in range(4):
+            sh(f"input tap {x} {y}")
+        tap("^Enter$")
+        until = time.time() + 6
+        while "KeyguardShowing=true" in sh("dumpsys window") and time.time() < until:
+            time.sleep(0.3)
+        if time.time() >= until:
+            shot("pin-not-taken")
+
+
 def padlock_stays():
     """The padlock and its panel outlive the app's screen, the app itself and the phone's restart."""
     # Safe is swiped away from the recent apps, then opened again.
     start()
     sh("input keyevent APP_SWITCH")
-    time.sleep(3)
+    settle()
     shot("recent-apps")
     sh("input swipe 540 1200 540 100 150")
     time.sleep(3)
@@ -534,15 +623,13 @@ def padlock_stays():
     no_crash()
 
     adb("reboot")
-    time.sleep(20)
+    adb("wait-for-disconnect")
     adb("wait-for-device")
     wait("the phone restarted", lambda: sh("getprop sys.boot_completed", check=False).strip() == "1", 180)
-    time.sleep(10)
     sh("input keyevent WAKEUP")
-    sh("wm dismiss-keyguard")
-    time.sleep(3)
-    sh("input text 1111")
-    sh("input keyevent ENTER")
+    wait("the phone is locked", lambda: "KeyguardShowing=true" in sh("dumpsys window", check=False), 60)
+    settle()
+    unlock()
     wait("the padlock is there after a restart", padlock, 120)
     another_app()
     open_panel()
@@ -562,17 +649,18 @@ def press_back_twice():
 
 def main():
     adb("root", check=False)
-    time.sleep(3)
     adb("wait-for-device")
+    wait("root", lambda: sh("id -u", check=False).strip() == "0")
+    reader()
     for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
         sh(f"settings put global {s} 0")
-    adb("install", APK)
+    adb("install", "--no-incremental", APK)
 
     # The icon among the apps.
     sh("input keyevent HOME")
-    time.sleep(3)
+    settle()
     sh("input swipe 540 1900 540 500 200")
-    time.sleep(3)
+    settle()
     shot("apps")
 
     start()

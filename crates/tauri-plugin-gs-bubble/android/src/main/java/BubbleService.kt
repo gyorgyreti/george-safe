@@ -174,6 +174,10 @@ class BubbleService : Service() {
             }
             true
         }
+        // A drag from the edge moves the padlock, it is not the phone's Back.
+        if (Build.VERSION.SDK_INT >= 29) root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            v.systemGestureExclusionRects = listOf(Rect(0, 0, v.width, v.height))
+        }
         wm.addView(root, lp)
         view = root
     }

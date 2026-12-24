@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Makes and tries the Mac's installer and the APK of the current commit on this Mac, much faster than GitHub's free
+# machines, and hands them over to the Build workflow, which makes the rest, tries the Mac's installer on a clean machine
+# and signs the APK. No signing key is needed here, and nothing here waits for work from GitHub: it runs only when started.
+#
+#   build-here.sh             commit first, start this, then push and open the pull request (or start Build by hand)
+#   build-here.sh --no-hand   the same without GitHub, to look at the files
+#   build-here.sh --all       every trial, whatever changed
+#
+# It tells GitHub about itself first (a draft release named local-<key>, seen only by those who may write to the
+# repository), and Build waits for it. If this computer is off, nobody starts it, and Build makes everything itself.
+# Never run it on someone else's pull request: it runs what is in it.
+#
+# Everything it needs is in ~/.perecix-build (PERECIX_BUILD to change it): rustup, cargo, jdk, sdk and google_client.json.
+# See "Building on our own Mac" in the README.
+set -euo pipefail
+hand=yes depth=
+for a in "$@"; do case $a in --no-hand) hand= ;; --all) depth=full ;; *) echo "unknown: $a"; exit 2 ;; esac; done
+repo=$(git rev-parse --show-toplevel); cd "$repo"
+name=perecix-safe
+export GH_REPO=gyorgyreti/$name
+T=${PERECIX_BUILD:-$HOME/.perecix-build}; W=$T/$name; mkdir -p "$W" "$T/home" "$T/avd"
+began=$SECONDS
+say() { printf '%4d s  %s\n' $((SECONDS - began)) "$*"; }
+[ -z "$(git status --porcelain)" ] || { echo "Commit first: the files have to come from a commit."; exit 1; }
+for f in rustup cargo/bin/cargo jdk/bin/java sdk/ndk sdk/emulator google_client.json; do [ -e "$T/$f" ] || { echo "$T/$f is missing, see the README."; exit 1; }; done
+
+commit=$(git rev-parse HEAD); key=$(.github/scripts/tested.sh key); draft=local-$key
+version=$(jq -r .version app/src-tauri/tauri.conf.json)
+if [ -n "$hand" ]; then
+  gh release view "$draft" > /dev/null 2>&1 || gh release create "$draft" --draft --title "Being built on our own Mac" --notes "Build takes the files from here, then deletes it." > /dev/null
+  say "GitHub knows about it: push now"
+fi
+pids=()
+stop() { local c; for c in $(pgrep -P "$1"); do stop "$c"; done; kill "$1" 2> /dev/null || true; }
+finish() {
+  code=$?
+  for p in ${pids[@]+"${pids[@]}"}; do stop "$p"; done
+  for port in $(seq 5600 2 5606); do "$ANDROID_HOME/platform-tools/adb" -s emulator-$port emu kill > /dev/null 2>&1 || true; done
+  "$ANDROID_HOME/platform-tools/adb" kill-server 2> /dev/null || true
+  if [ $code != 0 ] && [ -n "$hand" ]; then
+    HOME=$user gh release delete "$draft" --yes 2> /dev/null || true
+    say "it failed: run all the jobs of Build again, and GitHub makes everything itself"
+  fi
+  [ "$(readlink "$T/running")" != $$ ] || rm -f "$T/running"
+}
+
+user=$HOME
+# The tools keep their own things in the same folder, not in the user's.
+export HOME=$T/home RUSTUP_HOME=$T/rustup CARGO_HOME=$T/cargo npm_config_cache=$T/npm GRADLE_USER_HOME=$T/gradle CI=true \
+  JAVA_HOME=$T/jdk ANDROID_HOME=$T/sdk ANDROID_USER_HOME=$T/android ANDROID_AVD_HOME=$T/avd ANDROID_ADB_SERVER_PORT=5137
+NDK_HOME=$(ls -d "$T"/sdk/ndk/* | sort -V | tail -1); export NDK_HOME
+for n in $(ls -d "$user"/.nvm/versions/node/v* 2> /dev/null | sort -V | tail -1); do PATH=$n/bin:$PATH; done  # the newest one
+PATH=$T/cargo/bin:$T/jdk/bin:$PATH
+GOOGLE_CLIENT_JSON=$(cat "$T/google_client.json"); export GOOGLE_CLIENT_JSON
+trap finish EXIT
+# One at a time on this computer, of all our apps: emulators that have to share it are too slow for the trials.
+told=
+until ln -s $$ "$T/running" 2> /dev/null; do
+  if ! kill -0 "$(readlink "$T/running")" 2> /dev/null; then rm -f "$T/running"; continue; fi
+  [ -n "$told" ] || say "waiting for another build here"; told=yes; sleep 5
+done
+
+# Two copies, as two builds in one folder would wait for each other. What was compiled earlier stays in them.
+copy() {
+  [ -d "$W/$1/.git" ] || git clone -q --no-checkout "$repo" "$W/$1"
+  git -C "$W/$1" fetch -q --tags --force "$repo" "$commit"
+  git -C "$W/$1" checkout -q --force --detach "$commit"
+  cd "$W/$1"
+  if ! cmp -s app/package-lock.json app/node_modules/.made-from; then (cd app && npm ci); cp app/package-lock.json app/node_modules/.made-from; fi
+}
+# Runs a step in the background, its output goes to a file.
+step() {
+  local n=$1; shift
+  (
+    s=$SECONDS; set +e
+    (set -e; "$@") > "$W/$n.log" 2>&1
+    if [ $? = 0 ]; then say "$n: ready in $((SECONDS - s)) s"; else say "$n: FAILED, see $W/$n.log"; tail -25 "$W/$n.log"; exit 1; fi
+  ) &
+  pids+=($!)
+}
+all_well() { local p bad=; for p in "${pids[@]}"; do wait "$p" || bad=yes; done; pids=(); [ -z "$bad" ] || exit 1; }
+
+mac() {
+  copy mac
+  .github/scripts/mac-installer.sh
+}
+# The keychain's test would ask on the screen here: it is only compiled, and runs on GitHub's Mac.
+mac_tests() {
+  renice 19 "$(exec sh -c 'echo $PPID')"  # the emulators go first: on a busy computer the app may not answer in time
+  cd "$W/mac"
+  cargo test -p vault-core
+  cargo test -p george-safe --lib --no-run --target x86_64-apple-darwin --message-format=json > "$W/tests.json"
+  cp "$(jq -r 'select(.reason == "compiler-artifact" and .profile.test and .target.name == "george_safe_lib") | .executable' "$W/tests.json" | tail -1)" "$W/out/keychain-test"
+}
+android() {
+  copy android
+  mkdir -p "$GRADLE_USER_HOME/init.d"; cp .github/scripts/maven-mirror.init.gradle "$GRADLE_USER_HOME/init.d/"
+  .github/scripts/android-apk.sh "$W/out/unsigned.apk" aarch64 armv7
+  ANDROID_KEYSTORE='' .github/scripts/sign-apk.sh "$W/out/unsigned.apk" "$W/trial"
+}
+upload() {
+  cd "$W/out"; HOME=$user gh release upload "$draft" --clobber ./*.dmg ./*.app.tar.gz unsigned.apk keychain-test
+}
+trial() {
+  local part=$1 port=$2 adb=$ANDROID_HOME/platform-tools/adb emu
+  [ -d "$ANDROID_AVD_HOME/$part.avd" ] || echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n "$part" -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_6
+  "$ANDROID_HOME/emulator/emulator" -avd "$part" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
+    -dns-server 8.8.8.8,1.1.1.1 -gpu host -memory 3072 -cores 3 > "$W/emulator-$part.log" 2>&1 & emu=$!
+  for _ in $(seq 100); do
+    if [ "$("$adb" -s "emulator-$port" shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; then
+      ANDROID_SERIAL=emulator-$port GOOGLE_CLIENT=true python3 "$W/android/.github/scripts/android-trial.py" "$W/trial/perecix-safe-$version.apk" "$W/screenshots/$part" "$part"
+      "$adb" -s "emulator-$port" emu kill
+      return
+    fi
+    kill -0 $emu 2> /dev/null || break
+    sleep 1
+  done
+  tail -20 "$W/emulator-$part.log"; return 1
+}
+
+mkdir -p "$W/out"; find "$W/out" "$W/trial" "$W/mac/target/universal-apple-darwin/release/bundle" -type f -delete 2> /dev/null || true
+step mac mac
+step android android
+wait "${pids[1]}" || exit 1
+parts=$(cd "$W/android" && python3 .github/scripts/scope.py $depth 2> /dev/null | sed -n 's/^android=//p')
+port=5600
+for part in $(jq -r '.[]' <<< "$parts"); do step "trial-$part" trial "$part" $port; port=$((port + 2)); done
+wait "${pids[0]}" || exit 1
+step mac-tests mac_tests
+wait "${pids[${#pids[@]}-1]}" || exit 1
+cp "$W"/mac/target/universal-apple-darwin/release/bundle/dmg/*.dmg "$W"/mac/target/*.app.tar.gz "$W/out/"
+[ -z "$hand" ] || step upload upload  # it goes while the trials run
+all_well
+
+jq -n --arg commit "$commit" --argjson android "$parts" '{commit: $commit, android: $android}' > "$W/out/ready.json"
+say "made and tried: $(cd "$W/out" && ls | tr '\n' ' ')"
+if [ -n "$hand" ]; then
+  # Build takes the files when it sees this one
+  HOME=$user gh release upload "$draft" --clobber "$W/out/ready.json"
+  say "handed over to Build"
+fi
