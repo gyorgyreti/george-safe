@@ -98,7 +98,7 @@ trial() {
   local part=$1 port=$2 adb=$ANDROID_HOME/platform-tools/adb emu
   [ -d "$ANDROID_AVD_HOME/$part.avd" ] || echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n "$part" -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_6
   "$ANDROID_HOME/emulator/emulator" -avd "$part" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
-    -dns-server 8.8.8.8,1.1.1.1 -gpu swiftshader_indirect -memory 3072 -cores 2 > "$W/emulator-$part.log" 2>&1 & emu=$!
+    -dns-server 8.8.8.8,1.1.1.1 -gpu host -memory 3072 -cores 3 > "$W/emulator-$part.log" 2>&1 & emu=$!
   for _ in $(seq 100); do
     if [ "$("$adb" -s "emulator-$port" shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; then
       ANDROID_SERIAL=emulator-$port GOOGLE_CLIENT=true python3 "$W/android/.github/scripts/android-trial.py" "$W/trial/perecix-safe-$version.apk" "$W/screenshots/$part" "$part"

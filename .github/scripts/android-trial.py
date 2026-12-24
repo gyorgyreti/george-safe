@@ -491,7 +491,9 @@ def floating_panel():
     assert "SECURE" in "".join(w for w in re.split(r"\n  Window #", sh("dumpsys window windows")) if "PanelActivity" in w.split("\n")[0]), "the panel can be seen in screenshots"
     tap("^Copy password: Bank$")
     closed()
-    x1, y1, x2, y2 = next(map(int, re.findall(r"\d+", n.get("bounds"))) for n in nodes() if n.get("resource-id", "").endswith("id/url_bar"))
+    bar = lambda: [n.get("bounds") for n in nodes() if n.get("resource-id", "").endswith("id/url_bar")]
+    wait("the browser's address can be typed", bar)
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", bar()[0]))
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     settle()
     sh("input keyevent PASTE")
@@ -611,6 +613,7 @@ def padlock_stays():
             time.sleep(0.3)
         if not locked:
             break
+        shot("pin-not-taken")
     wait("the padlock is there after a restart", padlock, 120)
     another_app()
     open_panel()
