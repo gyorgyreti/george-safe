@@ -157,7 +157,7 @@ jobs:
           tail -50 emulator.log
           exit 1
 
-      - name: Icon, sign-in, Back
+      - name: Icon, sign-in, Back, fingerprint
         env:
           GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT_JSON != '' }}
         run: python3 .github/scripts/android-trial.py out/perecix-safe-*.apk screenshots

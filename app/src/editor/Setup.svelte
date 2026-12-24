@@ -7,7 +7,7 @@
   import Logo from '../lib/Logo.svelte';
   import Strength from './Strength.svelte';
 
-  let { status, onDone }: { status: Status; onDone: () => void } = $props();
+  let { status, onDone, onPassword }: { status: Status; onDone: () => void; onPassword: (password: string) => void } = $props();
 
   let mode = $state<'choose' | 'new' | 'google'>('choose');
   let pw1 = $state('');
@@ -34,8 +34,8 @@
     busy = true;
     try {
       await api.createVault(pw1);
+      onPassword(pw1);
       pw1 = pw2 = '';
-      onDone();
     } catch (err) {
       error = errText(err);
     } finally {

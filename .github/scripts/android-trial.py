@@ -1,5 +1,5 @@
 """Tries the Android app on an emulator with real touches: its icon among the apps, the way back from the Google
-sign-in, and the phone's Back button. Usage: android-trial.py <apk> <folder of the pictures>"""
+sign-in, the phone's Back button, and unlocking with a fingerprint. Usage: android-trial.py <apk> <folder of the pictures>"""
 
 import os
 import re
@@ -209,6 +209,59 @@ def back_button():
     shot("opened-again")
 
 
+def finger():
+    adb("emu", "finger", "touch", "1")
+    time.sleep(0.4)
+    adb("emu", "finger", "remove")
+    time.sleep(0.8)
+
+
+def add_fingerprint():
+    """A screen lock and a fingerprint in the phone's own settings."""
+    sh("locksettings set-pin 1111")
+    sh("am start -a android.settings.FINGERPRINT_ENROLL")
+    time.sleep(3)
+    sh("input text 1111")
+    sh("input keyevent ENTER")
+    time.sleep(3)
+    end = time.time() + 90
+    while time.time() < end and "\"count\":1" not in sh("dumpsys fingerprint").replace(" ", ""):
+        for text in ("^More$", "(?i)^I agree$", "(?i)^Next$", "(?i)^Start$", "(?i)^Continue$"):
+            if visible(text):
+                tap(text, 3)
+                break
+        else:
+            finger()
+    shot("fingerprint-added")
+    assert "\"count\":1" in sh("dumpsys fingerprint").replace(" ", ""), "the phone has no fingerprint"
+    sh("input keyevent HOME")
+
+
+def quick_unlock():
+    """After the master password the app offers the fingerprint by itself, and then it opens with that."""
+    add_fingerprint()
+    start()
+    tap("^Lock$")
+    tap("^Master password$")
+    sh("input text 'trial-password'")
+    sh("input keyevent ENTER")
+    find("^Unlock with your fingerprint next time", 60)
+    shot("offer")
+    tap("^Turn on$")
+    find("^Turn on quick unlock$")
+    finger()
+    wait("quick unlock is on", lambda: visible("^Lock$") and not visible("^Not now$"))
+    tap("^Lock$")
+    tap("^Unlock: Fingerprint$")
+    find("^Unlock the vault$")
+    finger()
+    find("^Menu$")
+    print("fine: the fingerprint opened the vault", flush=True)
+    time.sleep(2)
+    assert not visible("^Not now$"), "it is offered again although it is on"
+    shot("opened-with-the-fingerprint")
+
+
 def main():
     adb("root", check=False)
     time.sleep(3)
@@ -232,6 +285,7 @@ def main():
         sign_in("^Sign in with Google$")
         press_back("from the sign-in to the choice", "^Create a new vault", "^Sign in with Google$")
     back_button()
+    quick_unlock()
 
     crash = [l for l in sh("logcat -d -b crash").splitlines() if PKG in l]
     assert not crash, crash
