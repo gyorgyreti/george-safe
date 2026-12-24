@@ -67,9 +67,7 @@ jobs:
         run: .github/scripts/assemble.sh ${{ steps.passed.outputs.run }} windows android-phone ${{ steps.passed.outputs.mac != 'later' && 'mac' || '' }}
       - name: Publish
         if: github.ref_type == 'tag'
-        run: |
-          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "Perecix Safe $VERSION" --notes-file .github/release-notes.md
-          .github/scripts/offered.sh windows-x86_64 ${{ steps.passed.outputs.mac != 'later' && 'darwin-aarch64 darwin-x86_64' || '' }}
+        run: .github/scripts/publish.sh "Perecix Safe $VERSION" .github/release-notes.md
 
       - name: The Mac, once it has passed too
         id: mac
@@ -90,7 +88,4 @@ jobs:
         run: .github/scripts/assemble.sh ${{ steps.mac.outputs.run }} mac
       - name: Add them to the release
         if: steps.passed.outputs.mac == 'later' && github.ref_type == 'tag'
-        run: |
-          gh release upload "$GITHUB_REF_NAME" out/*universal*
-          gh release upload "$GITHUB_REF_NAME" out/latest.json --clobber
-          .github/scripts/offered.sh windows-x86_64 darwin-aarch64 darwin-x86_64
+        run: .github/scripts/publish.sh "Perecix Safe $VERSION" .github/release-notes.md
