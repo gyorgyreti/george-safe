@@ -227,7 +227,7 @@ def add_fingerprint():
     time.sleep(3)
     end = time.time() + 90
     while time.time() < end and "\"count\":1" not in sh("dumpsys fingerprint").replace(" ", ""):
-        for text in ("^More$", "(?i)^I agree$", "(?i)^Next$", "(?i)^Start$", "(?i)^Continue$"):
+        for text in ("(?i)^More$", "(?i)^I agree$", "(?i)^Next$", "(?i)^Start$", "(?i)^Continue$"):
             if visible(text):
                 tap(text, 3)
                 break
