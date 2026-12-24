@@ -65,11 +65,7 @@ jobs:
   tests:
     needs: plan
     if: needs.plan.outputs.build == 'yes'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-15-intel]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -269,6 +265,7 @@ jobs:
           if ((Get-ItemProperty $run)."George Safe") { Fail "the uninstaller left the automatic start there" }
           if (-not (Test-Path "$data\vault.gsafe")) { Fail "the uninstaller deleted the vault" }
 
+  # The tests are in the same job as the installer: few Macs are free at a time, and a second job often waits for minutes.
   # One installer for both kinds of Mac. It is made on an Intel one: the Apple silicon machines may keep us waiting for hours.
   macos:
     needs: plan
@@ -315,6 +312,11 @@ jobs:
             target/universal-apple-darwin/release/bundle/dmg/*.dmg
             target/*.app.tar.gz
           if-no-files-found: error
+      - name: Core
+        run: cargo test -p vault-core
+      # The app's crate needs the bridge of this kind of Mac too.
+      - name: Keychain entries with a new name
+        run: (cd app && npm run bridge) && cargo test -p george-safe --lib keystore
 
       - name: Trial start
         run: |
