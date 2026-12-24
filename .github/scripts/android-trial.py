@@ -204,9 +204,9 @@ def back_button():
     find("^Edit$")
     assert not visible("SigningX|XSigning"), "the discarded change was saved"
     press_back("from the key to the list", "Signing", "^Edit$")
-    press_back("from the keys to all items", "^Perecix Safe$")
+    press_back("from the keys to the passwords", "^New entry$", "Signing")
     leave()
-    find("Signing")
+    find("^New entry$")
     shot("opened-again")
 
 

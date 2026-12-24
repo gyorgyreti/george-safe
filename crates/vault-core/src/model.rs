@@ -100,6 +100,19 @@ impl Entry {
         self.kind == crate::keys::KIND
     }
 
+    /// Whether the entry is in one of the editor's lists.
+    /// view: passwords | keys | favorites | tag:<name>
+    /// The keys have their own list, but searching from the passwords (the start page) finds them too.
+    pub fn listed(&self, view: &str, query: &str) -> bool {
+        let in_view = match view {
+            "keys" => self.is_keys(),
+            "favorites" => self.favorite,
+            v if v.starts_with("tag:") => self.tags.iter().any(|t| t == &v[4..]),
+            _ => !self.is_keys() || !query.trim().is_empty(),
+        };
+        in_view && self.matches(query)
+    }
+
     pub fn matches(&self, query: &str) -> bool {
         let q = query.trim().to_lowercase();
         if q.is_empty() {
