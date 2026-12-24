@@ -64,6 +64,10 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npx tauri build --bundles nsis
 
+      # After the installer: the app's crate needs the built interface and bridge.
+      - name: Keychain entries with a new name
+        run: cargo test -p george-safe --lib keystore
+
       - name: Check the Hungarian translation in the installer and the uninstaller
         run: |
           $files = Get-ChildItem target\release\nsis -Recurse -Include *.nsh,*.nsi

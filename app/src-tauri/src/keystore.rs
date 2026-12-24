@@ -5,6 +5,20 @@
 #[cfg(desktop)]
 pub use keyring::Entry;
 
+/// A secret whose entry got a new name: read from the new entry, else from the old one, and then moved to the new name.
+/// The old entry is deleted only once the new one is written, so the secret is never lost.
+#[cfg(any(target_os = "macos", test))]
+pub fn read_renamed(new: &Entry, old: &Entry) -> Option<zeroize::Zeroizing<String>> {
+    if let Ok(s) = new.get_password() {
+        return Some(zeroize::Zeroizing::new(s));
+    }
+    let s = zeroize::Zeroizing::new(old.get_password().ok()?);
+    if new.set_password(&s).is_ok() {
+        let _ = old.delete_credential();
+    }
+    Some(s)
+}
+
 #[cfg(mobile)]
 mod file_store {
     use std::path::PathBuf;
@@ -44,3 +58,21 @@ mod file_store {
 
 #[cfg(mobile)]
 pub use file_store::{init, Entry};
+
+#[cfg(all(test, any(windows, target_os = "macos")))]
+mod tests {
+    use super::{read_renamed, Entry};
+
+    /// On the machine's real keychain, under names of the test's own.
+    #[test]
+    fn a_secret_moves_to_the_new_name() {
+        let user = format!("test-{}", std::process::id());
+        let (new, old) = (Entry::new("Perecix Safe test new", &user).unwrap(), Entry::new("Perecix Safe test old", &user).unwrap());
+        assert!(read_renamed(&new, &old).is_none());
+        old.set_password("secret").unwrap();
+        assert_eq!(read_renamed(&new, &old).unwrap().as_str(), "secret");
+        assert!(old.get_password().is_err(), "the old entry is gone");
+        assert_eq!(read_renamed(&new, &old).unwrap().as_str(), "secret");
+        new.delete_credential().unwrap();
+    }
+}

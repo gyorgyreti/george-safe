@@ -47,6 +47,10 @@ jobs:
           npm ci
           npx tauri build --target universal-apple-darwin --bundles app,dmg
 
+      # After the installer: the app's crate needs the built interface and bridge.
+      - name: Keychain entries with a new name
+        run: cargo test -p george-safe --lib keystore
+
       - name: Trial start
         run: |
           APP=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
