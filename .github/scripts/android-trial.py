@@ -316,7 +316,9 @@ def add_fingerprint():
             finger()
     shot("fingerprint-added")
     assert "\"count\":1" in sh("dumpsys fingerprint").replace(" ", ""), "the phone has no fingerprint"
+    # A busy phone takes HOME late, and would leave the app that has been started in the meantime.
     sh("input keyevent HOME")
+    wait("the home screen is in front", lambda: re.search(r"topResumedActivity.*[Ll]auncher", sh("dumpsys activity activities")))
 
 
 def quick_unlock():
