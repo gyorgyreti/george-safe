@@ -77,6 +77,7 @@ def wait(what, condition, seconds=20):
             return
         time.sleep(0.7)
     shot("error")
+    adb("pull", "/sdcard/ui.xml", f"{SHOTS}/error.xml", check=False)
     raise AssertionError(what)
 
 
@@ -451,7 +452,7 @@ def floating_panel():
     tap("^Menu$", 60)
     tap("^Settings$")
     find("^Floating padlock over other apps$")
-    switch = lambda: [n.get("checked") for n in nodes() if n.get("class") == "android.widget.CheckBox"][:1]
+    switch = lambda: [n.get("checked") for n in nodes() if n.get("checkable") == "true"][:1]
     wait("the switch in the settings is on", lambda: switch() == ["true"])
     another_app()
     x, y = middle(padlock())
