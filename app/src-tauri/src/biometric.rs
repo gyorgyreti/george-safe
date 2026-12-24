@@ -36,6 +36,8 @@ pub struct QuickUnlockFile {
     pub challenge: String,
     /// Windows: the sealed vault key (base64: nonce ‖ ciphertext)
     pub sealed: String,
+    /// Windows: the name of the Hello key that signs the challenge (empty: turned on before 0.9.2, the old name)
+    pub credential: String,
 }
 
 pub fn file_path(data_dir: &Path) -> PathBuf {
@@ -159,8 +161,10 @@ mod platform {
     use sha2::Digest;
     use zeroize::Zeroizing;
 
-    /// The app's old name, and it stays so: the users' Hello key has this name.
-    const CREDENTIAL: &str = "George Safe gyors feloldás";
+    const CREDENTIAL: &str = "Perecix Safe quick unlock";
+    /// The key's name before 0.9.2. A Hello key can't be renamed, and a new one would ask for Hello again: who turned
+    /// quick unlock on with this one keeps it until quick unlock is turned on again.
+    const OLD_CREDENTIAL: &str = "George Safe gyors feloldás";
 
     pub fn available() -> bool {
         KeyCredentialManager::IsSupportedAsync().and_then(|op| op.join()).unwrap_or(false)
@@ -196,8 +200,8 @@ mod platform {
     }
 
     /// Signs the challenge with the Hello key; the wrapping key is the signature's SHA-256 digest.
-    fn kek(challenge: &[u8], create: bool) -> Result<Zeroizing<[u8; 32]>, String> {
-        let name = HSTRING::from(CREDENTIAL);
+    fn kek(name: &str, challenge: &[u8], create: bool) -> Result<Zeroizing<[u8; 32]>, String> {
+        let name = HSTRING::from(name);
         bring_prompt_to_front();
         let res = if create {
             KeyCredentialManager::RequestCreateAsync(&name, KeyCredentialCreationOption::ReplaceExisting)
@@ -230,8 +234,9 @@ mod platform {
 
     pub fn store(f: &mut QuickUnlockFile, key: &[u8]) -> Result<(), String> {
         let challenge = vault_core::crypto::random_bytes(32);
-        let kek = kek(&challenge, true)?;
+        let kek = kek(CREDENTIAL, &challenge, true)?;
         let sealed = vault_core::crypto::seal(&kek, key, f.vault_id.as_bytes()).map_err(|e| e.to_string())?;
+        f.credential = CREDENTIAL.into();
         f.challenge = STANDARD.encode(&challenge);
         f.sealed = serde_json::to_string(&sealed).map_err(|e| e.to_string())?;
         Ok(())
@@ -240,13 +245,15 @@ mod platform {
     pub fn load(f: &QuickUnlockFile) -> Result<Zeroizing<Vec<u8>>, String> {
         let challenge = STANDARD.decode(&f.challenge).map_err(|e| e.to_string())?;
         let sealed: vault_core::crypto::Sealed = serde_json::from_str(&f.sealed).map_err(|e| e.to_string())?;
-        let kek = kek(&challenge, false)?;
+        let kek = kek(if f.credential.is_empty() { OLD_CREDENTIAL } else { f.credential.as_str() }, &challenge, false)?;
         vault_core::crypto::open(&kek, &sealed, f.vault_id.as_bytes())
             .map_err(|_| tr!("A gyors feloldás adatai nem fejthetők vissza: add meg a mesterjelszót, és kapcsold be újra.", "The quick unlock data can't be decrypted. Enter the master password and turn it on again.").into())
     }
 
     pub fn remove() {
-        let _ = KeyCredentialManager::DeleteAsync(&HSTRING::from(CREDENTIAL)).and_then(|op| op.join());
+        for name in [CREDENTIAL, OLD_CREDENTIAL] {
+            let _ = KeyCredentialManager::DeleteAsync(&HSTRING::from(name)).and_then(|op| op.join());
+        }
     }
 }
 
@@ -263,11 +270,12 @@ mod platform {
     use objc2_local_authentication::{LAContext, LAPolicy};
     use zeroize::Zeroizing;
 
-    /// The app's old name, and it stays so: the key has this name in the keychain.
-    const SERVICE: &str = "George Safe gyors feloldás";
+    const SERVICE: &str = "Perecix Safe quick unlock";
+    /// The entry's name before 0.9.2: the key moves to the new name at the first quick unlock.
+    const OLD_SERVICE: &str = "George Safe gyors feloldás";
 
-    fn entry(vault_id: &str) -> Result<crate::keystore::Entry, String> {
-        crate::keystore::Entry::new(SERVICE, vault_id).map_err(|e| e.to_string())
+    fn entry(service: &str, vault_id: &str) -> Result<crate::keystore::Entry, String> {
+        crate::keystore::Entry::new(service, vault_id).map_err(|e| e.to_string())
     }
 
     pub fn available() -> bool {
@@ -308,20 +316,23 @@ mod platform {
 
     pub fn store(f: &mut QuickUnlockFile, key: &[u8]) -> Result<(), String> {
         confirm(tr!("bekapcsolja a gyors feloldást", "turn on quick unlock"))?;
-        entry(&f.vault_id)?.set_password(&STANDARD.encode(key)).map_err(|e| trf!("A kulcskarika nem írható: {e}", "Can't write to the keychain: {e}"))
+        entry(SERVICE, &f.vault_id)?.set_password(&STANDARD.encode(key)).map_err(|e| trf!("A kulcskarika nem írható: {e}", "Can't write to the keychain: {e}"))
     }
 
     pub fn load(f: &QuickUnlockFile) -> Result<Zeroizing<Vec<u8>>, String> {
         confirm(tr!("feloldja a széfet", "unlock the vault"))?;
-        let s = Zeroizing::new(entry(&f.vault_id)?.get_password().map_err(|_| tr!("A kulcs nincs a kulcskarikában: kapcsold be újra a gyors feloldást.", "The key is not in the keychain. Turn quick unlock on again.").to_string())?);
+        let s = crate::keystore::read_renamed(&entry(SERVICE, &f.vault_id)?, &entry(OLD_SERVICE, &f.vault_id)?)
+            .ok_or_else(|| tr!("A kulcs nincs a kulcskarikában: kapcsold be újra a gyors feloldást.", "The key is not in the keychain. Turn quick unlock on again.").to_string())?;
         STANDARD.decode(s.as_bytes()).map(Zeroizing::new).map_err(|e| e.to_string())
     }
 
     pub fn remove() {}
 
     pub fn remove_for(vault_id: &str) {
-        if let Ok(e) = entry(vault_id) {
-            let _ = e.delete_credential();
+        for service in [SERVICE, OLD_SERVICE] {
+            if let Ok(e) = entry(service, vault_id) {
+                let _ = e.delete_credential();
+            }
         }
     }
 }

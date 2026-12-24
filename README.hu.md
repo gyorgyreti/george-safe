@@ -196,11 +196,16 @@ meglévő széfje, bejelentkezése vagy a frissítés függ tőlük. A felülete
 |---|---|
 | Alkalmazásazonosító (`hu.gyorgyreti.georgesafe`) | Androidon csak azonos azonosítójú és aláírású app frissíthető; az asztali gépeken ehhez tartoznak a WebView adatai |
 | Adatmappa (`George Safe`) | itt van a széf, a beállítások és a párosítások |
-| Kulcstár-bejegyzések, Windows Hello-kulcs (`George Safe…`) | Google-bejelentkezés, gyors feloldás; a frissítés előtti változat is ezen a néven adja át a feloldott állapotot |
+| A Google-bejelentkezés kulcstár-bejegyzése (`George Safe`) | nélküle újra össze kellene kötni az appot a Google Drive-val |
 | A széf formátumjele és a titkosításhoz használt feliratok (`george-safe…`) | nélkülük a meglévő széf vagy a helyreállító kulcs nem használható |
 | Programfájlok (`george-safe.exe`, `george-safe-bridge.exe`), automatikus indítás bejegyzése | a parancsikonok, az automatikus indítás és a futó Chrome-híd ezekre mutat |
 | A böngészőhíd neve és a bővítmény kulcsa | a már betöltött bővítmény ezzel éri el az appot |
 | Android-aláírókulcs neve, és a kiadás `george-safe-*.apk` fájlja | a telefonon lévő 0.6.x ezen a néven tölti le a frissítést |
+
+A 0.9.2 óta a gyors feloldás (`Perecix Safe quick unlock`) és a frissítés utáni újraindítás (`Perecix Safe update`)
+bejegyzésének új neve van; az app a régit is olvassa. Macen a gyors feloldás az első használatkor áll át; Windowson a
+Windows Hello-kulcs a régi nevén marad, amíg újra be nem kapcsolják a gyors feloldást, mert Hello-kulcsot nem lehet
+átnevezni.
 
 A Drive-on lévő fájl neve (`vault.gsafe`) nem tartalmazta a régi nevet. A `GOOGLE_CLIENT_JSON` klienst sem szabad
 másikra cserélni: a rejtett mappa a Google-projekthez tartozik. A frissítés aláírókulcsa is változatlan.

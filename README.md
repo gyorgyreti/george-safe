@@ -193,11 +193,15 @@ sign-in or updates depend on them. None of them is visible on the interface.
 |---|---|
 | App identifier (`hu.gyorgyreti.georgesafe`) | Android can update only an app with the same identifier and signature; on desktops the WebView data belongs to it |
 | Data folder (`George Safe`) | the vault, the settings and the pairings are here |
-| Keychain entries, Windows Hello key (`George Safe…`, some with Hungarian words) | Google sign-in, quick unlock; the version before the update also hands over the unlocked state under this name |
+| The Google sign-in's keychain entry (`George Safe`) | without it the app would have to be connected to Google Drive again |
 | The vault's format mark and the labels used for encryption (`george-safe…`) | without them the existing vault or recovery key can't be used |
 | Program files (`george-safe.exe`, `george-safe-bridge.exe`), the entry of the automatic start | the shortcuts, the automatic start and the running Chrome bridge point to these |
 | The browser bridge's name and the extension's key | an extension already loaded reaches the app with these |
 | The Android signing key's name, and the release's `george-safe-*.apk` file | the 0.6.x on phones downloads the update under this name |
+
+Since 0.9.2 the entries of quick unlock (`Perecix Safe quick unlock`) and of the restart after an update (`Perecix Safe
+update`) have a new name; the app still reads the old ones. On a Mac quick unlock moves over at its first use; on Windows
+the Windows Hello key keeps its old name until quick unlock is turned on again, because a Hello key can't be renamed.
 
 The name of the file on Drive (`vault.gsafe`) did not hold the old name. The `GOOGLE_CLIENT_JSON` client must not be
 replaced with another one either: the hidden folder belongs to the Google project. The updates' signing key is unchanged
