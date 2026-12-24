@@ -24,8 +24,6 @@ began=$SECONDS
 say() { printf '%4d s  %s\n' $((SECONDS - began)) "$*"; }
 [ -z "$(git status --porcelain)" ] || { echo "Commit first: the files have to come from a commit."; exit 1; }
 for f in rustup cargo/bin/cargo jdk/bin/java sdk/ndk sdk/emulator google_client.json; do [ -e "$T/$f" ] || { echo "$T/$f is missing, see the README."; exit 1; }; done
-[ ! -e "$W/running" ] || ! kill -0 "$(cat "$W/running")" 2> /dev/null || { echo "It is already running."; exit 1; }
-echo $$ > "$W/running"
 
 commit=$(git rev-parse HEAD); key=$(.github/scripts/tested.sh key); draft=local-$key
 version=$(jq -r .version app/src-tauri/tauri.conf.json)
@@ -44,7 +42,7 @@ finish() {
     HOME=$user gh release delete "$draft" --yes 2> /dev/null || true
     say "it failed: run all the jobs of Build again, and GitHub makes everything itself"
   fi
-  : > "$W/running"
+  [ "$(cat "$T/running" 2> /dev/null)" != $$ ] || : > "$T/running"
 }
 
 user=$HOME
@@ -56,6 +54,9 @@ for n in $(ls -d "$user"/.nvm/versions/node/v* 2> /dev/null | sort -V | tail -1)
 PATH=$T/cargo/bin:$T/jdk/bin:$PATH
 GOOGLE_CLIENT_JSON=$(cat "$T/google_client.json"); export GOOGLE_CLIENT_JSON
 trap finish EXIT
+# One at a time on this computer, of all our apps: emulators that have to share it are too slow for the trials.
+while [ -s "$T/running" ] && kill -0 "$(cat "$T/running")" 2> /dev/null; do say "waiting for another build here"; sleep 10; done
+echo $$ > "$T/running"
 
 # Two copies, as two builds in one folder would wait for each other. What was compiled earlier stays in them.
 copy() {
@@ -83,6 +84,7 @@ mac() {
 }
 # The keychain's test would ask on the screen here: it is only compiled, and runs on GitHub's Mac.
 mac_tests() {
+  renice 19 "$(exec sh -c 'echo $PPID')"  # the emulators go first: on a busy computer the app may not answer in time
   cd "$W/mac"
   cargo test -p vault-core
   cargo test -p george-safe --lib --no-run --target x86_64-apple-darwin --message-format=json > "$W/tests.json"
