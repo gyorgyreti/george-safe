@@ -15,11 +15,16 @@ export function onBack(close: () => boolean) {
   });
 }
 
-/** The innermost screen comes first; if there is nothing to close, the app goes to the background as it is. */
+/** Closes what is on top; the innermost screen comes first. False if there is nothing to close. */
+export function stepBack(): boolean {
+  for (let i = screens.length - 1; i >= 0; i--) if (screens[i]()) return true;
+  return false;
+}
+
+/** From the first screen the app goes to the background as it is. */
 export function handleBack() {
   if (!isMobile) return;
   onBackButtonPress(() => {
-    for (let i = screens.length - 1; i >= 0; i--) if (screens[i]()) return;
-    bubble.back().catch(() => {});
+    if (!stepBack()) bubble.back().catch(() => {});
   }).catch(() => {});
 }

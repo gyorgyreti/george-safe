@@ -2,7 +2,7 @@
   import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, on, fmtAgo, isMobile, type Status, type Counts } from '../lib/api';
-  import { onBack } from '../lib/back';
+  import { onBack, stepBack } from '../lib/back';
   import Icon from '../lib/Icon.svelte';
   import Logo from '../lib/Logo.svelte';
   import EntryList from './EntryList.svelte';
@@ -173,7 +173,7 @@
   {#if narrow}
     <header class="topbar">
       {#if isList && (editing || selected)}
-        <button class="ib" aria-label={tr('Vissza', 'Back')} onclick={back}><Icon name="back" size={20} /></button>
+        <button class="ib" aria-label={tr('Vissza', 'Back')} onclick={stepBack}><Icon name="back" size={20} /></button>
       {:else}
         <button class="ib" aria-label={tr('Menü', 'Menu')} onclick={() => (drawer = true)}><Icon name="menu" size={20} /></button>
       {/if}
