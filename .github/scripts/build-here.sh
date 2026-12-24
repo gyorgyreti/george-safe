@@ -19,7 +19,7 @@ for a in "$@"; do case $a in --no-hand) hand= ;; --all) depth=full ;; *) echo "u
 repo=$(git rev-parse --show-toplevel); cd "$repo"
 name=perecix-safe
 export GH_REPO=gyorgyreti/$name
-T=${PERECIX_BUILD:-$HOME/.perecix-build}; W=$T/$name; mkdir -p "$W" "$T/home"
+T=${PERECIX_BUILD:-$HOME/.perecix-build}; W=$T/$name; mkdir -p "$W" "$T/home" "$T/avd"
 began=$SECONDS
 say() { printf '%4d s  %s\n' $((SECONDS - began)) "$*"; }
 [ -z "$(git status --porcelain)" ] || { echo "Commit first: the files have to come from a commit."; exit 1; }
