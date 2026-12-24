@@ -15,13 +15,13 @@ document.body.dataset.view = view;
 const Component = view === 'tab' ? Tab : view === 'panel' ? Panel : view === 'hint' ? Hint : Editor;
 initLang().then(() => mount(Component, { target, props: { route: hash.split('/').slice(1).join('/') } }));
 
-// Nyelvváltás: az ablak az új nyelven töltődik újra; a szerkesztő a nyelvválasztó oldalán marad.
+// Change of language: the window reloads in the new language; the editor stays on the language chooser's page.
 listen('language-changed', () => {
   if (view === 'editor') history.replaceState(null, '', '#editor/settings/general');
   location.reload();
 });
 
-// A jobb klikkes böngészőmenü és a szövegkijelölés letiltása ott, ahol nincs rá szükség.
+// Turns off the browser's right-click menu and text selection where they are not needed.
 window.addEventListener('contextmenu', (e) => {
   const t = e.target as HTMLElement;
   if (!t.closest('input, textarea, .selectable')) e.preventDefault();

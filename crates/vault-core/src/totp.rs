@@ -1,4 +1,4 @@
-//! TOTP (RFC 6238) kódok: base32 titok vagy otpauth:// URI.
+//! TOTP (RFC 6238) codes: base32 secret or otpauth:// URI.
 
 use hmac::{Hmac, Mac};
 
@@ -15,7 +15,7 @@ pub struct TotpSpec {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct TotpCode {
     pub code: String,
-    /// Hátralévő másodpercek
+    /// Seconds left
     pub remaining: u64,
     pub period: u64,
 }
@@ -64,7 +64,7 @@ pub fn parse(input: &str) -> Result<TotpSpec> {
 fn hmac_digest(alg: &str, key: &[u8], msg: &[u8]) -> Vec<u8> {
     macro_rules! run {
         ($t:ty) => {{
-            let mut m = <Hmac<$t> as Mac>::new_from_slice(key).expect("HMAC bármilyen kulcshosszt elfogad");
+            let mut m = <Hmac<$t> as Mac>::new_from_slice(key).expect("HMAC accepts any key length");
             m.update(msg);
             m.finalize().into_bytes().to_vec()
         }};

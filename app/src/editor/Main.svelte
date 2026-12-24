@@ -22,8 +22,8 @@
     locateTimer = setTimeout(() => (locateMsg = ''), 6000);
   }
 
-  // Keskeny képernyőn (telefon) a navigáció fiókként csúszik be, és a lista meg a részletek
-  // nem egymás mellett, hanem egymás után látszanak.
+  // On a narrow screen (phone) the navigation slides in as a drawer, and the list and the details
+  // are shown one after the other, not side by side.
   const mq = matchMedia('(max-width: 760px)');
   let narrow = $state(mq.matches);
   let drawer = $state(false);
@@ -37,7 +37,7 @@
     else selected = null;
     newUrl = '';
   }
-  // Androidon a rendszer vissza gombja: előbb a fiók, aztán a részletek záródnak be.
+  // Android's back button: closes the drawer first, then the details.
   onMount(() => {
     if (!isMobile) return;
     history.replaceState({ gs: 'root' }, '');
@@ -58,13 +58,13 @@
 
   let counts = $state<Counts | null>(null);
   let selected = $state<string | null>(null);
-  let editing = $state<string | null>(null); // bejegyzés-azonosító vagy 'new'
+  let editing = $state<string | null>(null); // entry identifier or 'new'
   let listKey = $state(0);
-  // A böngészőbővítményből: „new:<cím>” új bejegyzés az oldalhoz, „entry:<id>” egy bejegyzés.
+  // From the browser extension: "new:<address>" a new entry for the page, "entry:<id>" an entry.
   let newUrl = $state('');
   $effect(() => {
     if (route === 'bubble') {
-      // A lebegő buborékról: a fülre tett bejegyzések listája, tisztán.
+      // From the floating bubble: the plain list of the entries put on the tab.
       route = 'tab';
       selected = null;
       editing = null;

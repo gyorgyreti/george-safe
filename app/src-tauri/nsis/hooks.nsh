@@ -1,7 +1,7 @@
-; A program 0.7.0 előtt George Safe néven futott. Ahol már telepítve van, ott az új nevű
-; telepítő a meglévő mappába települ (különben a régi mellé kerülne egy második példány, és a
-; régi indulna el a géppel), majd a régi név bejegyzéseit és parancsikonjait átveszi.
-; A programfájlok neve (george-safe.exe, george-safe-bridge.exe) és az adatmappa nem változik.
+; Before 0.7.0 the app was called George Safe. Where it is already installed, the installer with the
+; new name goes into the existing folder (otherwise a second copy would land next to the old one, and
+; the old one would start with the computer), then takes over the entries and shortcuts of the old name.
+; The names of the program files (george-safe.exe, george-safe-bridge.exe) and the data folder do not change.
 !define GS_OLD_NAME "George Safe"
 !define GS_OLD_UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${GS_OLD_NAME}"
 !define GS_OLD_PRODUCTKEY "Software\${GS_OLD_NAME}\${GS_OLD_NAME}"
@@ -10,20 +10,20 @@
   Push $R8
   ReadRegStr $R8 HKCU "${GS_OLD_UNINSTKEY}" "InstallLocation"
   ${If} $R8 != ""
-    StrCpy $R8 $R8 -1 1 ; az idézőjelek nélkül
+    StrCpy $R8 $R8 -1 1 ; without the quotation marks
     ${If} $R8 != $INSTDIR
     ${AndIf} ${FileExists} "$R8\${MAINBINARYNAME}.exe"
       Push $INSTDIR
       StrCpy $INSTDIR $R8
       SetOutPath $INSTDIR
       Pop $R8
-      RMDir "$R8" ; a telepítő által az imént létrehozott mappa, csak ha üres
+      RMDir "$R8" ; the folder the installer has just created, only if it is empty
     ${EndIf}
   ${EndIf}
   Pop $R8
 !macroend
 
-; A régi nevű parancsikon átnevezése, ha valóban erre a programra mutat.
+; Renames the shortcut with the old name, if it really points to this program.
 !macro GS_RENAME_SHORTCUT folder
   ${If} ${FileExists} "${folder}\${GS_OLD_NAME}.lnk"
     !insertmacro IsShortcutTarget "${folder}\${GS_OLD_NAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
@@ -38,10 +38,10 @@
   ${EndIf}
 !macroend
 
-; A Chrome a bővítmény kapcsolódásakor elindítja a hidat, és amíg fut, a fájlja zárolva van.
-; Leállítani nem elég, mert a Chrome a következő kérésnél azonnal újraindítja. A futó program
-; fájlját viszont a Windows engedi átnevezni: félretesszük, így az új a helyére írható.
-; A félretett példányokat az app a következő indításkor törli.
+; Chrome starts the bridge when the extension connects, and its file is locked while it runs.
+; Stopping it is not enough, because Chrome restarts it at once at the next request. Windows does
+; allow renaming the file of a running program: we put it aside, so the new one can take its place.
+; The app deletes the copies put aside at its next start.
 !macro GS_MOVE_BRIDGE_ASIDE
   nsExec::Exec 'taskkill /F /T /IM george-safe-bridge.exe'
   Pop $0
@@ -68,8 +68,8 @@
   DeleteRegKey HKCU "${GS_OLD_UNINSTKEY}"
   DeleteRegKey HKCU "${GS_OLD_PRODUCTKEY}"
   DeleteRegKey /ifempty HKCU "Software\${GS_OLD_NAME}"
-  ; A program útvonala nem változik, ezért a futó Intéző a régi ikont mutatná tovább:
-  ; SHCNE_ASSOCCHANGED, SHCNF_FLUSH – minden ikont újratölt.
+  ; The app's path does not change, so the running Explorer would go on showing the old icon:
+  ; SHCNE_ASSOCCHANGED, SHCNF_FLUSH reloads every icon.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'
 !macroend
 
@@ -81,7 +81,7 @@
 
 !macro NSIS_HOOK_POSTUNINSTALL
   Delete "$INSTDIR\george-safe-bridge.old*.exe"
-  ; Az automatikus indítás bejegyzése a régi nevén maradt (lásd lib.rs: autostart).
+  ; The entry of the automatic start has kept its old name (see lib.rs: autostart).
   ${If} $UpdateMode <> 1
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${GS_OLD_NAME}"
   ${EndIf}

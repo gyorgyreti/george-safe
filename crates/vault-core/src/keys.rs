@@ -1,9 +1,9 @@
-//! A „kulcsok” típusú bejegyzés: kulcs-érték párok hosszú, akár többsoros értékekkel
-//! (aláíró kulcsok, tokenek, tanúsítványok) és kisebb fájlokkal (pl. Android keystore).
+//! The "keys" type of entry: key-value pairs with long, even multi-line values
+//! (signing keys, tokens, certificates) and smaller files (e.g. an Android keystore).
 //!
-//! Az értékek a meglévő egyedi mezőkben vannak, rejtettként, ezért egy régebbi verzió is megnyitja
-//! és szinkronizálja őket. A fájl egyetlen szöveges érték (névvel és base64 tartalommal), így a régi
-//! verzió mentése után is ép marad.
+//! The values are in the existing custom fields, as hidden ones, so an older version can open
+//! and sync them too. A file is a single text value (with its name and base64 content), so it stays
+//! intact even after a save by the old version.
 
 use std::collections::HashSet;
 
@@ -17,11 +17,11 @@ use crate::{Error, Result};
 pub const KIND: &str = "keys";
 pub const MAX_TEXT: usize = 64 * 1024;
 pub const MAX_FILE: usize = 256 * 1024;
-/// Az összes kulcs és előzményük együtt. A széf minden változáskor egyben töltődik fel, és a Drive
-/// ezt a feltöltési módot 5 MB-ig ajánlja (a titkosított fájl kb. harmadával nagyobb a tartalmánál).
+/// All the keys and their history together. The vault is uploaded as a whole at every change, and Drive
+/// recommends this way of uploading up to 5 MB (the encrypted file is about a third larger than its content).
 pub const MAX_TOTAL: usize = 3 * 1024 * 1024;
 pub const HISTORY_LIMIT: usize = 20;
-/// Egy bejegyzés előzményeinek összmérete; a legutóbb lecserélt érték ettől függetlenül megmarad.
+/// Total size of an entry's history; the value replaced last is kept regardless.
 pub const HISTORY_BYTES: usize = 512 * 1024;
 
 const FILE_PREFIX: &str = "data:application/x-perecix-file;name=";
@@ -32,7 +32,7 @@ pub struct KeyFile {
     pub bytes: Zeroizing<Vec<u8>>,
 }
 
-/// Fájl tárolt alakja. A név százalékkódolt, a felület `decodeURIComponent`-tel olvassa.
+/// The stored form of a file. The name is percent-encoded, the interface reads it with `decodeURIComponent`.
 pub fn encode_file(name: &str, bytes: &[u8]) -> String {
     let mut n = String::new();
     for b in name.bytes() {
@@ -59,13 +59,13 @@ fn decode_name(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// A tárolt értékből a fájl, ha az érték fájl.
+/// The file from the stored value, if the value is a file.
 pub fn parse_file(value: &str) -> Option<KeyFile> {
     let (name, data) = value.strip_prefix(FILE_PREFIX)?.split_once(FILE_SEP)?;
     Some(KeyFile { name: decode_name(name)?, bytes: Zeroizing::new(STANDARD.decode(data).ok()?) })
 }
 
-/// Mutatáshoz és másoláshoz: szöveges fájlnál a szöveg, bináris fájlnál a base64 alak.
+/// For showing and copying: the text of a text file, the base64 form of a binary file.
 pub fn display(value: &str) -> String {
     match parse_file(value) {
         Some(f) => match std::str::from_utf8(&f.bytes) {
@@ -76,7 +76,7 @@ pub fn display(value: &str) -> String {
     }
 }
 
-/// Mentés fájlba: az eredeti bájtok és a javasolt fájlnév.
+/// Saving to a file: the original bytes and the suggested file name.
 pub fn export(name: &str, value: &str) -> KeyFile {
     parse_file(value).unwrap_or_else(|| KeyFile {
         name: format!("{}.txt", name.replace(['/', '\\', ':'], "_")),
@@ -84,7 +84,7 @@ pub fn export(name: &str, value: &str) -> KeyFile {
     })
 }
 
-/// A felületről jövő mezők rendezése és ellenőrzése. Az értékek bájtra pontosan megmaradnak.
+/// Tidies and checks the fields coming from the interface. The values are kept byte for byte.
 pub fn normalize(fields: Vec<CustomField>) -> Result<Vec<CustomField>> {
     let mut out: Vec<CustomField> = Vec::with_capacity(fields.len());
     for mut f in fields {
@@ -117,7 +117,7 @@ fn size(e: &Entry) -> usize {
     e.custom_fields.iter().map(|f| f.value.len()).sum::<usize>() + e.field_history.iter().map(|h| h.value.len()).sum::<usize>()
 }
 
-/// Belefér-e a bejegyzés új változata a kulcsok közös keretébe.
+/// Whether the entry's new version fits into the shared limit of the keys.
 pub fn check_total(data: &VaultData, entry: &Entry) -> Result<()> {
     let others: usize = data.entries.iter().filter(|e| e.is_keys() && e.id != entry.id).map(size).sum();
     if others + size(entry) > MAX_TOTAL {
@@ -126,8 +126,8 @@ pub fn check_total(data: &VaultData, entry: &Entry) -> Result<()> {
     Ok(())
 }
 
-/// Az új változatból hiányzó régi értékek az előzményekbe kerülnek (átnevezéskor nem).
-/// Igazat ad, ha volt ilyen.
+/// Old values missing from the new version go into the history (not when renamed).
+/// Returns true if there was any.
 pub fn keep_replaced(entry: &mut Entry, old: &[CustomField], when: i64) -> bool {
     let mut added = false;
     for f in old {
@@ -141,8 +141,8 @@ pub fn keep_replaced(entry: &mut Entry, old: &[CustomField], when: i64) -> bool 
     added
 }
 
-/// Szinkronnál: a vesztes változat eltérő értékei és előzményei a nyertes előzményeibe.
-/// Igazat ad, ha egy addig ismeretlen érték került oda.
+/// When syncing: the losing version's different values and history go into the winner's history.
+/// Returns true if a value not known before got there.
 pub fn merge_history(win: &mut Entry, lose: &Entry) -> bool {
     for h in &lose.field_history {
         if !win.field_history.iter().any(|x| x.name == h.name && x.value == h.value) {
@@ -152,7 +152,7 @@ pub fn merge_history(win: &mut Entry, lose: &Entry) -> bool {
     keep_replaced(win, &lose.custom_fields, lose.modified)
 }
 
-/// Rendezés és vágás. A sorrend egyértelmű, így két gép ugyanarra az eredményre jut.
+/// Sorts and trims. The order is unambiguous, so two computers get the same result.
 fn trim_history(e: &mut Entry) {
     e.field_history.sort_by(|a, b| b.replaced.cmp(&a.replaced).then_with(|| a.name.cmp(&b.name)).then_with(|| a.value.cmp(&b.value)));
     e.field_history.truncate(HISTORY_LIMIT);
@@ -160,7 +160,7 @@ fn trim_history(e: &mut Entry) {
     let mut total = 0;
     e.field_history.retain(|h| {
         total += h.value.len();
-        // Nevenként a legutóbbi régi érték mindig megmarad.
+        // The latest old value of each name is always kept.
         seen.insert(h.name.clone()) || total <= HISTORY_BYTES
     });
 }

@@ -1,4 +1,4 @@
-//! Androidon a zárolást a képernyő kikapcsolása és az alkalmazás háttérbe kerülése intézi.
+//! On Android, locking is handled by the screen turning off and the app going to the background.
 pub fn system_idle_secs() -> Option<u64> {
     None
 }

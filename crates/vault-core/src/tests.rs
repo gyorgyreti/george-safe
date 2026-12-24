@@ -14,29 +14,29 @@ fn entry(title: &str, pw: &str) -> Entry {
 
 #[test]
 fn create_save_open_roundtrip() {
-    let mut v = Vault::create("titok ÁÉŐ", kdf()).unwrap();
-    v.data.upsert(entry("Gmail", "Jelszó!1"));
+    let mut v = Vault::create("secret ÁÉŐ", kdf()).unwrap();
+    v.data.upsert(entry("Gmail", "Pässword!1"));
     let bytes = v.to_bytes().unwrap();
     let text = String::from_utf8(bytes.clone()).unwrap();
     assert!(!text.contains("Gmail"));
-    assert!(!text.contains("Jelszó!1"));
-    let v2 = Vault::open(&bytes, "titok ÁÉŐ").unwrap();
+    assert!(!text.contains("Pässword!1"));
+    let v2 = Vault::open(&bytes, "secret ÁÉŐ").unwrap();
     assert_eq!(v2.data.entries.len(), 1);
-    assert_eq!(v2.data.entries[0].password, "Jelszó!1");
+    assert_eq!(v2.data.entries[0].password, "Pässword!1");
 }
 
 #[test]
 fn wrong_password_rejected() {
-    let v = Vault::create("jo", kdf()).unwrap();
+    let v = Vault::create("good", kdf()).unwrap();
     let bytes = v.to_bytes().unwrap();
-    assert!(matches!(Vault::open(&bytes, "rossz"), Err(Error::WrongPassword)));
+    assert!(matches!(Vault::open(&bytes, "wrong"), Err(Error::WrongPassword)));
 }
 
 #[test]
 fn tampered_payload_rejected() {
     let v = Vault::create("pw", kdf()).unwrap();
     let mut doc: serde_json::Value = serde_json::from_slice(&v.to_bytes().unwrap()).unwrap();
-    doc["vault_id"] = serde_json::Value::String("masik".into());
+    doc["vault_id"] = serde_json::Value::String("another".into());
     let bytes = serde_json::to_vec(&doc).unwrap();
     assert!(Vault::open(&bytes, "pw").is_err());
 }
@@ -60,15 +60,15 @@ fn new_nonce_each_save() {
 
 #[test]
 fn change_password_keeps_data() {
-    let mut v = Vault::create("regi", kdf()).unwrap();
+    let mut v = Vault::create("old", kdf()).unwrap();
     v.data.upsert(entry("A", "x"));
-    v.change_password("uj").unwrap();
+    v.change_password("new").unwrap();
     let bytes = v.to_bytes().unwrap();
-    assert!(Vault::open(&bytes, "regi").is_err());
-    let v2 = Vault::open(&bytes, "uj").unwrap();
+    assert!(Vault::open(&bytes, "old").is_err());
+    let v2 = Vault::open(&bytes, "new").unwrap();
     assert_eq!(v2.data.entries.len(), 1);
-    assert!(v2.verify_password("uj"));
-    assert!(!v2.verify_password("regi"));
+    assert!(v2.verify_password("new"));
+    assert!(!v2.verify_password("old"));
 }
 
 #[test]
@@ -96,13 +96,13 @@ fn quick_unlock_key_roundtrip() {
 #[test]
 fn password_history_on_change() {
     let mut d = VaultData::default();
-    let id = d.upsert(entry("A", "egy")).id.clone();
+    let id = d.upsert(entry("A", "one")).id.clone();
     let mut e = d.get(&id).unwrap().clone();
-    e.password = "ketto".into();
+    e.password = "two".into();
     d.upsert(e);
     let e = d.get(&id).unwrap();
     assert_eq!(e.history.len(), 1);
-    assert_eq!(e.history[0].password, "egy");
+    assert_eq!(e.history[0].password, "one");
 }
 
 #[test]
@@ -132,39 +132,39 @@ fn housekeeping_purges_old_trash() {
 fn tab_order_manual_and_alpha() {
     let mut d = VaultData::default();
     let mut ids = vec![];
-    for t in ["Céklа", "Alma", "Barack"] {
+    for t in ["Cherry", "Apple", "Banana"] {
         let mut e = entry(t, "x");
         e.on_tab = true;
         ids.push(d.upsert(e).id.clone());
     }
     d.set_tab_order(vec![ids[2].clone(), ids[0].clone(), ids[1].clone()]);
     let t: Vec<&str> = d.tab_entries().iter().map(|e| e.title.as_str()).collect();
-    assert_eq!(t, vec!["Barack", "Céklа", "Alma"]);
+    assert_eq!(t, vec!["Banana", "Cherry", "Apple"]);
     d.shared.tab_sort = "alpha".into();
     let t: Vec<&str> = d.tab_entries().iter().map(|e| e.title.as_str()).collect();
-    assert_eq!(t, vec!["Alma", "Barack", "Céklа"]);
+    assert_eq!(t, vec!["Apple", "Banana", "Cherry"]);
 }
 
 #[test]
 fn merge_newer_wins_and_keeps_loser_password() {
     let mut base = VaultData::default();
-    let id = base.upsert(entry("A", "eredeti")).id.clone();
+    let id = base.upsert(entry("A", "original")).id.clone();
     let mut l = base.clone();
     let mut r = base.clone();
     {
         let e = l.entries.iter_mut().find(|e| e.id == id).unwrap();
-        e.password = "helyi".into();
+        e.password = "local".into();
         e.modified = 1000;
     }
     {
         let e = r.entries.iter_mut().find(|e| e.id == id).unwrap();
-        e.password = "tavoli".into();
+        e.password = "remote".into();
         e.modified = 2000;
     }
     let (m, stats) = merge::merge(&l, &r);
     let e = m.get(&id).unwrap();
-    assert_eq!(e.password, "tavoli");
-    assert!(e.history.iter().any(|h| h.password == "helyi"));
+    assert_eq!(e.password, "remote");
+    assert!(e.history.iter().any(|h| h.password == "local"));
     assert_eq!(stats.conflicts, 1);
     assert_eq!(stats.from_remote, 1);
 }
@@ -173,9 +173,9 @@ fn merge_newer_wins_and_keeps_loser_password() {
 fn merge_union_and_tombstones() {
     let mut l = VaultData::default();
     let mut r = VaultData::default();
-    let a = l.upsert(entry("Csak helyi", "1")).id.clone();
-    let b = r.upsert(entry("Csak távoli", "2")).id.clone();
-    let c_entry = entry("Törölt", "3");
+    let a = l.upsert(entry("Only local", "1")).id.clone();
+    let b = r.upsert(entry("Only remote", "2")).id.clone();
+    let c_entry = entry("Deleted", "3");
     let c = c_entry.id.clone();
     l.upsert(c_entry.clone());
     r.upsert(c_entry);
@@ -184,7 +184,7 @@ fn merge_union_and_tombstones() {
     assert!(m.get(&a).is_some());
     assert!(m.get(&b).is_some());
     assert!(m.get(&c).is_none());
-    // és fordítva is
+    // and the other way round too
     let (m2, _) = merge::merge(&r, &l);
     assert!(m2.get(&c).is_none());
 }
@@ -197,31 +197,31 @@ fn password_change_on_other_device_needs_new_password() {
     let mut b = Vault::open(&bytes, "pw").unwrap();
     b.data.upsert(entry("B", "2"));
     std::thread::sleep(std::time::Duration::from_millis(2));
-    b.change_password("uj").unwrap();
+    b.change_password("new").unwrap();
     let b_bytes = b.to_bytes().unwrap();
-    // A régi kulccsal nem fésülhető: új jelszó kell.
+    // It can't be merged with the old key: the new password is needed.
     assert!(matches!(a.merge_from(&b_bytes), Err(Error::KeyRotated)));
-    // Közben „a” gépen is készült egy új bejegyzés, ez nem veszhet el.
-    a.data.upsert(entry("Csak A-n", "3"));
+    // Meanwhile a new entry was made on computer "a" too, it must not get lost.
+    a.data.upsert(entry("Only on A", "3"));
     assert!(a.adopt_rotated(&b_bytes, "pw").is_err());
-    let (n, out) = a.adopt_rotated(&b_bytes, "uj").unwrap();
+    let (n, out) = a.adopt_rotated(&b_bytes, "new").unwrap();
     assert_eq!(n.data.active().count(), 3);
     assert!(out.remote_outdated);
     let saved = n.to_bytes().unwrap();
-    assert!(Vault::open(&saved, "uj").is_ok());
+    assert!(Vault::open(&saved, "new").is_ok());
     assert!(Vault::open(&saved, "pw").is_err());
 }
 
 #[test]
 fn old_password_and_old_file_cannot_open_new_content() {
-    let mut v = Vault::create("regi", kdf()).unwrap();
+    let mut v = Vault::create("old", kdf()).unwrap();
     v.data.upsert(entry("A", "x"));
     let old_file = v.to_bytes().unwrap();
-    v.change_password("uj").unwrap();
-    v.data.upsert(entry("Új titok", "y"));
+    v.change_password("new").unwrap();
+    v.data.upsert(entry("New secret", "y"));
     let new_file = v.to_bytes().unwrap();
-    // A régi fájlból a régi jelszóval kinyert kulcs nem nyitja az új tartalmat.
-    let old = Vault::open(&old_file, "regi").unwrap();
+    // The key taken from the old file with the old password does not open the new content.
+    let old = Vault::open(&old_file, "old").unwrap();
     let k = old.export_key();
     assert!(Vault::open_with_key(&new_file, &k).is_err());
 }
@@ -238,7 +238,7 @@ fn tampered_header_rejected_on_merge() {
     let evil = serde_json::to_vec(&doc).unwrap();
     assert!(a.merge_from(&evil).is_err());
     assert!(a.has_recovery());
-    // Gyengített KDF-paraméterek: már a feloldás elutasítja.
+    // Weakened KDF parameters: the unlock itself refuses them.
     let mut doc2: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     doc2["kdf"]["m_kib"] = serde_json::json!(1);
     assert!(Vault::open(&serde_json::to_vec(&doc2).unwrap(), "pw").is_err());
@@ -260,7 +260,7 @@ fn recovery_and_password_wraps_merge_separately() {
 #[test]
 fn merge_reports_local_change_for_tombstones() {
     let mut a = Vault::create("pw", kdf()).unwrap();
-    let id = a.data.upsert(entry("Törlendő", "x")).id.clone();
+    let id = a.data.upsert(entry("To delete", "x")).id.clone();
     let mut b = Vault::open(&a.to_bytes().unwrap(), "pw").unwrap();
     b.data.purge(&id);
     let out = a.merge_from(&b.to_bytes().unwrap()).unwrap();
@@ -312,14 +312,14 @@ fn strength_estimates() {
 fn totp_rfc6238_vectors() {
     // RFC 6238 SHA1 tesztkulcs: "12345678901234567890"
     let secret = data_encoding::BASE32_NOPAD.encode(b"12345678901234567890");
-    let spec = totp::parse(&format!("otpauth://totp/Teszt?secret={secret}&digits=8")).unwrap();
+    let spec = totp::parse(&format!("otpauth://totp/Test?secret={secret}&digits=8")).unwrap();
     assert_eq!(totp::code_at(&spec, 59).code, "94287082");
     assert_eq!(totp::code_at(&spec, 1111111109).code, "07081804");
     assert_eq!(totp::code_at(&spec, 20000000000).code, "65353130");
     let six = totp::parse(&secret.to_lowercase()).unwrap();
     assert_eq!(totp::code_at(&six, 59).code, "287082");
     assert_eq!(totp::code_at(&six, 59).remaining, 1);
-    assert!(totp::parse("nem base32 !!").is_err());
+    assert!(totp::parse("not base32 !!").is_err());
 }
 
 #[test]
@@ -358,19 +358,19 @@ fn hibp_helpers() {
 #[test]
 fn csv_export_escapes() {
     let mut d = VaultData::default();
-    let mut e = entry("Név, vesszővel", "pw\"idéző");
-    e.notes = "két\nsor".into();
+    let mut e = entry("Name, with a comma", "pw\"quote");
+    e.notes = "two\nlines".into();
     d.upsert(e);
     let csv = export_csv(&d);
-    assert!(csv.contains("\"Név, vesszővel\""));
-    assert!(csv.contains("\"pw\"\"idéző\""));
+    assert!(csv.contains("\"Name, with a comma\""));
+    assert!(csv.contains("\"pw\"\"quote\""));
 }
 
 #[test]
 fn search_matches_multiple_words() {
-    let mut e = entry("Minta intranet", "x");
+    let mut e = entry("Sample intranet", "x");
     e.username = "gyorgy".into();
-    assert!(e.matches("minta gyo"));
+    assert!(e.matches("sample gyo"));
     assert!(!e.matches("gmail"));
 }
 
@@ -388,15 +388,15 @@ fn import_detects_formats() {
 
 #[test]
 fn import_chrome_csv() {
-    let csv = "name,url,username,password,note\nexample.com,https://www.example.com/login,anna,titok1,\n,https://accounts.google.com/,anna@gmail.com,g00gle,megjegyzés\n";
+    let csv = "name,url,username,password,note\nexample.com,https://www.example.com/login,anna,secret1,\n,https://accounts.google.com/,anna@gmail.com,g00gle,a note é\n";
     let p = importer::parse(csv.as_bytes(), None).unwrap();
     assert_eq!(p.source, "Chrome / Edge (CSV)");
     assert_eq!(p.entries.len(), 2);
     assert_eq!(p.entries[0].title, "example.com");
     assert_eq!(p.entries[0].urls, vec!["https://www.example.com/login"]);
     assert_eq!(p.entries[1].title, "accounts.google.com");
-    assert_eq!(p.entries[1].notes, "megjegyzés");
-    assert!(!p.entries[0].on_tab, "importált bejegyzés ne kerüljön a fülre");
+    assert_eq!(p.entries[1].notes, "a note é");
+    assert!(!p.entries[0].on_tab, "an imported entry must not go on the tab");
 }
 
 #[test]
@@ -410,30 +410,30 @@ fn import_firefox_csv_skips_internal() {
 
 #[test]
 fn import_bitwarden_csv() {
-    let csv = "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\nMunka,1,login,Jira,,\"PIN: 1234\nRégió: EU\",0,\"https://jira.example.com,https://jira2.example.com\",gy,pw1,JBSWY3DPEHPK3PXP\n,,note,Titkos jegyzet,csak szöveg,,0,,,,\n";
+    let csv = "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\nWork,1,login,Jira,,\"PIN: 1234\nRegion: EU\",0,\"https://jira.example.com,https://jira2.example.com\",gy,pw1,JBSWY3DPEHPK3PXP\n,,note,Secret note,only text,,0,,,,\n";
     let p = importer::parse(csv.as_bytes(), None).unwrap();
     assert_eq!(p.source, "Bitwarden (CSV)");
     assert_eq!(p.entries.len(), 2);
     let j = &p.entries[0];
     assert!(j.favorite);
-    assert_eq!(j.tags, vec!["Munka"]);
+    assert_eq!(j.tags, vec!["Work"]);
     assert_eq!(j.urls.len(), 2);
     assert_eq!(j.totp, "JBSWY3DPEHPK3PXP");
     assert_eq!(j.custom_fields.len(), 2);
-    assert_eq!(p.entries[1].notes, "csak szöveg");
+    assert_eq!(p.entries[1].notes, "only text");
 }
 
 #[test]
 fn import_bitwarden_json() {
-    let json = r#"{"encrypted":false,"folders":[{"id":"f1","name":"Bolt"}],"items":[
-      {"type":1,"name":"Minta Bolt","notes":null,"favorite":false,"folderId":"f1",
-       "login":{"username":"u","password":"p","totp":null,"uris":[{"uri":"https://bolt.example"}]},
-       "fields":[{"name":"Ügyfélszám","value":"42","type":1}]}]}"#;
+    let json = r#"{"encrypted":false,"folders":[{"id":"f1","name":"Shop"}],"items":[
+      {"type":1,"name":"Sample Shop","notes":null,"favorite":false,"folderId":"f1",
+       "login":{"username":"u","password":"p","totp":null,"uris":[{"uri":"https://shop.example"}]},
+       "fields":[{"name":"Customer number","value":"42","type":1}]}]}"#;
     let p = importer::parse(json.as_bytes(), None).unwrap();
     assert_eq!(p.entries.len(), 1);
     let e = &p.entries[0];
-    assert_eq!(e.tags, vec!["Bolt"]);
-    assert_eq!(e.urls, vec!["https://bolt.example"]);
+    assert_eq!(e.tags, vec!["Shop"]);
+    assert_eq!(e.urls, vec!["https://shop.example"]);
     assert!(e.custom_fields[0].hidden);
     let enc = importer::parse(br#"{"encrypted":true,"data":"x"}"#, None);
     assert!(enc.is_err());
@@ -441,13 +441,13 @@ fn import_bitwarden_json() {
 
 #[test]
 fn import_1password_and_keepass_csv() {
-    let op = "Title,Url,Username,Password,OTPAuth,Favorite,Archived,Tags,Notes\nGmail,https://mail.google.com,a@b.hu,pw,,true,false,\"privát,levelezés\",\n";
+    let op = "Title,Url,Username,Password,OTPAuth,Favorite,Archived,Tags,Notes\nGmail,https://mail.google.com,a@b.hu,pw,,true,false,\"private,mail\",\n";
     let p = importer::parse(op.as_bytes(), None).unwrap();
     assert_eq!(p.source, "1Password (CSV)");
-    assert_eq!(p.entries[0].tags, vec!["levelezés", "privát"]);
+    assert_eq!(p.entries[0].tags, vec!["mail", "private"]);
     assert!(p.entries[0].favorite);
 
-    let kx = "\"Group\",\"Title\",\"Username\",\"Password\",\"URL\",\"Notes\",\"TOTP\",\"Icon\",\"Last Modified\",\"Created\"\n\"Root/Internet\",\"Forum\",\"me\",\"pw\",\"https://f.hu\",\"\",\"\",\"0\",\"2024\",\"2024\"\n\"Root/Recycle Bin\",\"Régi\",\"me\",\"pw\",\"\",\"\",\"\",\"0\",\"2024\",\"2024\"\n";
+    let kx = "\"Group\",\"Title\",\"Username\",\"Password\",\"URL\",\"Notes\",\"TOTP\",\"Icon\",\"Last Modified\",\"Created\"\n\"Root/Internet\",\"Forum\",\"me\",\"pw\",\"https://f.hu\",\"\",\"\",\"0\",\"2024\",\"2024\"\n\"Root/Recycle Bin\",\"Old\",\"me\",\"pw\",\"\",\"\",\"\",\"0\",\"2024\",\"2024\"\n";
     let p = importer::parse(kx.as_bytes(), None).unwrap();
     assert_eq!(p.source, "KeePassXC (CSV)");
     assert_eq!(p.entries.len(), 1);
@@ -456,7 +456,7 @@ fn import_1password_and_keepass_csv() {
 
 #[test]
 fn import_semicolon_csv_and_unknown_header() {
-    let csv = "name;url;username;password\nTeszt;https://t.hu;u;p\n";
+    let csv = "name;url;username;password\nTest;https://t.hu;u;p\n";
     let p = importer::parse(csv.as_bytes(), None).unwrap();
     assert_eq!(p.entries.len(), 1);
     assert_eq!(p.entries[0].username, "u");
@@ -466,7 +466,7 @@ fn import_semicolon_csv_and_unknown_header() {
 #[test]
 fn import_roundtrips_own_csv_and_skips_duplicates() {
     let mut d = VaultData::default();
-    let mut e = entry("Saját", "pw;1");
+    let mut e = entry("Own", "pw;1");
     e.tags = vec!["a".into(), "b".into()];
     e.urls = vec!["https://s.hu".into()];
     d.upsert(e);
@@ -478,7 +478,7 @@ fn import_roundtrips_own_csv_and_skips_duplicates() {
     assert_eq!((plan.new, plan.duplicates), (0, 1));
     assert_eq!(d.import(p), 0);
 
-    let p2 = importer::parse(b"name,url,username,password\nUj,https://u.hu,x,y\nUj,https://u.hu,x,y\n", None).unwrap();
+    let p2 = importer::parse(b"name,url,username,password\nNew,https://u.hu,x,y\nNew,https://u.hu,x,y\n", None).unwrap();
     let plan = importer::plan(&d, &p2);
     assert_eq!((plan.new, plan.duplicates), (1, 1));
     assert_eq!(d.import(p2), 1);
@@ -487,9 +487,9 @@ fn import_roundtrips_own_csv_and_skips_duplicates() {
 
 #[test]
 fn import_invalid_totp_kept_as_field() {
-    let p = importer::parse(b"name,url,username,password,totp\nX,,u,p,nem-kulcs!!\n", None).unwrap();
+    let p = importer::parse(b"name,url,username,password,totp\nX,,u,p,not-a-key!!\n", None).unwrap();
     assert!(p.entries[0].totp.is_empty());
-    assert_eq!(p.entries[0].custom_fields[0].value, "nem-kulcs!!");
+    assert_eq!(p.entries[0].custom_fields[0].value, "not-a-key!!");
 }
 
 #[test]
@@ -501,31 +501,31 @@ fn import_kdbx() {
     {
         let mut root = db.root_mut();
         let mut g = root.add_group();
-        g.name = "Bolt".into();
+        g.name = "Shop".into();
         let mut e = g.add_entry();
-        e.set_unprotected(fields::TITLE, "Webbolt");
+        e.set_unprotected(fields::TITLE, "Web shop");
         e.set_unprotected(fields::USERNAME, "gyuri");
         e.set_protected(fields::PASSWORD, "s3cret");
-        e.set_unprotected(fields::URL, "https://webbolt.example");
+        e.set_unprotected(fields::URL, "https://webshop.example");
         e.set_unprotected("otp", "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP");
         e.set_protected("PIN", "9999");
     }
     let mut buf = Vec::new();
     db.save(&mut buf, DatabaseKey::new().with_password("demo")).unwrap();
-    assert!(importer::parse(&buf, Some("rossz")).is_err());
+    assert!(importer::parse(&buf, Some("wrong")).is_err());
     assert!(importer::parse(&buf, None).is_err());
     let p = importer::parse(&buf, Some("demo")).unwrap();
     assert_eq!(p.entries.len(), 1);
     let e = &p.entries[0];
-    assert_eq!(e.title, "Webbolt");
+    assert_eq!(e.title, "Web shop");
     assert_eq!(e.password, "s3cret");
-    assert_eq!(e.tags, vec!["Bolt"]);
+    assert_eq!(e.tags, vec!["Shop"]);
     assert!(e.totp.starts_with("otpauth://"));
     assert_eq!(e.custom_fields[0].name, "PIN");
     assert!(e.custom_fields[0].hidden);
 }
 
-/// A George Safe 0.6.7 által írt széf az átnevezés után is megnyílik, mesterjelszóval és helyreállító kulccsal is.
+/// George Safe 0.6.7 still opens: a vault it wrote, after the renaming, with the master password and with the recovery key too.
 #[test]
 fn george_safe_vault_still_opens() {
     let bytes = include_bytes!("../tests-data/george-safe-0.6.7.json");
@@ -536,7 +536,7 @@ fn george_safe_vault_still_opens() {
 }
 
 // ---------------------------------------------------------------------------
-// Kulcsok típus
+// The keys type
 // ---------------------------------------------------------------------------
 
 fn field(name: &str, value: &str) -> CustomField {
@@ -544,13 +544,13 @@ fn field(name: &str, value: &str) -> CustomField {
 }
 
 fn keys_entry(fields: &[(&str, &str)]) -> Entry {
-    let mut e = Entry::new("Kulcsok");
+    let mut e = Entry::new("Keys");
     e.kind = keys::KIND.into();
     e.custom_fields = fields.iter().map(|(n, v)| field(n, v)).collect();
     e
 }
 
-/// Amit a típust nem ismerő (0.8.2-es vagy régebbi) verzió mentés után meghagy.
+/// What a version not knowing the type (0.8.2 or older) leaves after a save.
 fn as_old_version(d: &VaultData) -> VaultData {
     let mut v = serde_json::to_value(d).unwrap();
     for e in v["entries"].as_array_mut().unwrap() {
@@ -566,14 +566,14 @@ const PEM: &str = "-----BEGIN PRIVATE KEY-----\nMIIabc+/=\r\nxyz\n-----END PRIVA
 #[test]
 fn keys_survive_save_and_open() {
     let mut v = Vault::create("pw", kdf()).unwrap();
-    let file = keys::encode_file("kiadás; 1%.jks", &[0, 255, 1, 2]);
+    let file = keys::encode_file("relèase; 1%.jks", &[0, 255, 1, 2]);
     v.data.upsert(keys_entry(&[("PEM", PEM), ("KEYSTORE", &file)]));
     let v2 = Vault::open(&v.to_bytes().unwrap(), "pw").unwrap();
     let e = &v2.data.entries[0];
     assert!(e.is_keys());
     assert_eq!(e.custom_fields[0].value, PEM);
     let f = keys::parse_file(&e.custom_fields[1].value).unwrap();
-    assert_eq!(f.name, "kiadás; 1%.jks");
+    assert_eq!(f.name, "relèase; 1%.jks");
     assert_eq!(f.bytes.as_slice(), [0, 255, 1, 2]);
 }
 
@@ -607,26 +607,26 @@ fn keys_total_is_limited() {
     let id = d.upsert(keys_entry(&[("A", &big)])).id.clone();
     assert!(keys::check_total(&d, &keys_entry(&[("B", "12345678901")])).is_err());
     assert!(keys::check_total(&d, &keys_entry(&[("B", "1234567890")])).is_ok());
-    // A saját régi változata nem számít bele.
+    // Its own old version does not count.
     assert!(keys::check_total(&d, d.get(&id).unwrap()).is_ok());
 }
 
 #[test]
 fn replaced_and_deleted_keys_go_to_history() {
     let mut d = VaultData::default();
-    let id = d.upsert(keys_entry(&[("A", "egy"), ("B", "ketto"), ("C", "harom")])).id.clone();
+    let id = d.upsert(keys_entry(&[("A", "one"), ("B", "two"), ("C", "three")])).id.clone();
     let mut e = d.get(&id).unwrap().clone();
-    // A lecserélve, B átnevezve, C törölve.
-    e.custom_fields = vec![field("A", "uj"), field("B2", "ketto")];
+    // A replaced, B renamed, C deleted.
+    e.custom_fields = vec![field("A", "new"), field("B2", "two")];
     d.upsert(e);
     let h = &d.get(&id).unwrap().field_history;
     let got: Vec<_> = h.iter().map(|h| (h.name.as_str(), h.value.as_str())).collect();
-    assert_eq!(got, [("A", "egy"), ("C", "harom")]);
+    assert_eq!(got, [("A", "one"), ("C", "three")]);
 }
 
 #[test]
 fn key_history_keeps_latest_of_each_name() {
-    let mut e = keys_entry(&[("A", "most")]);
+    let mut e = keys_entry(&[("A", "now")]);
     let big = |c: &str| c.repeat(keys::HISTORY_BYTES);
     keys::keep_replaced(&mut e, &[field("A", &big("1"))], 1);
     keys::keep_replaced(&mut e, &[field("A", &big("2"))], 2);
@@ -638,7 +638,7 @@ fn key_history_keeps_latest_of_each_name() {
 #[test]
 fn merge_conflict_keeps_both_keys() {
     let mut a = VaultData::default();
-    let id = a.upsert(keys_entry(&[("A", "alap")])).id.clone();
+    let id = a.upsert(keys_entry(&[("A", "base")])).id.clone();
     let mut b = a.clone();
     let edit = |d: &mut VaultData, v: &str, t: i64| {
         let mut e = d.get(&id).unwrap().clone();
@@ -647,14 +647,14 @@ fn merge_conflict_keeps_both_keys() {
         d.entries[0].modified = t;
     };
     let t = now_ms();
-    edit(&mut a, "egyik", t + 1);
-    edit(&mut b, "masik", t + 2);
+    edit(&mut a, "first", t + 1);
+    edit(&mut b, "second", t + 2);
     let (m, stats) = merge::merge(&a, &b);
     assert_eq!(stats.conflicts, 1);
-    assert_eq!(m.entries[0].custom_fields[0].value, "masik");
-    assert!(m.entries[0].field_history.iter().any(|h| h.value == "egyik"));
-    assert!(m.entries[0].field_history.iter().any(|h| h.value == "alap"));
-    // A másik gép ugyanerre jut, és onnantól nincs több változás.
+    assert_eq!(m.entries[0].custom_fields[0].value, "second");
+    assert!(m.entries[0].field_history.iter().any(|h| h.value == "first"));
+    assert!(m.entries[0].field_history.iter().any(|h| h.value == "base"));
+    // The other computer gets the same result, and there is no more change from then on.
     let (m2, _) = merge::merge(&b, &a);
     assert_eq!(m.entries, m2.entries);
     assert_eq!(merge::merge(&m, &m2).0.entries, m.entries);
@@ -664,42 +664,42 @@ fn merge_conflict_keeps_both_keys() {
 fn old_version_does_not_lose_keys() {
     let mut new = VaultData::default();
     let file = keys::encode_file("a.jks", &[0, 255]);
-    let id = new.upsert(keys_entry(&[("A", "regi"), ("F", &file)])).id.clone();
+    let id = new.upsert(keys_entry(&[("A", "old"), ("F", &file)])).id.clone();
     let mut e = new.get(&id).unwrap().clone();
     e.custom_fields[0].value = PEM.into();
     new.upsert(e);
 
-    // A régi verzió csak továbbadta: a jelölés és az előzmény visszakerül, mindkét irányban.
+    // The old version only passed it on: the mark and the history come back, in both directions.
     let old = as_old_version(&new);
     assert!(!old.entries[0].is_keys());
     assert_eq!(old.entries[0].custom_fields, new.entries[0].custom_fields);
     assert_eq!(merge::merge(&new, &old).0.entries, new.entries);
     assert_eq!(merge::merge(&old, &new).0.entries, new.entries);
 
-    // A régi verzióban szerkesztették: az ottani érték nyer, a típus és az előző érték megmarad.
+    // It was edited in the old version: the value from there wins, the type and the previous value are kept.
     let mut old = old;
     let mut e = old.get(&id).unwrap().clone();
-    e.custom_fields[0].value = "ott irtak at".into();
+    e.custom_fields[0].value = "rewritten there".into();
     old.upsert(e);
     old.entries[0].modified = new.entries[0].modified + 1;
     let (m, _) = merge::merge(&new, &old);
     let e = &m.entries[0];
     assert!(e.is_keys());
-    assert_eq!(e.custom_fields[0].value, "ott irtak at");
+    assert_eq!(e.custom_fields[0].value, "rewritten there");
     assert_eq!(keys::parse_file(&e.custom_fields[1].value).unwrap().bytes.as_slice(), [0, 255]);
     assert!(e.field_history.iter().any(|h| h.value == PEM));
-    assert!(e.field_history.iter().any(|h| h.value == "regi"));
+    assert!(e.field_history.iter().any(|h| h.value == "old"));
 }
 
 #[test]
 fn keys_stay_out_of_autofill_and_csv() {
     let mut d = VaultData::default();
-    let mut e = keys_entry(&[("SIGNING_KEY", "titkos-ertek")]);
-    e.urls = vec!["valami.hu".into()];
+    let mut e = keys_entry(&[("SIGNING_KEY", "secret-value")]);
+    e.urls = vec!["something.hu".into()];
     d.upsert(e);
-    assert!(autofill::find(&d, "https://valami.hu/").is_empty());
+    assert!(autofill::find(&d, "https://something.hu/").is_empty());
     assert_eq!(export_csv(&d).lines().count(), 1);
-    // A kulcs neve kereshető, az értéke nem.
+    // The key's name can be searched, its value can't.
     assert!(d.entries[0].matches("signing_key"));
-    assert!(!d.entries[0].matches("titkos-ertek"));
+    assert!(!d.entries[0].matches("secret-value"));
 }

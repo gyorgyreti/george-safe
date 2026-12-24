@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { tr, isHu, locale } from './i18n';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
-/** Telefonon (Android) fut-e: ott nincs fül, panel, böngészőhíd és automatikus indítás. */
+/** Whether it runs on a phone (Android): no tab, panel, browser bridge or automatic start there. */
 export const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
 export interface SyncStatus {
@@ -43,7 +43,7 @@ export interface Summary {
   key_names: string[];
 }
 
-/** Üres: jelszó; „keys”: kulcsok */
+/** Empty: password; "keys": keys */
 export type Kind = '' | 'keys';
 
 export interface CustomField {
@@ -53,12 +53,12 @@ export interface CustomField {
 }
 
 export interface DetailField extends CustomField {
-  /** Fájlnál az eredeti neve, különben üres */
+  /** For a file its original name, otherwise empty */
   file: string;
   size: number;
 }
 
-/** A mezőben tárolt fájl neve és mérete (a tárolt alakot a vault-core keys modulja írja le). */
+/** The name and size of the file stored in the field (vault-core's keys module describes the stored form). */
 export function fileInfo(value: string): { name: string; size: number } | null {
   const m = /^data:application\/x-perecix-file;name=([^;]*);base64,/.exec(value);
   if (!m) return null;
@@ -116,7 +116,7 @@ export interface Entry {
   deleted: number;
   history: unknown[];
   last_used: number;
-  /** Az urls elemeinek egyezési módja azonos sorrendben */
+  /** How each item of urls matches, in the same order */
   url_modes: UrlMode[];
   autofill: boolean;
   autologin: boolean;
@@ -335,7 +335,7 @@ export function errText(e: unknown): string {
   return String(e);
 }
 
-/** A gyors feloldás megszakítása vagy a mesterjelszó választása nem hiba (biometric.rs). */
+/** Cancelling the quick unlock or choosing the master password is not an error (biometric.rs). */
 export function isCancelled(message: string): boolean {
   return ['Megszakítva.', 'Cancelled.', 'Mesterjelszó választva.', 'Master password chosen.'].includes(message);
 }

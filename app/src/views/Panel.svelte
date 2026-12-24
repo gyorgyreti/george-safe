@@ -73,7 +73,7 @@
       try {
         next[i.id] = await api.totp(i.id);
       } catch {
-        /* hibás kulcs: nem mutatjuk */
+        /* wrong key: we do not show it */
       }
     }
     codes = next;

@@ -1,9 +1,9 @@
-//! Perecix Safe híd: a Chrome ezt a kis programot indítja el, amikor a bővítmény kapcsolódik
-//! (natív üzenetküldés). A híd a gépen futó Perecix Safe apphoz csatlakozik egy csak a
-//! felhasználónak elérhető helyi csatornán (Windowson elnevezett cső, máshol Unix-socket),
-//! és soronként továbbítja az üzeneteket. Semmit nem tárol, a széfhez nem fér hozzá.
+//! The Perecix Safe bridge: Chrome starts this small program when the extension connects
+//! (native messaging). The bridge connects to the Perecix Safe app running on the computer over a
+//! local channel only the user can reach (a named pipe on Windows, a Unix socket elsewhere),
+//! and forwards the messages line by line. It stores nothing and has no access to the vault.
 //!
-//! Ha az app nem fut, a „launch” kérésre elindítja (az app a híd mellett van).
+//! If the app is not running, it starts it on the "launch" request (the app is next to the bridge).
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::sync::{Arc, Mutex};
@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 type Out = Arc<Mutex<io::Stdout>>;
 
-/// Üzenet a Chrome-nak: 4 bájt hossz (gépi bájtsorrend) + JSON.
+/// A message to Chrome: 4 bytes of length (native byte order) + JSON.
 fn send(out: &Out, v: &Value) {
     let bytes = serde_json::to_vec(v).unwrap_or_default();
     let mut o = out.lock().unwrap();
@@ -36,9 +36,9 @@ fn read_msg(inp: &mut impl Read) -> Option<Value> {
 
 #[cfg(windows)]
 mod conn {
-    //! Windowson a csövet átfedéses (aszinkron) módon kell kezelni: egy szinkron
-    //! fájlleírón a függő olvasás blokkolja a másik szálról érkező írást, így az első
-    //! válasz után a híd semmit sem tudott többé továbbítani az appnak.
+    //! On Windows the pipe has to be handled in overlapped (asynchronous) mode: on a synchronous
+    //! file handle a pending read blocks a write coming from another thread, so after the first
+    //! answer the bridge could not forward anything to the app any more.
     use std::io::{self, Read, Write};
     use std::sync::OnceLock;
 
@@ -107,10 +107,10 @@ mod conn {
     }
 }
 
-/// Az app elindítása (a híd mellett van). A Chrome bezárása ne vigye magával.
+/// Starts the app (it is next to the bridge). Closing Chrome must not take it along.
 fn launch_app() -> io::Result<()> {
     let exe = std::env::current_exe()?;
-    let dir = exe.parent().ok_or_else(|| io::Error::other("nincs mappa"))?;
+    let dir = exe.parent().ok_or_else(|| io::Error::other("there is no folder"))?;
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -124,14 +124,14 @@ fn launch_app() -> io::Result<()> {
         if cmd.creation_flags(base | CREATE_BREAKAWAY_FROM_JOB).spawn().is_ok() {
             return Ok(());
         }
-        // Ha a Chrome nem engedi a kilépést a feladatcsoportjából, az Intéző indítja el.
+        // If Chrome does not let it break away from its job, Explorer starts it.
         std::process::Command::new("explorer.exe").arg(&app).creation_flags(base).spawn()?;
         Ok(())
     }
     #[cfg(target_os = "macos")]
     {
         // …/Perecix Safe.app/Contents/MacOS/george-safe-bridge → …/Perecix Safe.app
-        let bundle = dir.parent().and_then(|p| p.parent()).ok_or_else(|| io::Error::other("nincs alkalmazáscsomag"))?;
+        let bundle = dir.parent().and_then(|p| p.parent()).ok_or_else(|| io::Error::other("there is no application bundle"))?;
         std::process::Command::new("open").arg(bundle).arg("--args").arg("--from-browser").spawn()?;
         Ok(())
     }
@@ -143,7 +143,7 @@ fn launch_app() -> io::Result<()> {
     }
 }
 
-/// Az app válaszainak és eseményeinek továbbítása a Chrome-nak, amíg a kapcsolat él.
+/// Forwards the app's answers and events to Chrome while the connection is alive.
 fn spawn_reader(r: conn::Reader, out: Out, alive: Arc<Mutex<Option<conn::Writer>>>) {
     std::thread::spawn(move || {
         let reader = BufReader::new(r);
@@ -188,7 +188,7 @@ fn forward(writer: &Arc<Mutex<Option<conn::Writer>>>, msg: &Value) -> bool {
 }
 
 fn main() {
-    // A Chrome első argumentuma a hívó bővítmény címe (chrome-extension://…/).
+    // Chrome's first argument is the address of the calling extension (chrome-extension://…/).
     let origin = std::env::args().nth(1).unwrap_or_default();
     let out: Out = Arc::new(Mutex::new(io::stdout()));
     let writer: Arc<Mutex<Option<conn::Writer>>> = Arc::new(Mutex::new(None));
@@ -202,7 +202,7 @@ fn main() {
         }
 
         if kind == "launch" {
-            // A híd nem ismeri az app nyelvét, a bővítmény mondja meg.
+            // The bridge does not know the app's language, the extension tells it.
             let en = msg.get("lang").and_then(Value::as_str) == Some("en");
             if try_connect(&out, &writer) {
                 send(&out, &json!({ "id": id, "ok": true, "already": true }));

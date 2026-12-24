@@ -1,13 +1,13 @@
-//! Kapcsolat a Chrome-bővítménnyel. A Chrome a `george-safe-bridge` hidat indítja el
-//! (natív üzenetküldés), a híd pedig ide csatlakozik egy helyi csatornán: Windowson
-//! elnevezett csövön, máshol a felhasználó adatmappájában lévő Unix-socketen. Soronként egy
-//! JSON-üzenet megy mindkét irányba.
+//! Connection with the Chrome extension. Chrome starts the `george-safe-bridge` bridge
+//! (native messaging), and the bridge connects here over a local channel: a named pipe on
+//! Windows, a Unix socket in the user's data folder elsewhere. One JSON message goes in each
+//! line in both directions.
 //!
-//! Biztonság:
-//! - csak párosított bővítmény kérhet bármit (első kapcsolódáskor az app rákérdez);
-//! - a listák csak megnevezést és felhasználónevet tartalmaznak, jelszó és TOTP-kód csak
-//!   kitöltéskor, csak az oldalra illő bejegyzésre megy át, és az egyezést itt ellenőrizzük;
-//! - zárolt széf semmit nem ad ki.
+//! Security:
+//! - only a paired extension can ask for anything (the app asks the user at the first connection);
+//! - the lists hold only the title and the user name; a password or TOTP code goes over only
+//!   for a fill, only for an entry matching the page, and the match is checked here;
+//! - a locked vault gives out nothing.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -24,10 +24,10 @@ use vault_core::{generator, totp, Entry};
 
 use crate::state::{persist, AppState};
 
-/// A natív üzenetküldési gazda neve (a bővítmény ezzel kapcsolódik). A régi nevén marad: frissítéskor
-/// a Chrome-ban még a régi bővítmény fut, és annak is el kell érnie az appot.
+/// The name of the native messaging host (the extension connects with it). It keeps its old name: during
+/// an update Chrome still runs the old extension, and that has to reach the app too.
 pub const HOST_NAME: &str = "hu.gyorgyreti.georgesafe";
-/// A bővítmény rögzített azonosítója (a manifest „key” mezőjéből).
+/// The extension's fixed identifier (from the manifest's "key" field).
 pub const EXTENSION_ID: &str = "hddmibpmdhgncihjhnadmlcbkfadobni";
 
 static EVENTS: OnceLock<broadcast::Sender<String>> = OnceLock::new();
@@ -41,7 +41,7 @@ fn events() -> &'static broadcast::Sender<String> {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Pairing {
-    /// A bővítmény titkos kulcsának SHA-256 lenyomata (hex)
+    /// SHA-256 fingerprint of the extension's secret key (hex)
     pub key_hash: String,
     pub name: String,
     pub created: i64,
@@ -67,7 +67,7 @@ pub fn remove_pairing(dir: &Path, key_hash: &str) {
     let _ = events().send(json!({ "event": "unpaired" }).to_string());
 }
 
-/// A bővítmény az app nyelvét követi.
+/// The extension follows the app's language.
 pub fn language_changed() {
     let _ = events().send(json!({ "event": "language", "lang": vault_core::lang::get().code() }).to_string());
 }
@@ -77,12 +77,12 @@ fn hash_key(k: &str) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Indítás, leállítás, regisztráció
+// Starting, stopping, registering
 // ---------------------------------------------------------------------------
 
-/// Az app indulásakor és a beállítás változásakor: ha be van kapcsolva, regisztrál és figyel.
-/// A telepítő frissítéskor félreteszi a Chrome által épp futtatott hidat
-/// (george-safe-bridge.old1.exe …), mert a futó fájl nem írható felül; itt töröljük őket.
+/// At the app's start and when the setting changes: if it is turned on, registers and listens.
+/// During an update the installer puts aside the bridge that Chrome is running
+/// (george-safe-bridge.old1.exe …), because a running file can't be overwritten; we delete them here.
 fn remove_old_bridges() {
     let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) else { return };
     let Ok(rd) = std::fs::read_dir(&dir) else { return };
@@ -100,16 +100,16 @@ pub fn apply(app: &AppHandle) {
     if enabled {
         remove_old_bridges();
         if let Err(e) = register(app) {
-            log::error!("a böngészőbővítmény regisztrációja sikertelen: {e}");
+            log::error!("registering the browser extension failed: {e}");
         }
         if let Err(e) = install_extension_files(app) {
-            log::error!("a bővítmény fájljai nem másolhatók: {e}");
+            log::error!("can't copy the extension's files: {e}");
         }
         if srv.is_none() {
             let a = app.clone();
             *srv = Some(tauri::async_runtime::spawn(async move {
                 if let Err(e) = serve(a).await {
-                    log::error!("a böngészőcsatorna leállt: {e}");
+                    log::error!("the browser channel has stopped: {e}");
                 }
             }));
         }
@@ -119,7 +119,7 @@ pub fn apply(app: &AppHandle) {
     }
 }
 
-/// Az ablakoknak szóló események továbbítása a bővítménynek.
+/// Forwards the events meant for the windows to the extension.
 pub fn listen(app: &AppHandle) {
     for (ev, out) in [("locked", "locked"), ("unlocked", "unlocked"), ("vault-changed", "changed")] {
         app.listen_any(ev, move |_| {
@@ -130,7 +130,7 @@ pub fn listen(app: &AppHandle) {
 
 fn bridge_exe() -> std::io::Result<PathBuf> {
     let exe = std::env::current_exe()?;
-    let dir = exe.parent().ok_or_else(|| std::io::Error::other("nincs programmappa"))?;
+    let dir = exe.parent().ok_or_else(|| std::io::Error::other("there is no program folder"))?;
     Ok(dir.join(if cfg!(windows) { "george-safe-bridge.exe" } else { "george-safe-bridge" }))
 }
 
@@ -144,7 +144,7 @@ fn manifest(path: &Path) -> Value {
     })
 }
 
-/// A natív üzenetküldési gazda regisztrálása a Chrome-nál (csak a saját felhasználónak).
+/// Registers the native messaging host with Chrome (only for the current user).
 pub fn register(app: &AppHandle) -> Result<(), String> {
     let bridge = bridge_exe().map_err(|e| e.to_string())?;
     let body = serde_json::to_vec_pretty(&manifest(&bridge)).map_err(|e| e.to_string())?;
@@ -168,17 +168,17 @@ pub fn register(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// A bővítmény mappája, amelyet a Chrome-ba kicsomagoltként kell betölteni.
+/// The extension's folder, which has to be loaded into Chrome as an unpacked one.
 pub fn extension_dir(app: &AppHandle) -> PathBuf {
     app.state::<AppState>().data_dir.join("chrome-extension")
 }
 
-/// A telepítővel érkező bővítményfájlok másolása az állandó mappába, ha újabbak.
-/// A bővítmény a következő kapcsolódáskor észreveszi az új verziót, és újratölti magát.
+/// Copies the extension files that came with the installer into the permanent folder, if they are newer.
+/// The extension notices the new version at its next connection and reloads itself.
 pub fn install_extension_files(app: &AppHandle) -> Result<(), String> {
     let src = app.path().resource_dir().map_err(|e| e.to_string())?.join("extension");
     if !src.join("manifest.json").exists() {
-        return Ok(()); // fejlesztés közben a repó extension/ mappája töltendő be
+        return Ok(()); // during development the repository's extension/ folder has to be loaded
     }
     let dst = extension_dir(app);
     let version = env!("CARGO_PKG_VERSION");
@@ -187,7 +187,7 @@ pub fn install_extension_files(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     copy_dir(&src, &dst).map_err(|e| e.to_string())?;
-    // A bővítmény verziója az appé, így a bővítmény tudja, mikor kell újratöltenie magát.
+    // The extension's version is the app's, so the extension knows when it has to reload itself.
     let mut m: Value = serde_json::from_slice(&std::fs::read(dst.join("manifest.json")).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     m["version"] = Value::String(version.into());
     std::fs::write(dst.join("manifest.json"), serde_json::to_vec_pretty(&m).unwrap_or_default()).map_err(|e| e.to_string())?;
@@ -222,7 +222,7 @@ pub fn pipe_name() -> String {
 async fn serve(app: AppHandle) -> std::io::Result<()> {
     use tokio::net::windows::named_pipe::ServerOptions;
     let name = pipe_name();
-    // Az első példány a miénk: ha más program már létrehozta ezt a nevet, nem csatlakozunk hozzá.
+    // The first instance is ours: if another program has already created this name, we do not connect to it.
     let mut server = ServerOptions::new().first_pipe_instance(true).reject_remote_clients(true).create(&name)?;
     loop {
         server.connect().await?;
@@ -250,7 +250,7 @@ async fn serve_conn<S: AsyncRead + AsyncWrite + Send + 'static>(app: AppHandle, 
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     let paired: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
 
-    // Író: válaszok és (párosítás után) események.
+    // Writer: answers and (after pairing) events.
     let mut ev = events().subscribe();
     let paired_w = paired.clone();
     let writer = tauri::async_runtime::spawn(async move {
@@ -290,7 +290,7 @@ async fn serve_conn<S: AsyncRead + AsyncWrite + Send + 'static>(app: AppHandle, 
 }
 
 // ---------------------------------------------------------------------------
-// Kérések
+// Requests
 // ---------------------------------------------------------------------------
 
 type Res = Result<Value, String>;
@@ -344,7 +344,7 @@ fn summary(f: &autofill::Found) -> Value {
     })
 }
 
-/// A kitöltendő bejegyzés, ha valóban illik az oldalra.
+/// The entry to fill in, if it really matches the page.
 fn matching<'a>(v: &'a vault_core::Vault, id: &str, url: &str) -> Result<&'a Entry, String> {
     autofill::find(&v.data, url).into_iter().find(|f| f.entry.id == id).map(|f| f.entry).ok_or_else(|| tr!("Ez a bejegyzés nem illik erre az oldalra.", "This entry doesn't match this site.").to_string())
 }
@@ -358,7 +358,7 @@ fn handle(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
     if kind == "hello" {
         return hello(app, m, paired);
     }
-    // A párosítás az appban bármikor visszavonható: minden kérésnél ellenőrizzük.
+    // The pairing can be withdrawn in the app at any time: we check it at every request.
     let key_hash = paired.lock().clone();
     match key_hash {
         Some(h) if load_pairings(&st.data_dir).iter().any(|p| p.key_hash == h) => {}
@@ -375,7 +375,7 @@ fn handle(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
             Ok(json!({ "ok": true }))
         }
         "open" => {
-            // Szerkesztő megnyitása: egy bejegyzés, vagy új bejegyzés az oldal címével.
+            // Opening the editor: an entry, or a new entry with the page's address.
             let id = s(m, "entry");
             let route = if !id.is_empty() { format!("entry:{id}") } else { format!("new:{}", autofill::rule_for_page(url).unwrap_or_default()) };
             crate::windows::open_editor(app, Some(&route));
@@ -419,7 +419,7 @@ fn handle(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
             Ok(json!({ "ok": true, "entries": list }))
         }),
         "copy" => {
-            // A vágólapra az app teszi (a beállított törléssel), a jelszó nem megy át a bővítménynek.
+            // The app puts it on the clipboard (with the clearing set), the password does not go over to the extension.
             let field = s(m, "field");
             if !["username", "password", "totp"].contains(&field) {
                 return Err(tr!("Ismeretlen mező.", "Unknown field.").into());
@@ -486,12 +486,12 @@ fn hello(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
         "" => "Chrome".to_string(),
         b => b.chars().take(40).collect(),
     };
-    // A kérdés a többi ablak elé kerüljön: előtérbe hozzuk a szerkesztőablakot, és hozzá kötjük.
+    // The question should come in front of the other windows: we bring the editor window forward and tie it to that.
     let mut dlg = app.dialog().message(trf!("A Perecix Safe Chrome-bővítménye ({name}) kapcsolódni szeretne.\n\nHa engedélyezed, a bővítmény kitöltheti a jelszavaidat az oldalakon, amelyekre szabályt adtál meg. Ha nem te indítottad, válaszd az Elutasítást.", "The Perecix Safe extension in Chrome ({name}) wants to connect.\n\nIf you allow it, the extension can fill in your passwords on the sites you have set rules for. If you did not start this, choose Decline."))
         .title(tr!("Böngészőbővítmény párosítása", "Pair browser extension"))
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(tr!("Engedélyezés", "Allow").into(), tr!("Elutasítás", "Decline").into()));
-    // Szülő nélkül a Windows a háttérben (a Chrome mögött) nyitná meg, és a felhasználó nem látná.
+    // Without a parent Windows would open it in the background (behind Chrome), and the user would not see it.
     crate::windows::open_editor(app, None);
     #[cfg(desktop)]
     if let Some(w) = app.get_webview_window(crate::windows::EDITOR) {
@@ -510,7 +510,7 @@ fn hello(app: &AppHandle, m: &Value, paired: &Mutex<Option<String>>) -> Res {
     Ok(v)
 }
 
-/// Kell-e felajánlani a mentést: „none”, „new” vagy „update” (meglévő bejegyzés új jelszóval).
+/// Whether to offer saving: "none", "new" or "update" (an existing entry with a new password).
 fn check_save(v: &vault_core::Vault, url: &str, username: &str, password: &str) -> Value {
     if password.is_empty() || autofill::is_never_save(&v.data, url) || autofill::is_excluded(&v.data, url) || autofill::parse_page(url).is_none() {
         return json!({ "ok": true, "action": "none" });

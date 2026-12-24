@@ -1,13 +1,13 @@
-// A felület nyelve. Minden szöveg magyarul és angolul egymás mellett áll a kódban: tr('magyar', 'English').
-// A nyelvet a program dönti el (beállítás, illetve a rendszer nyelve). A main.ts az ablak
-// betöltésekor, a felület megjelenítése előtt kéri le; nyelvváltáskor az ablak újratölt.
+// The interface's language. Every text is in the code in Hungarian and English side by side: tr('Hungarian', 'English').
+// The app decides the language (the setting, or the system's language). main.ts asks for it when the
+// window loads, before the interface is shown; when the language changes, the window reloads.
 import { invoke } from '@tauri-apps/api/core';
 
 export type Lang = 'hu' | 'en';
 
 export let lang: Lang = 'en';
 export let isHu = false;
-/** Számok és dátumok formázásához. */
+/** For formatting numbers and dates. */
 export let locale = 'en-GB';
 
 export async function initLang() {
@@ -18,7 +18,7 @@ export async function initLang() {
   document.documentElement.lang = lang;
 }
 
-/** Csak megjelenítéskor hívható (komponensből, függvényből), modulbetöltéskor még nincs meg a nyelv. */
+/** Call it only when rendering (from a component or a function): the language is not known yet while modules load. */
 export function tr(hu: string, en: string): string {
   return isHu ? hu : en;
 }

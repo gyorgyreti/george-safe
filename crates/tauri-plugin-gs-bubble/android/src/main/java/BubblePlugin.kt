@@ -14,15 +14,15 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
 /**
- * A lebegő buborék vezérlése a felületről. A buborék csak akkor látszik, amikor a Perecix Safe
- * a háttérben van; koppintásra előjön az app, és a felület „tap” eseményt kap.
+ * Controls the floating bubble from the interface. The bubble is visible only while Perecix Safe
+ * is in the background; a tap brings the app forward, and the interface gets a "tap" event.
  */
 @TauriPlugin
 class BubblePlugin(private val activity: Activity) : Plugin(activity) {
     companion object {
         var instance: BubblePlugin? = null
         @Volatile var foreground = true
-        /** A buborékra koppintottak, de a felület még nem kérdezte le (pl. éppen indul az app). */
+        /** The bubble was tapped, but the interface has not asked for it yet (e.g. the app is just starting). */
         @Volatile var pendingTap = false
     }
 
@@ -44,7 +44,7 @@ class BubblePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(r)
     }
 
-    /** A „Megjelenítés más alkalmazások fölött” beállítás megnyitása. */
+    /** Opens the "Display over other apps" setting. */
     @Command
     fun permit(invoke: Invoke) {
         try {
@@ -77,7 +77,7 @@ class BubblePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
-    /** Vissza az előző alkalmazáshoz (másolás után). */
+    /** Back to the previous app (after copying). */
     @Command
     fun back(invoke: Invoke) {
         activity.moveTaskToBack(true)

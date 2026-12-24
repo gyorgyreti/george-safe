@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desktop",
-  "description": "Csak asztali gépen: újraindítás frissítés után",
+  "description": "Only on desktops: restart after an update",
   "platforms": [
     "linux",
     "macOS",

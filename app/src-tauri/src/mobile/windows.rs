@@ -1,5 +1,5 @@
-//! Androidon egyetlen ablak van (a szerkesztő); a fül és a panel helyét később a lebegő buborék
-//! veszi át. Ezek a függvények az asztali `windows` modul felületét adják, hatás nélkül.
+//! Android has a single window (the editor); the floating bubble takes over the place of the tab and the
+//! panel. These functions give the interface of the desktop `windows` module, without any effect.
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 

@@ -1,8 +1,8 @@
-// Közös segédfüggvények a bővítmény saját oldalaihoz.
+// Shared helpers for the extension's own pages.
 export const bg = (msg) => chrome.runtime.sendMessage(msg).then((r) => r || {}, (e) => ({ error: String(e?.message || e) }));
 
-// A bővítmény az app nyelvén beszél: az app a kapcsolódáskor megmondja, a háttérszkript eltárolja.
-// Amíg nem kapcsolódott, a böngésző nyelve dönt. Minden szöveg: tr('magyar', 'English').
+// The extension speaks the app's language: the app tells it when connecting, the background script stores it.
+// Until it has connected, the browser's language decides. Every text: tr('Hungarian', 'English').
 const { lang } = await chrome.storage.local.get('lang');
 const isHu = (lang || chrome.i18n.getUILanguage()).startsWith('hu');
 export const tr = (hu, en) => (isHu ? hu : en);
@@ -19,7 +19,7 @@ export function colorFor(e) {
   return COLORS[h % COLORS.length];
 }
 
-/** Elem létrehozása; a szöveg mindig textContent-ként kerül bele. */
+/** Creates an element; the text always goes in as textContent. */
 export function el(tag, props = {}, ...children) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -32,7 +32,7 @@ export function el(tag, props = {}, ...children) {
   return n;
 }
 
-/** A lakat és a felirat egy logóként. */
+/** The padlock and the wordmark as one logo. */
 export function brand() {
   return el('span', { class: 'brand' }, el('img', { src: 'logo.svg', alt: '' }), el('span', {}, 'Perecix ', el('span', { class: 'app', text: 'Safe' })));
 }
@@ -47,7 +47,7 @@ export function entryRow(e, onClick, extra) {
   );
 }
 
-/** Üzenet és gomb az app állapotától függően. Igazat ad, ha a széf fel van oldva. */
+/** Message and button by the app's state. Returns true if the vault is unlocked. */
 export function stateBlock(state, refresh, root) {
   const msgs = {
     not_installed: tr('Kapcsold be a Perecix Safe beállításaiban a Böngésző oldalon a Chrome-bővítményt.', 'Turn on the Chrome extension on the Browser page of the Perecix Safe settings.'),

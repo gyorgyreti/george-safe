@@ -3,7 +3,7 @@ name = "george-safe-bridge"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Perecix Safe: híd a Chrome-bővítmény és az asztali app között (natív üzenetküldés)"
+description = "Perecix Safe: bridge between the Chrome extension and the desktop app (native messaging)"
 
 [dependencies]
 serde_json = "1"

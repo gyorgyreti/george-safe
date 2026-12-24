@@ -1,7 +1,7 @@
-# macOS-telepítő (.dmg, Apple Siliconra és Intelre is). Inteles gépen épül, mert az Apple Silicon-os gépekre
-# gyakran órákat kell várni. A kész telepítő a futás oldalán,
-# az „Artifacts” résznél tölthető le (GitHub-bejelentkezéssel).
-name: macOS-telepítő
+# macOS installer (.dmg, for both Apple silicon and Intel). It is built on an Intel machine, because the Apple silicon
+# ones often take hours to come. The finished installer can be downloaded from the run's page,
+# under "Artifacts" (signed in to GitHub).
+name: macOS installer
 
 on:
   workflow_dispatch:
@@ -34,10 +34,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: A mag tesztjei
+      - name: Core tests
         run: cargo test -p vault-core
 
-      - name: Telepítő (.dmg)
+      - name: Installer (.dmg)
         working-directory: app
         env:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
@@ -47,40 +47,40 @@ jobs:
           npm ci
           npx tauri build --target universal-apple-darwin --bundles app,dmg
 
-      - name: Próbaindítás
+      - name: Trial start
         run: |
           APP=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
           for f in george-safe george-safe-bridge; do
-            lipo -archs "$APP/Contents/MacOS/$f" | grep arm64 | grep x86_64 || { echo "::error title=Próbaindítás::a(z) $f nem mindkét géptípusra készült"; exit 1; }
-            codesign -dv --arch arm64 "$APP/Contents/MacOS/$f" || { echo "::error title=Próbaindítás::a(z) $f arm64-es része nincs aláírva, Apple Siliconon nem indulna"; exit 1; }
+            lipo -archs "$APP/Contents/MacOS/$f" | grep arm64 | grep x86_64 || { echo "::error title=Trial start::$f was not built for both processor types"; exit 1; }
+            codesign -dv --arch arm64 "$APP/Contents/MacOS/$f" || { echo "::error title=Trial start::the arm64 part of $f is not signed, it would not start on Apple silicon"; exit 1; }
           done
           "$APP/Contents/MacOS/george-safe" &
           PID=$!
           sleep 15
-          if ! kill -0 $PID 2>/dev/null; then echo "::error title=Próbaindítás::a program kilépett"; exit 1; fi
-          echo "::notice title=Próbaindítás (macOS)::a Perecix Safe elindult és fut"
+          if ! kill -0 $PID 2>/dev/null; then echo "::error title=Trial start::the app has quit"; exit 1; fi
+          echo "::notice title=Trial start (macOS)::Perecix Safe has started and is running"
           kill $PID || true
 
-      # A frissítő a régi nevű csomag (George Safe.app) helyére teszi az új tartalmát, majd az open
-      # paranccsal indítja újra.
-      - name: Átállás a George Safe 0.6.7-ről
+      # The updater puts the new content in the place of the bundle with the old name (George Safe.app), then
+      # starts it again with the open command.
+      - name: Upgrade from George Safe 0.6.7
         run: |
-          fail() { echo "::error title=Átállás::$1"; exit 1; }
-          D="$RUNNER_TEMP/atallas"; mkdir -p "$D"
+          fail() { echo "::error title=Upgrade::$1"; exit 1; }
+          D="$RUNNER_TEMP/upgrade"; mkdir -p "$D"
           curl -sfL -o "$D/old.tar.gz" https://github.com/gyorgyreti/perecix-safe/releases/download/v0.6.7/George.Safe_aarch64.app.tar.gz
           tar -xzf "$D/old.tar.gz" -C "$D"
           APP="$D/George Safe.app"
-          [ -d "$APP" ] || fail "nincs meg a 0.6.7"
+          [ -d "$APP" ] || fail "0.6.7 is not there"
           DATA="$HOME/Library/Application Support/George Safe"; mkdir -p "$DATA"
           cp crates/vault-core/tests-data/george-safe-0.6.7.json "$DATA/vault.gsafe"
           rm -rf "$APP"; mkdir "$APP"
           tar -xzf target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz -C "$APP" --strip-components 1
           open -n -g "$APP"; sleep 12
-          pgrep -f "$APP/Contents/MacOS/george-safe" || fail "az új program nem indul el a régi nevű csomagból"
-          cmp crates/vault-core/tests-data/george-safe-0.6.7.json "$DATA/vault.gsafe" || fail "a széffájl megváltozott"
-          [ "$(plutil -extract CFBundleDisplayName raw "$APP/Contents/Info.plist")" = "Perecix Safe" ] || fail "nem az új név"
-          [ "$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" = "hu.gyorgyreti.georgesafe" ] || fail "megváltozott az azonosító"
-          echo "::notice title=Átállás (macOS)::az új program a régi nevű csomagból is elindul, a széf a helyén maradt"
+          pgrep -f "$APP/Contents/MacOS/george-safe" || fail "the new app does not start from the bundle with the old name"
+          cmp crates/vault-core/tests-data/george-safe-0.6.7.json "$DATA/vault.gsafe" || fail "the vault file has changed"
+          [ "$(plutil -extract CFBundleDisplayName raw "$APP/Contents/Info.plist")" = "Perecix Safe" ] || fail "not the new name"
+          [ "$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" = "hu.gyorgyreti.georgesafe" ] || fail "the identifier has changed"
+          echo "::notice title=Upgrade (macOS)::the new app starts from the bundle with the old name too, the vault stayed in its place"
           pkill -f "$APP/Contents/MacOS/george-safe" || true
 
       - uses: actions/upload-artifact@v4

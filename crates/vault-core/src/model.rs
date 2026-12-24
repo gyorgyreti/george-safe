@@ -1,4 +1,4 @@
-//! A széf tartalma: bejegyzések, kuka, előzmények, közös beállítások.
+//! The vault's content: entries, trash, history, shared settings.
 
 use std::collections::BTreeMap;
 
@@ -17,7 +17,7 @@ const DAY_MS: i64 = 86_400_000;
 pub struct CustomField {
     pub name: String,
     pub value: String,
-    /// Rejtett mező (mint a jelszó): alapból pöttyökkel látszik.
+    /// Hidden field (like a password): shown as dots by default.
     pub hidden: bool,
 }
 
@@ -25,7 +25,7 @@ pub struct CustomField {
 #[serde(default)]
 pub struct HistoryItem {
     pub password: String,
-    /// Mikor cserélték le erről a jelszóról (ms)
+    /// When this password was replaced (ms)
     pub replaced: i64,
 }
 
@@ -34,7 +34,7 @@ pub struct HistoryItem {
 pub struct FieldHistoryItem {
     pub name: String,
     pub value: String,
-    /// Mikor cserélték le vagy törölték ezt az értéket (ms)
+    /// When this value was replaced or deleted (ms)
     pub replaced: i64,
 }
 
@@ -46,36 +46,36 @@ pub struct Entry {
     pub username: String,
     pub password: String,
     pub urls: Vec<String>,
-    /// TOTP: base32 titok vagy otpauth:// URI
+    /// TOTP: base32 secret or otpauth:// URI
     pub totp: String,
     pub notes: String,
     pub tags: Vec<String>,
     pub favorite: bool,
-    /// Látszik-e a fülön
+    /// Whether it is shown on the tab
     pub on_tab: bool,
-    /// Ikon színe (#rrggbb), üresen automatikus
+    /// Icon colour (#rrggbb), automatic if empty
     pub color: String,
     pub custom_fields: Vec<CustomField>,
-    /// Lejárati dátum (ÉÉÉÉ-HH-NN), üresen nincs
+    /// Expiry date (YYYY-MM-DD), none if empty
     pub expires: String,
     pub created: i64,
     pub modified: i64,
-    /// Mikor változott utoljára a jelszó (ms)
+    /// When the password last changed (ms)
     pub password_changed: i64,
-    /// Kukába helyezés ideje (ms), 0 = nincs a kukában
+    /// When it was put into the trash (ms), 0 = not in the trash
     pub deleted: i64,
     pub history: Vec<HistoryItem>,
-    /// Legutóbbi másolás ideje ezen vagy másik gépen (a „legutóbb használt” rendezéshez)
+    /// When it was last copied on this or another computer (for sorting by "last used")
     pub last_used: i64,
-    /// Az `urls` elemeinek egyezési módja azonos sorrendben: domain | url | exact (hiányzó = domain).
+    /// How each item of `urls` matches, in the same order: domain | url | exact (missing = domain).
     pub url_modes: Vec<String>,
-    /// A böngészőbővítmény betöltéskor magától kitölti az illeszkedő oldalon.
+    /// The browser extension fills it in by itself when a matching page loads.
     pub autofill: bool,
-    /// Kitöltés után el is küldi az űrlapot (csak az autofill mellett).
+    /// It also submits the form after the fill (only together with autofill).
     pub autologin: bool,
-    /// Típus: üres = jelszó, „keys” = kulcsok (lásd `keys`). Létrehozás után nem változik.
+    /// Type: empty = password, "keys" = keys (see `keys`). It does not change after creation.
     pub kind: String,
-    /// A kulcsok típusnál a `custom_fields` lecserélt és törölt értékei
+    /// For the keys type, the replaced and deleted values of `custom_fields`
     pub field_history: Vec<FieldHistoryItem>,
 }
 
@@ -105,7 +105,7 @@ impl Entry {
         if q.is_empty() {
             return true;
         }
-        // A kulcsok neve kereshető, az értékük nem.
+        // The names of the keys can be searched, their values can't.
         let names: Vec<&str> = if self.is_keys() { self.custom_fields.iter().map(|f| f.name.as_str()).collect() } else { vec![] };
         let hay = format!(
             "{} {} {} {} {} {}",
@@ -151,20 +151,20 @@ impl Default for GeneratorSettings {
     }
 }
 
-/// Minden gépen közös beállítások (szinkronizálódnak).
+/// Settings shared by every computer (they are synced).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct SharedSettings {
-    /// A fülön látható bejegyzések kézi sorrendje (azonosítók)
+    /// Manual order of the entries shown on the tab (identifiers)
     pub tab_order: Vec<String>,
     /// „manual” | „alpha” | „recent”
     pub tab_sort: String,
     pub generator: GeneratorSettings,
-    /// Ennyi naponként kéri a mesterjelszót a gyors feloldás mellett is
+    /// Asks for the master password every this many days, even with quick unlock
     pub quick_unlock_days: u32,
-    /// A böngészőbővítmény ezeken az oldalakon semmit nem csinál.
+    /// The browser extension does nothing on these sites.
     pub autofill_exclusions: Vec<crate::autofill::UrlRule>,
-    /// Ezeken az oldalakon nem ajánlja fel a jelszó mentését.
+    /// It does not offer to save the password on these sites.
     pub never_save: Vec<crate::autofill::UrlRule>,
     pub modified: i64,
 }
@@ -188,12 +188,12 @@ impl Default for SharedSettings {
 pub struct VaultData {
     pub entries: Vec<Entry>,
     pub shared: SharedSettings,
-    /// Véglegesen törölt bejegyzések: azonosító → törlés ideje (ms)
+    /// Permanently deleted entries: identifier → time of deletion (ms)
     pub tombstones: BTreeMap<String, i64>,
 }
 
 impl VaultData {
-    /// A titkok felülírása a memóriában (zároláskor hívandó).
+    /// Overwrites the secrets in memory (to be called when locking).
     pub fn wipe(&mut self) {
         for e in self.entries.iter_mut() {
             e.zeroize();
@@ -205,7 +205,7 @@ impl VaultData {
         self.entries.iter().find(|e| e.id == id)
     }
 
-    /// Új bejegyzés vagy módosítás. Jelszócsere esetén a régi jelszó az előzményekbe kerül.
+    /// A new entry or a change. When the password changes, the old one goes into the history.
     pub fn upsert(&mut self, mut entry: Entry) -> &Entry {
         let now = now_ms();
         entry.modified = now;
@@ -249,7 +249,7 @@ impl VaultData {
     }
 
     pub fn mark_used(&mut self, id: &str) -> bool {
-        // A használat nem számít tartalmi módosításnak, ezért a modified nem változik.
+        // Usage does not count as a change of content, so modified does not change.
         match self.entries.iter_mut().find(|e| e.id == id) {
             Some(e) => {
                 e.last_used = now_ms();
@@ -259,7 +259,7 @@ impl VaultData {
         }
     }
 
-    /// Végleges törlés (a kukából). Sírkövet hagy, hogy a szinkron ne hozza vissza.
+    /// Permanent deletion (from the trash). It leaves a tombstone, so that syncing does not bring it back.
     pub fn purge(&mut self, id: &str) -> bool {
         let before = self.entries.len();
         self.entries.retain(|e| e.id != id);
@@ -272,7 +272,7 @@ impl VaultData {
         }
     }
 
-    /// A 30 napnál régebben kukában lévő elemek végleges törlése és a régi sírkövek takarítása.
+    /// Permanently deletes what has been in the trash for over 30 days, and cleans up old tombstones.
     pub fn housekeeping(&mut self, now: i64) {
         let old: Vec<String> = self
             .entries
@@ -291,7 +291,7 @@ impl VaultData {
         self.entries.iter().filter(|e| !e.in_trash())
     }
 
-    /// A fülön mutatott bejegyzések a beállított sorrendben.
+    /// The entries shown on the tab in the order set.
     pub fn tab_entries(&self) -> Vec<&Entry> {
         let mut list: Vec<&Entry> = self.active().filter(|e| e.on_tab).collect();
         match self.shared.tab_sort.as_str() {

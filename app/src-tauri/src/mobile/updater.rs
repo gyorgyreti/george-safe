@@ -1,5 +1,5 @@
-//! Androidon a frissítés az új APK letöltésével és telepítésével történik. Az app a GitHub-kiadás
-//! latest.json-jából tudja meg, van-e újabb verzió; a „Letöltés” a böngészőben nyitja meg az APK-t.
+//! On Android an update means downloading and installing the new APK. The app learns from the GitHub release's
+//! latest.json whether there is a newer version; "Download" opens the APK in the browser.
 use std::time::Duration;
 
 use parking_lot::Mutex;
@@ -57,7 +57,7 @@ pub fn pending(app: &AppHandle) -> Option<UpdateInfo> {
     app.state::<UpdateState>().pending.lock().clone()
 }
 
-/// Az új APK megnyitása a böngészőben; a letöltés után az Android kérdezi meg, telepítse-e.
+/// Opens the new APK in the browser; after the download Android asks whether to install it.
 pub async fn install(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let info = match pending(&app) {

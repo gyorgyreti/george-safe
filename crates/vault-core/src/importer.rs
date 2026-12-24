@@ -1,8 +1,8 @@
-//! Import más jelszókezelőkből: KeePass (KDBX és CSV), Bitwarden (JSON és CSV),
-//! 1Password (CSV), Chrome, Edge, Firefox (CSV), LastPass (CSV) és a Perecix Safe saját CSV-je.
+//! Import from other password managers: KeePass (KDBX and CSV), Bitwarden (JSON and CSV),
+//! 1Password (CSV), Chrome, Edge, Firefox (CSV), LastPass (CSV) and Perecix Safe's own CSV.
 //!
-//! A formátumot a fájl tartalmából ismeri fel (a CSV-nél a fejlécsorból). Az eredmény
-//! új `Entry` lista; a széfbe tenni az [`plan`] és a [`VaultData::import`] dolga.
+//! The format is recognised from the file's content (for CSV from the header row). The result is
+//! a list of new `Entry` items; putting them into the vault is up to [`plan`] and [`VaultData::import`].
 
 use std::collections::HashSet;
 
@@ -11,11 +11,11 @@ use serde::Serialize;
 use crate::model::{CustomField, Entry, VaultData};
 use crate::{Error, Result};
 
-/// A fájl fajtája a tartalma alapján.
+/// The kind of the file by its content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
-    /// KeePass-adatbázis: jelszó kell a megnyitásához
+    /// KeePass database: a password is needed to open it
     Kdbx,
     Json,
     Csv,
@@ -36,7 +36,7 @@ pub fn detect(bytes: &[u8]) -> Kind {
     }
 }
 
-/// A beolvasott bejegyzések és a felismert forrás neve (pl. „Bitwarden (CSV)”).
+/// The entries read and the name of the recognised source (e.g. "Bitwarden (CSV)").
 #[derive(Debug, Default)]
 pub struct Parsed {
     pub source: String,
@@ -53,7 +53,7 @@ pub fn parse(bytes: &[u8], password: Option<&str>) -> Result<Parsed> {
 
 fn decode_text(bytes: &[u8]) -> String {
     let s = String::from_utf8(bytes.to_vec()).unwrap_or_else(|_| {
-        // Régebbi Windowsos exportok (pl. KeePass 1) gyakran Windows-1250/1252-esek: bájtonként átvesszük.
+        // Older Windows exports (e.g. KeePass 1) are often Windows-1250/1252: taken over byte by byte.
         bytes.iter().map(|&b| b as char).collect()
     });
     s.trim_start_matches('\u{feff}').to_string()
@@ -61,12 +61,12 @@ fn decode_text(bytes: &[u8]) -> String {
 
 fn new_entry(title: &str) -> Entry {
     let mut e = Entry::new(title.trim());
-    // Importnál nem tesszük a fülre: egy több száz elemes lista elárasztaná.
+    // Imported entries do not go on the tab: a list of several hundred would flood it.
     e.on_tab = false;
     e
 }
 
-/// Megnevezés, ha a forrásban nincs: a webcím gépneve, végül a felhasználónév.
+/// The title if the source has none: the host of the web address, or else the user name.
 fn fallback_title(e: &mut Entry) {
     if !e.title.trim().is_empty() {
         return;
@@ -93,7 +93,7 @@ fn finish(mut e: Entry) -> Option<Entry> {
     e.tags = tags;
     e.totp = e.totp.trim().to_string();
     if !e.totp.is_empty() && crate::totp::parse(&e.totp).is_err() {
-        // Érvénytelen 2FA-kulcs: ne vesszen el, de ne is akassza meg a mentést.
+        // Invalid 2FA key: it must not get lost, but it must not stop the save either.
         e.custom_fields.push(CustomField { name: tr!("2FA (importált)", "2FA (imported)").into(), value: std::mem::take(&mut e.totp), hidden: true });
     }
     fallback_title(&mut e);
@@ -126,7 +126,7 @@ fn parse_kdbx(bytes: &[u8], password: &str) -> Result<Parsed> {
     let root = db.root().id();
     let mut out = vec![];
     for en in db.iter_all_entries() {
-        // Csoportútvonal a gyökér nélkül; a Lomtárban lévőket kihagyjuk.
+        // Group path without the root; the ones in the Recycle Bin are left out.
         let mut path = vec![];
         let mut in_bin = false;
         let mut gid = Some(en.parent().id());
@@ -179,7 +179,7 @@ fn parse_kdbx(bytes: &[u8], password: &str) -> Result<Parsed> {
 }
 
 // ---------------------------------------------------------------------------
-// JSON (Bitwarden, titkosítatlan export)
+// JSON (Bitwarden, unencrypted export)
 // ---------------------------------------------------------------------------
 
 fn parse_json(text: &str) -> Result<Parsed> {
@@ -232,7 +232,7 @@ fn parse_json(text: &str) -> Result<Parsed> {
                 if val.is_empty() {
                     continue;
                 }
-                // Bitwarden: 0 = szöveg, 1 = rejtett, 2 = jelölőnégyzet, 3 = kapcsolt
+                // Bitwarden: 0 = text, 1 = hidden, 2 = checkbox, 3 = linked
                 let hidden = f.get("type").and_then(|x| x.as_i64()) == Some(1);
                 e.custom_fields.push(CustomField { name: s(f.get("name")), value: val, hidden });
             }
@@ -248,7 +248,7 @@ fn parse_json(text: &str) -> Result<Parsed> {
 // CSV
 // ---------------------------------------------------------------------------
 
-/// A fejléc oszlopai egy-egy mezőhöz (kisbetűsen, a lehetséges nevekkel).
+/// The header's columns for each field (in lower case, with the possible names).
 struct Columns {
     title: Option<usize>,
     url: Option<usize>,
@@ -290,7 +290,7 @@ fn source_name(h: &[String]) -> &'static str {
 }
 
 fn parse_csv(text: &str) -> Result<Parsed> {
-    // Az elválasztó a fejlécsorból: vessző, pontosvessző vagy tabulátor (a magyar Excel pontosvesszőt ment).
+    // The separator from the header row: comma, semicolon or tab (a Hungarian Excel saves semicolons).
     let first = text.lines().next().unwrap_or("");
     let delim = [b',', b';', b'\t'].into_iter().max_by_key(|d| first.bytes().filter(|b| b == d).count()).unwrap_or(b',');
     let mut rd = csv::ReaderBuilder::new().delimiter(delim).flexible(true).has_headers(true).from_reader(text.as_bytes());
@@ -323,7 +323,7 @@ fn parse_csv(text: &str) -> Result<Parsed> {
         let rec = rec.map_err(|e| Error::Invalid(trf!("Hibás CSV-sor: {e}", "Invalid CSV row: {e}")))?;
         let col = |i: Option<usize>| i.and_then(|i| rec.get(i)).unwrap_or("").to_string();
         let url = col(c.url);
-        // Firefox a saját fiókja bejegyzését is exportálja; az nem kell.
+        // Firefox exports the entry of its own account too; that is not needed.
         if url.starts_with("chrome://") {
             continue;
         }
@@ -348,7 +348,7 @@ fn parse_csv(text: &str) -> Result<Parsed> {
         }
         let fav = col(c.favorite).to_lowercase();
         e.favorite = matches!(fav.as_str(), "1" | "true" | "yes" | "igen");
-        // Bitwarden: „név: érték” soronként
+        // Bitwarden: "name: value" in each line
         for line in col(c.fields).lines() {
             if let Some((k, v)) = line.split_once(": ") {
                 if !v.trim().is_empty() {
@@ -364,23 +364,23 @@ fn parse_csv(text: &str) -> Result<Parsed> {
 }
 
 // ---------------------------------------------------------------------------
-// Ütemezés: mi új, mi van már meg
+// Planning: what is new, what is already there
 // ---------------------------------------------------------------------------
 
 fn dup_key(e: &Entry) -> (String, String, String) {
     (e.title.trim().to_lowercase(), e.username.trim().to_lowercase(), e.password.clone())
 }
 
-/// Az import előnézete.
+/// Preview of the import.
 #[derive(Debug, Default, Serialize)]
 pub struct Plan {
     pub source: String,
     pub total: usize,
-    /// Ugyanilyen megnevezésű, felhasználónevű és jelszavú bejegyzés már van (vagy kétszer szerepel a fájlban)
+    /// An entry with the same title, user name and password already exists (or the file has it twice)
     pub duplicates: usize,
     pub new: usize,
     pub with_totp: usize,
-    /// Az első néhány új bejegyzés neve
+    /// Titles of the first few new entries
     pub sample: Vec<String>,
 }
 
@@ -404,7 +404,7 @@ pub fn plan(data: &VaultData, parsed: &Parsed) -> Plan {
 }
 
 impl VaultData {
-    /// Az importált bejegyzések felvétele; a meglévőkkel egyezőket kihagyja. Visszaadja a felvettek számát.
+    /// Adds the imported entries; skips the ones that match existing ones. Returns how many were added.
     pub fn import(&mut self, parsed: Parsed) -> usize {
         let mut seen: HashSet<_> = self.active().map(dup_key).collect();
         let mut n = 0;

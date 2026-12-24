@@ -1,6 +1,6 @@
-//! Biztonsági ellenőrzés: gyenge, ismételt, régi és lejárt jelszavak.
-//! A kiszivárgás-ellenőrzéshez (Have I Been Pwned) itt csak a hash készül:
-//! a hálózatra csak az SHA-1 első 5 karaktere megy ki (k-anonimitás).
+//! Security check: weak, reused, old and expired passwords.
+//! For the leak check (Have I Been Pwned) only the hash is made here:
+//! only the first 5 characters of the SHA-1 go out to the network (k-anonymity).
 
 use std::collections::HashMap;
 
@@ -81,7 +81,7 @@ pub fn days_between(a: &str, b: &str) -> Option<i64> {
     Some(parse_date(b)? - parse_date(a)?)
 }
 
-/// ÉÉÉÉ-HH-NN alakú dátum UTC szerint.
+/// Date in YYYY-MM-DD form, in UTC.
 pub fn date_from_ms(ms: i64) -> String {
     let z = ms.div_euclid(86_400_000) + 719_468;
     let era = z.div_euclid(146_097);
@@ -96,14 +96,14 @@ pub fn date_from_ms(ms: i64) -> String {
     format!("{:04}-{:02}-{:02}", y, m, d)
 }
 
-/// A HIBP-lekérdezéshez: (első 5 hex karakter, maradék), nagybetűvel.
+/// For the HIBP query: (first 5 hex characters, the rest), in capitals.
 pub fn hibp_parts(password: &str) -> (String, String) {
     let h = Sha1::digest(password.as_bytes());
     let hex: String = h.iter().map(|b| format!("{:02X}", b)).collect();
     (hex[..5].to_string(), hex[5..].to_string())
 }
 
-/// A HIBP range-válaszából kiolvassa, hányszor szerepelt a jelszó.
+/// Reads from the HIBP range answer how many times the password was seen.
 pub fn hibp_count(response: &str, suffix: &str) -> u64 {
     response
         .lines()

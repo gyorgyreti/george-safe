@@ -1,4 +1,4 @@
-// Windowson ne nyíljon konzolablak a kiadott változatban.
+// No console window on Windows in the released version.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {

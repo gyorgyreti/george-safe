@@ -21,7 +21,7 @@
   onMount(async () => {
     input?.focus();
     quick = await api.quickStatus().catch(() => null);
-    // Az ablak megnyitásakor egyszer magától felkínálja a Hello / Touch ID feloldást.
+    // When the window opens, it offers the Hello / Touch ID unlock once by itself.
     if (quick?.enabled && !quick.blocked) unlockQuick();
   });
 

@@ -1,4 +1,4 @@
-// Mentési sáv: felajánlja az új vagy megváltozott jelszó mentését.
+// Save bar: offers to save the new or changed password.
 import { bg, el, stateBlock, tr } from './common.js';
 
 const token = location.hash.slice(1);

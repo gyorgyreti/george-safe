@@ -9,7 +9,7 @@
   --faint: #696964;
   --accent: #4e7364;
   --accent-hover: #436557;
-  /* Vonal, keret, fókusz: sötét témában világosabb, mint a gomb, hogy látsszon. */
+  /* Line, border, focus: lighter than the button in the dark theme, to be visible. */
   --accent-line: #4e7364;
   --logo-dot: #1fa971;
   --on-accent: #ffffff;

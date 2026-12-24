@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "A Perecix Safe ablakai: fül, panel, szerkesztő",
+  "description": "The windows of Perecix Safe: tab, panel, editor",
   "windows": [
     "tab",
     "panel",

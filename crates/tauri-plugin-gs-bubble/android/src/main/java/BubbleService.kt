@@ -25,8 +25,8 @@ import android.widget.Toast
 import kotlin.math.abs
 
 /**
- * Előtérszolgáltatás, amely egy húzható, a képernyő széléhez tapadó lakatot tart más alkalmazások
- * fölött. Koppintás: a Perecix Safe előjön. Hosszú nyomás: a buborék kikapcsol.
+ * A foreground service that keeps a draggable padlock, snapped to the screen edge, above other
+ * apps. Tap: Perecix Safe comes forward. Long press: the bubble turns off.
  */
 class BubbleService : Service() {
     companion object {

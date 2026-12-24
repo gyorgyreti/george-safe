@@ -1,5 +1,5 @@
 #![cfg_attr(mobile, allow(dead_code, unused_mut))]
-//! Perecix Safe asztali alkalmazás.
+//! The Perecix Safe desktop app.
 
 #[macro_use]
 extern crate vault_core;
@@ -34,12 +34,12 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use state::AppState;
 
-/// Az adatmappa neve. A program régi neve, és az is marad: itt van a felhasználók széfje.
-/// (A híd is ezt használja: crates/george-safe-bridge.)
+/// The name of the data folder. The app's old name, and it stays so: the users' vault is here.
+/// (The bridge uses it too: crates/george-safe-bridge.)
 const DATA_DIR: &str = "George Safe";
 
-/// Automatikus indítás. A bejegyzés a régi nevén marad, így a frissítés után is érvényes a
-/// felhasználó korábbi választása (Windowson a Run kulcs, macOS-en a LaunchAgents fájl neve).
+/// Automatic start. The entry keeps its old name, so the user's earlier choice stays valid after
+/// the update (on Windows the Run key, on macOS the name of the LaunchAgents file).
 #[cfg(desktop)]
 fn autostart() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let b = tauri_plugin_autostart::Builder::new().app_name("George Safe").arg("--autostart");
@@ -62,7 +62,7 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(app, &[&open, &panel, &lock, &sep, &locate, &tab, &reset, &sep2, &quit])
 }
 
-/// Nyelvváltás után: a tálcamenü és az ablakcímek az új nyelven; az ablakok és a bővítmény jelzést kapnak.
+/// After a change of language: the tray menu and the window titles in the new language; the windows and the extension are told.
 pub fn language_changed(app: &AppHandle) {
     #[cfg(desktop)]
     {
@@ -81,7 +81,7 @@ pub fn language_changed(app: &AppHandle) {
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = tray_menu(app)?;
     TrayIconBuilder::with_id("main")
-        .icon(app.default_window_icon().cloned().expect("alkalmazásikon"))
+        .icon(app.default_window_icon().cloned().expect("app icon"))
         .tooltip("Perecix Safe")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -125,7 +125,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Automatikus zárolás (tétlenség, képernyőzár, alvás) és a vágólap törlése.
+/// Automatic lock (idle time, screen lock, sleep) and clearing the clipboard.
 fn spawn_guard(app: AppHandle) {
     std::thread::spawn(move || {
         let mut last_tick = Instant::now();
@@ -135,7 +135,7 @@ fn spawn_guard(app: AppHandle) {
             let gap = last_tick.elapsed();
             last_tick = Instant::now();
 
-            // Vágólap
+            // Clipboard
             let due = st.clip.lock().as_ref().map(|r| r.at.elapsed() >= r.clear_after).unwrap_or(false);
             if due {
                 if let Some(rec) = st.clip.lock().take() {
@@ -150,7 +150,7 @@ fn spawn_guard(app: AppHandle) {
             }
             let s = st.settings.lock().clone();
             let mut reason = None;
-            // Alvás után az óra „ugrik”: ilyenkor mindig zárolunk.
+            // After sleep the clock "jumps": we always lock then.
             if gap > Duration::from_secs(60) {
                 reason = Some("sleep");
             }
@@ -161,14 +161,14 @@ fn spawn_guard(app: AppHandle) {
                 let limit = s.autolock_minutes as u64 * 60;
                 let app_idle = st.last_activity.lock().elapsed().as_secs();
                 let sys_idle = idle::system_idle_secs();
-                // Ha a rendszer megmondja a tétlenséget, az a mérvadó; különben a saját ablakaink.
+                // If the system tells the idle time, that decides; otherwise our own windows do.
                 let idle_for = sys_idle.unwrap_or(app_idle);
                 if idle_for >= limit {
                     reason = Some("idle");
                 }
             }
             if let Some(r) = reason {
-                log::info!("automatikus zárolás: {r}");
+                log::info!("automatic lock: {r}");
                 state::lock(&app);
             }
         }
@@ -224,7 +224,7 @@ pub fn run() {
 
             let autostarted = std::env::args().any(|a| a == "--autostart");
             let exists = handle.state::<AppState>().vault_path.exists();
-            // Frissítés utáni újraindítás: feloldva folytatjuk, ha a kulcs még érvényes.
+            // Restart after an update: we go on unlocked if the key is still valid.
             if exists && commands::resume_after_update(&handle) {
                 windows::open_editor(&handle, None);
             } else if !autostarted || !exists || cfg!(mobile) {
@@ -303,11 +303,11 @@ pub fn run() {
             commands::browser_unpair,
         ])
         .build(tauri::generate_context!())
-        .expect("a Perecix Safe nem indult el")
+        .expect("Perecix Safe did not start")
         .run(|_app, ev| match ev {
-            // Az ablakok bezárása nem lép ki: a program a tálcán fut tovább.
+            // Closing the windows does not quit: the app goes on running in the tray.
             tauri::RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
-            // Kattintás a Dock ikonjára.
+            // A click on the Dock icon.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => windows::open_editor(_app, None),
             _ => {}

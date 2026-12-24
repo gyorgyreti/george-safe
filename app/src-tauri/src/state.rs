@@ -1,4 +1,4 @@
-//! Az alkalmazás közös állapota.
+//! The app's shared state.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,7 +16,7 @@ pub struct AppState {
     pub vault_path: PathBuf,
     pub settings_path: PathBuf,
     pub vault: Mutex<Option<Vault>>,
-    /// Egyszerre csak egy író a széffájlhoz (pillanatkép → írás → csere egy egységben)
+    /// Only one writer at a time for the vault file (snapshot → write → swap in one unit)
     pub file_lock: Mutex<()>,
     pub settings: Mutex<LocalSettings>,
     pub clip: Mutex<Option<ClipRecord>>,
@@ -26,7 +26,7 @@ pub struct AppState {
     pub panel_height: Mutex<f64>,
     pub ui: Mutex<UiTimers>,
     pub sync: crate::sync::SyncHandle,
-    /// Folyamatban lévő import: a kiválasztott fájl és (az előnézet után) a beolvasott bejegyzések
+    /// Import in progress: the chosen file and (after the preview) the entries read
     pub import: Mutex<Option<ImportJob>>,
 }
 
@@ -49,9 +49,9 @@ impl Drop for ImportJob {
 pub struct UiTimers {
     pub hover_since: Option<Instant>,
     pub outside_since: Option<Instant>,
-    /// Kattintásos zárás után a hover addig nem nyit újra, amíg az egér el nem hagyja a fület.
+    /// After closing by a click, hovering does not open it again until the mouse leaves the tab.
     pub suppress_hover: bool,
-    /// Éppen húzzák-e a fület
+    /// Whether the tab is being dragged
     pub dragging: bool,
     pub drag_started: Option<Instant>,
 }
@@ -62,10 +62,10 @@ impl AppState {
         let vault_path = data_dir.join("vault.gsafe");
         let settings = LocalSettings::load(&settings_path, vault_path.exists());
         crate::lang::apply(&settings.language);
-        // Az első indításkor kiválasztott nyelv maradjon meg akkor is, ha a beállításokhoz nem nyúl.
+        // The language chosen at the first start must stay even if the user never touches the settings.
         if !settings_path.exists() {
             if let Err(e) = settings.save(&settings_path) {
-                log::error!("a beállítások mentése sikertelen: {e}");
+                log::error!("saving the settings failed: {e}");
             }
         }
         Self {
@@ -101,12 +101,12 @@ impl AppState {
     pub fn save_settings(&self) {
         let s = self.settings.lock().clone();
         if let Err(e) = s.save(&self.settings_path) {
-            log::error!("a beállítások mentése sikertelen: {e}");
+            log::error!("saving the settings failed: {e}");
         }
     }
 }
 
-/// A feloldott széf mentése lemezre (szinkronjelzés nélkül). Hamis, ha zárolva van.
+/// Saves the unlocked vault to disk (without telling the sync). False if it is locked.
 pub fn write_vault_file(app: &AppHandle) -> Result<bool, String> {
     let st = app.state::<AppState>();
     let _w = st.file_lock.lock();
@@ -121,7 +121,7 @@ pub fn write_vault_file(app: &AppHandle) -> Result<bool, String> {
     Ok(true)
 }
 
-/// A feloldott széf mentése lemezre, és jelzés a szinkronnak és az ablakoknak.
+/// Saves the unlocked vault to disk, and tells the sync and the windows.
 pub fn persist(app: &AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     if !write_vault_file(app)? {
@@ -137,23 +137,23 @@ pub fn lock(app: &AppHandle) {
     let st = app.state::<AppState>();
     let was = st.vault.lock().take().is_some();
     st.import.lock().take();
-    // A vágólapon hagyott titok zároláskor (és kilépéskor) azonnal törlődik.
+    // A secret left on the clipboard is cleared at once when locking (and quitting).
     if let Some(rec) = st.clip.lock().take() {
         if crate::clipboard::clear_if_ours(&rec) {
             let _ = app.emit("clipboard-cleared", ());
         }
     }
-    // Frissítés közben a felület nem vált a feloldó képernyőre: a program pár másodperc múlva
-    // újraindul és magától felold, a villanás csak zavarna. Ha a frissítés mégis elbukik, az
-    // updater küldi el utólag a „locked” eseményt.
+    // During an update the interface does not switch to the unlock screen: the app restarts in a few seconds
+    // and unlocks by itself, the flash would only disturb. If the update fails after all, the
+    // updater sends the "locked" event afterwards.
     if was && !UPDATING.load(Ordering::SeqCst) {
         st.pinned.store(false, Ordering::Relaxed);
         let _ = app.emit("locked", ());
     }
 }
 
-/// A fülön lévő bejegyzések neve és színe titkosítatlanul is mentődik, hogy a zárolt
-/// panel is mutathassa őket (a döntés szerint a nevek nem titkosak; jelszó nincs benne).
+/// The titles and colours of the entries on the tab are saved unencrypted too, so that the locked
+/// panel can show them (by decision the titles are not secret; there is no password in it).
 pub fn write_locked_names(app: &AppHandle) {
     let st = app.state::<AppState>();
     let names: Vec<serde_json::Value> = {
@@ -164,6 +164,6 @@ pub fn write_locked_names(app: &AppHandle) {
     let _ = crate::store::write_atomic(&st.data_dir.join("tab-names.json"), &serde_json::to_vec(&names).unwrap_or_default(), false);
 }
 
-/// Frissítés telepítése közben igaz: a széf ilyenkor zárolódik, de a felület nem mutatja a
-/// feloldó képernyőt és nem kér gyors feloldást, mert a program mindjárt újraindul és magától felold.
+/// True while an update is being installed: the vault gets locked, but the interface does not show the
+/// unlock screen or ask for a quick unlock, because the app is about to restart and unlock by itself.
 pub static UPDATING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

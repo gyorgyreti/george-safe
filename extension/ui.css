@@ -1,4 +1,4 @@
-/* Perecix Safe bővítmény – közös felületi stílus (felugró ablak, mentési sáv, panel) */
+/* Perecix Safe extension: shared interface style (popup, save bar, panel) */
 :root {
   --bg: #ffffff;
   --text: #26282b;
@@ -34,7 +34,7 @@ body {
   font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--text);
 }
-/* Az árnyéknak hagyott hely csak egyszer (a html-en és a body-n is ott volt, ettől görgetősáv lett). */
+/* The room for the shadow only once (it was on both html and body, which gave a scroll bar). */
 body {
   padding: 0 4px 8px 0;
 }
@@ -76,7 +76,7 @@ body {
 .brand img {
   height: 1.094em;
   width: 1.075em;
-  /* a nagybetűk közepére, mint az appban (Logo.svelte) */
+  /* to the middle of the capitals, as in the app (Logo.svelte) */
   transform: translateY(0.18em);
 }
 .brand .app {
@@ -188,7 +188,7 @@ body {
   padding: 0 10px 8px;
 }
 
-/* Fiókválasztó (több illeszkedő fiók) */
+/* Account chooser (several matching accounts) */
 .ask {
   padding: 6px 12px 2px;
   font-weight: 600;

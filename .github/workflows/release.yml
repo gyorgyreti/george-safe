@@ -1,7 +1,7 @@
-# Kiadás: egy „v*” címke feltöltésekor (pl. v0.3.0) aláírt Windows- és macOS-telepítő készül,
-# valamint Android-APK, és GitHub-kiadásként jelenik meg a latest.json-nal együtt. A programba épített frissítő innen
-# tölti le az újabb verziót (aláírás-ellenőrzéssel).
-name: Kiadás
+# Release: when a "v*" tag is pushed (e.g. v0.3.0), signed Windows and macOS installers are made,
+# and an Android APK, and they come out as a GitHub release together with latest.json. The updater built into the app
+# downloads the newer version from here (checking its signature).
+name: Release
 
 on:
   push:
@@ -9,23 +9,23 @@ on:
   workflow_dispatch:
     inputs:
       platform:
-        # Ha az egyik géptípusra várni kell, a másik kiadható előbb; a hiányzó később ugyanahhoz a
-        # kiadáshoz és latest.json-hoz adódik hozzá.
-        description: Melyik asztali rendszerre
+        # If one of the machine types has to be waited for, the other can be released first; the missing one is added later
+        # to the same release and latest.json.
+        description: Which desktop system
         type: choice
-        options: [mind, windows-latest, macos-15-intel]
-        default: mind
+        options: [all, windows-latest, macos-15-intel]
+        default: all
 
 permissions:
   contents: write
 
-# A macOS-változat inteles gépen épül mindkét géptípusra: az Apple Silicon-os gépekre gyakran órákat kell várni.
+# The macOS version is built on an Intel machine for both processor types: Apple silicon machines often take hours to come.
 jobs:
   release:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON((inputs.platform || 'mind') == 'mind' && '["windows-latest","macos-15-intel"]' || format('["{0}"]', inputs.platform)) }}
+        platform: ${{ fromJSON((inputs.platform || 'all') == 'all' && '["windows-latest","macos-15-intel"]' || format('["{0}"]', inputs.platform)) }}
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
@@ -42,10 +42,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: A mag tesztjei
+      - name: Core tests
         run: cargo test -p vault-core
 
-      - name: Felület csomagjai
+      - name: Interface packages
         working-directory: app
         run: npm ci
 
@@ -59,12 +59,12 @@ jobs:
           projectPath: app
           tagName: v__VERSION__
           releaseName: Perecix Safe __VERSION__
-          releaseBody: "A program korábbi neve George Safe volt. Telepítés: Windowson a *_x64-setup.exe, macOS-en a *.dmg (Apple Siliconra és Intelre is), Androidon a perecix-safe-*.apk (a george-safe-*.apk ugyanaz, a régi változatok frissítéséhez). A már telepített program magától felajánlja a frissítést.\n\nInstall: on Windows the *_x64-setup.exe, on macOS the *.dmg (Apple Silicon and Intel), on Android the perecix-safe-*.apk. An installed app offers the update by itself. The app is available in English and Hungarian."
+          releaseBody: "Install: on Windows the *_x64-setup.exe, on macOS the *.dmg (Apple silicon and Intel), on Android the perecix-safe-*.apk (the george-safe-*.apk is the same, for updating old versions: the app used to be called George Safe). An installed app offers the update by itself. The app is available in English and Hungarian.\n\nTelepítés: Windowson a *_x64-setup.exe, macOS-en a *.dmg (Apple Siliconra és Intelre is), Androidon a perecix-safe-*.apk (a george-safe-*.apk ugyanaz, a régi változatok frissítéséhez: a program korábbi neve George Safe volt). A már telepített program magától felajánlja a frissítést."
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.platform == 'macos-15-intel' && '--target universal-apple-darwin --bundles app,dmg' || '--bundles nsis' }}
 
-  # Android: az APK a kész kiadáshoz kerül (a Windows-feladat hozza létre a kiadást).
+  # Android: the APK goes to the finished release (the Windows job creates the release).
   android:
     needs: release
     if: ${{ !cancelled() && inputs.platform != 'macos-15-intel' }}
@@ -81,7 +81,7 @@ jobs:
         with:
           name: perecix-safe-android
           path: out
-      - name: Feltöltés a kiadáshoz
+      - name: Upload to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

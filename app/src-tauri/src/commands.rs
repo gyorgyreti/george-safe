@@ -1,5 +1,5 @@
-//! A webes felület által hívható parancsok. A jelszavak csak mutatáskor, másoláskor
-//! vagy szerkesztéskor kerülnek át a felülethez; a listák soha nem tartalmazzák őket.
+//! The commands the web interface can call. Passwords go over to the interface only when shown,
+//! copied or edited; the lists never contain them.
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -54,7 +54,7 @@ fn after_unlock(app: &AppHandle) {
         match g.as_mut() {
             Some(v) => {
                 v.data.housekeeping(vault_core::now_ms());
-                // A 0.1-es változat kukájában maradt elemek: a kuka megszűnt, ezek véglegesen törlődnek.
+                // What is left in version 0.1's trash: the trash is gone, these are deleted permanently.
                 let ids: Vec<String> = v.data.entries.iter().filter(|e| e.in_trash()).map(|e| e.id.clone()).collect();
                 for id in &ids {
                     v.data.purge(id);
@@ -83,7 +83,7 @@ pub async fn create_vault(app: AppHandle, password: String) -> Res<()> {
     }
     let v = tauri::async_runtime::spawn_blocking(move || Vault::create(&password, KdfParams::desktop())).await.map_err(err)?.map_err(err)?;
     {
-        // Közben a szinkron letölthetett egy meglévő széfet: azt nem írjuk felül.
+        // Syncing may have downloaded an existing vault meanwhile: we do not overwrite that.
         let _w = st.file_lock.lock();
         if st.vault_path.exists() {
             let _ = app.emit("vault-available", ());
@@ -113,8 +113,8 @@ pub async fn unlock(app: AppHandle, password: String) -> Res<()> {
     Ok(())
 }
 
-/// Mesterjelszavas feloldás után a gyors feloldás időzítője újraindul; ha a tárolt kulcs elavult
-/// (a mesterjelszó egy másik gépen megváltozott), a gyors feloldás kikapcsol, és szólunk.
+/// After unlocking with the master password the timer of quick unlock starts again; if the stored key is out
+/// of date (the master password was changed on another computer), quick unlock turns off, and we say so.
 pub(crate) fn quick_password_used(app: &AppHandle, v: &Vault) {
     let st = app.state::<AppState>();
     if crate::biometric::password_used(&st.data_dir, &v.export_key(), v.data.shared.quick_unlock_days) {
@@ -123,7 +123,7 @@ pub(crate) fn quick_password_used(app: &AppHandle, v: &Vault) {
     }
 }
 
-/// Indításkor: ha a frissítés előtt eltettük a széfkulcsot, azzal oldjuk fel (mesterjelszó nélkül).
+/// At start: if we put the vault key away before the update, we unlock with it (without the master password).
 pub(crate) fn resume_after_update(app: &AppHandle) -> bool {
     let st = app.state::<AppState>();
     let Ok(bytes) = std::fs::read(&st.vault_path) else {
@@ -139,7 +139,7 @@ pub(crate) fn resume_after_update(app: &AppHandle) -> bool {
             true
         }
         Err(e) => {
-            log::warn!("feloldás frissítés után sikertelen: {e}");
+            log::warn!("unlocking after the update failed: {e}");
             false
         }
     }
@@ -147,12 +147,12 @@ pub(crate) fn resume_after_update(app: &AppHandle) -> bool {
 
 #[derive(Serialize)]
 pub struct QuickStatus {
-    /// Van-e a gépen Windows Hello / Touch ID
+    /// Whether the computer has Windows Hello / Touch ID
     pub available: bool,
     pub enabled: bool,
     /// „Windows Hello” | „Touch ID”
     pub method: &'static str,
-    /// Ha be van kapcsolva, de most nem használható: miért (pl. lejárt a napok száma)
+    /// If it is turned on but can't be used now: why (e.g. the number of days has passed)
     pub blocked: Option<String>,
 }
 
@@ -173,7 +173,7 @@ pub async fn quick_status(app: AppHandle) -> QuickStatus {
     }
 }
 
-/// Bekapcsolás: a mesterjelszó újbóli megadása után a széfkulcs a rendszer védelme alá kerül.
+/// Turning on: after the master password is entered again, the vault key goes under the system's protection.
 #[tauri::command]
 pub async fn quick_enable(app: AppHandle, password: String) -> Res<()> {
     let st = app.state::<AppState>();
@@ -192,7 +192,7 @@ pub fn quick_disable(st: State<AppState>) {
     crate::biometric::disable(&st.data_dir);
 }
 
-/// Feloldás Windows Hellóval / Touch ID-val.
+/// Unlocking with Windows Hello / Touch ID.
 #[tauri::command]
 pub async fn unlock_quick(app: AppHandle) -> Res<()> {
     let st = app.state::<AppState>();
@@ -265,7 +265,7 @@ pub fn activity(st: State<AppState>) {
 }
 
 // ---------------------------------------------------------------------------
-// Bejegyzések
+// Entries
 // ---------------------------------------------------------------------------
 
 #[derive(Serialize)]
@@ -283,9 +283,9 @@ pub struct Summary {
     pub modified: i64,
     pub deleted: i64,
     pub last_used: i64,
-    /// „keys”: kulcsok; üres: jelszó
+    /// "keys": keys; empty: password
     pub kind: String,
-    /// A kulcsok neve (érték nélkül), csak a kulcsok típusnál
+    /// The names of the keys (without values), only for the keys type
     pub key_names: Vec<String>,
 }
 
@@ -316,7 +316,7 @@ pub(crate) fn with_vault<T>(st: &AppState, f: impl FnOnce(&mut Vault) -> Res<T>)
     f(v)
 }
 
-/// view: all | keys | favorites | tab | trash | tag:<név>
+/// view: all | keys | favorites | tab | trash | tag:<name>
 #[tauri::command]
 pub fn list_entries(st: State<AppState>, view: String, query: String) -> Res<Vec<Summary>> {
     with_vault(&st, |v| {
@@ -377,9 +377,9 @@ pub struct DetailField {
     pub name: String,
     pub value: String,
     pub hidden: bool,
-    /// Fájlnál az eredeti neve, különben üres
+    /// For a file its original name, otherwise empty
     pub file: String,
-    /// Fájlnál a mérete bájtban
+    /// For a file its size in bytes
     pub size: usize,
 }
 
@@ -416,7 +416,7 @@ pub struct Detail {
     pub favorite: bool,
     pub on_tab: bool,
     pub color: String,
-    /// A rejtett mezők értéke üres; a reveal_field adja vissza.
+    /// The value of a hidden field is empty; reveal_field returns it.
     pub custom_fields: Vec<DetailField>,
     pub field_history: Vec<DetailFieldHistory>,
     pub expires: String,
@@ -459,7 +459,7 @@ pub fn get_entry(st: State<AppState>, id: String) -> Res<Detail> {
     })
 }
 
-/// A szerkesztőűrlaphoz: a teljes bejegyzés (jelszóval, előzmények nélkül).
+/// For the editing form: the whole entry (with the password, without the history).
 #[tauri::command]
 pub fn get_entry_for_edit(st: State<AppState>, id: String) -> Res<Entry> {
     with_vault(&st, |v| {
@@ -479,7 +479,7 @@ pub fn reveal(st: State<AppState>, id: String, field: String) -> Res<String> {
     })
 }
 
-/// Egy egyedi mező vagy kulcselőzmény neve és tárolt értéke.
+/// The name and stored value of a custom field or key history item.
 fn stored_field<'a>(e: &'a Entry, field: &str) -> Res<(&'a str, &'a str)> {
     let bad = || tr!("hibás mező", "invalid field").to_string();
     let (list, i) = field.split_once(':').ok_or_else(bad)?;
@@ -523,7 +523,7 @@ pub fn save_entry(app: AppHandle, input: SaveInput) -> Res<String> {
             totp::parse(&e.totp).map_err(err)?;
         }
         {
-            // Az URL-ek és a hozzájuk tartozó egyezési módok együtt maradnak.
+            // The URLs and their match modes stay together.
             let modes = std::mem::take(&mut e.url_modes);
             let pairs: Vec<(String, String)> = e.urls.iter().enumerate().map(|(i, u)| (u.trim().to_string(), modes.get(i).cloned().unwrap_or_default())).filter(|(u, _)| !u.is_empty()).collect();
             e.urls = pairs.iter().map(|(u, _)| u.clone()).collect();
@@ -538,7 +538,7 @@ pub fn save_entry(app: AppHandle, input: SaveInput) -> Res<String> {
             t.dedup();
             t
         };
-        // A típus létrehozás után nem változik.
+        // The type does not change after creation.
         e.kind = match v.data.get(&e.id) {
             Some(old) => old.kind.clone(),
             None if e.is_keys() => keys::KIND.into(),
@@ -550,7 +550,7 @@ pub fn save_entry(app: AppHandle, input: SaveInput) -> Res<String> {
             e.autofill = false;
             e.autologin = false;
         }
-        // Az előzményeket és a meglévő metaadatokat a mag kezeli; a felülettől jöttet nem bízzuk rá.
+        // The core handles the history and the existing metadata; we do not trust it with what comes from the interface.
         if let Some(old) = v.data.get(&e.id) {
             e.history = old.history.clone();
             e.field_history = old.field_history.clone();
@@ -589,7 +589,7 @@ pub fn set_flag(app: AppHandle, id: String, flag: String, value: bool) -> Res<()
         let mut e = v.data.get(&id).cloned().ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
         match flag.as_str() {
             "favorite" => e.favorite = value,
-            // A fülön jelszót lehet másolni, a kulcsoknak ott nincs mit mutatniuk.
+            // On the tab a password can be copied; keys have nothing to show there.
             "on_tab" if e.is_keys() && value => return Err(tr!("A kulcsok nem tehetők a fülre.", "Keys can't be shown on the tab.").into()),
             "on_tab" => e.on_tab = value,
             _ => return Err(tr!("Ismeretlen jelző.", "Unknown flag.").into()),
@@ -650,7 +650,7 @@ pub fn set_tab_order(app: AppHandle, ids: Vec<String>) -> Res<()> {
     persist(&app)
 }
 
-/// Másolás a vágólapra. field: password | username | totp | url | custom:<i> | history:<i> | fhistory:<i>
+/// Copies to the clipboard. field: password | username | totp | url | custom:<i> | history:<i> | fhistory:<i>
 #[tauri::command]
 pub fn copy(app: AppHandle, id: String, field: String) -> Res<u32> {
     let st = app.state::<AppState>();
@@ -671,7 +671,7 @@ pub fn copy(app: AppHandle, id: String, field: String) -> Res<u32> {
     if rec.is_some() {
         *st.clip.lock() = rec;
     }
-    // A „legutóbb használt” sorrendhez csendben mentünk (feltöltés nélkül; a következő változással megy fel).
+    // For the "last used" order we save silently (without uploading; it goes up with the next change).
     let _ = crate::state::write_vault_file(&app);
     Ok(if secret { secs } else { 0 })
 }
@@ -715,7 +715,7 @@ pub fn open_url(app: AppHandle, st: State<AppState>, id: String) -> Res<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Generátor, ellenőrzés
+// Generator, check
 // ---------------------------------------------------------------------------
 
 #[derive(Serialize)]
@@ -770,7 +770,7 @@ pub struct Breach {
     pub count: u64,
 }
 
-/// Have I Been Pwned: csak a jelszó SHA-1 hash-ének első 5 karaktere megy ki.
+/// Have I Been Pwned: only the first 5 characters of the password's SHA-1 hash go out.
 #[tauri::command]
 pub async fn check_breaches(app: AppHandle) -> Res<Vec<Breach>> {
     let st = app.state::<AppState>();
@@ -809,10 +809,10 @@ pub async fn check_breaches(app: AppHandle) -> Res<Vec<Breach>> {
 }
 
 // ---------------------------------------------------------------------------
-// Beállítások, mesterjelszó, helyreállító kulcs, export
+// Settings, master password, recovery key, export
 // ---------------------------------------------------------------------------
 
-/// A felület nyelve („hu” vagy „en”); az ablakok betöltéskor kérdezik le.
+/// The interface's language ("hu" or "en"); the windows ask for it when they load.
 #[tauri::command]
 pub fn language(st: State<AppState>, browser: String) -> &'static str {
     crate::lang::set_browser_locale(&browser);
@@ -838,7 +838,7 @@ pub fn set_settings(app: AppHandle, settings: LocalSettings) -> Res<()> {
     }
     {
         let mut s = st.settings.lock();
-        // A Google-fiók adatait nem a felület írja.
+        // The Google account's data is not written by the interface.
         let (email, sync) = (s.google_email.clone(), s.sync_enabled);
         *s = new.clone();
         s.google_email = email;
@@ -912,7 +912,7 @@ pub async fn change_password(app: AppHandle, old: String, new: String) -> Res<bo
         let v = g.as_ref().ok_or(tr!("A széf zárolva van.", "The vault is locked."))?;
         (v.header().clone(), v.kdf_for_change())
     };
-    // A lassú kulcsszármaztatás zár nélkül fut; a széf közben használható marad.
+    // The slow key derivation runs without a lock; the vault can be used meanwhile.
     let (old_key, kek) = tauri::async_runtime::spawn_blocking(move || {
         let k = vault_core::check_password(&header, &old).map_err(|_| tr!("A jelenlegi mesterjelszó hibás.", "The current master password is wrong.").to_string())?;
         let kek = vault_core::derive_password_kek(&new, &kdf).map_err(err)?;
@@ -932,7 +932,7 @@ pub async fn change_password(app: AppHandle, old: String, new: String) -> Res<bo
         had
     };
     persist(&app)?;
-    // A régi kulccsal burkolt előző változatot nem hagyjuk a lemezen.
+    // We do not leave the previous version, wrapped with the old key, on the disk.
     let _ = std::fs::remove_file(crate::store::backup_path(&st.vault_path));
     Ok(had_recovery)
 }
@@ -956,15 +956,15 @@ pub fn remove_recovery_key(app: AppHandle) -> Res<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Kiválasztott fájlok olvasása és írása. Androidon a párbeszédablak nem elérési utat,
-// hanem content:// címet ad, ezt a fájl-bővítmény tudja megnyitni.
+// Reading and writing chosen files. On Android the dialog gives not a path
+// but a content:// address, which the file plugin can open.
 // ---------------------------------------------------------------------------
 
 fn picked_name(p: &tauri_plugin_dialog::FilePath) -> String {
     use tauri_plugin_dialog::FilePath;
     match p {
         FilePath::Path(path) => path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
-        // A content:// cím nem árulja el a fájl nevét.
+        // The content:// address does not tell the file's name.
         FilePath::Url(_) => tr!("kiválasztott fájl", "selected file").into(),
     }
 }
@@ -1000,7 +1000,7 @@ fn write_picked(app: &AppHandle, p: tauri_plugin_dialog::FilePath, bytes: &[u8])
     }
 }
 
-/// kind: backup (titkosított másolat) | csv (titkosítatlan!). A célfájlt a Rust oldali párbeszédablak kéri be.
+/// kind: backup (encrypted copy) | csv (unencrypted!). The target file is asked for by the dialog on the Rust side.
 #[tauri::command]
 pub async fn export(app: AppHandle, kind: String) -> Res<bool> {
     use tauri_plugin_dialog::DialogExt;
@@ -1027,7 +1027,7 @@ pub async fn export(app: AppHandle, kind: String) -> Res<bool> {
     Ok(true)
 }
 
-/// Fájl a kulcsok közé (Rust oldali párbeszédablak). A tárolt alakját adja vissza, mentés nélkül.
+/// A file into the keys (dialog on the Rust side). Returns its stored form, without saving.
 #[tauri::command]
 pub async fn key_file_pick(app: AppHandle) -> Res<Option<String>> {
     use tauri_plugin_dialog::DialogExt;
@@ -1040,7 +1040,7 @@ pub async fn key_file_pick(app: AppHandle) -> Res<Option<String>> {
     Ok(Some(keys::encode_file(&picked_name(&path), &bytes)))
 }
 
-/// Egy kulcs vagy régi értéke fájlba, titkosítatlanul. field: custom:<i> | fhistory:<i>
+/// A key or its old value into a file, unencrypted. field: custom:<i> | fhistory:<i>
 #[tauri::command]
 pub async fn key_file_save(app: AppHandle, id: String, field: String) -> Res<bool> {
     use tauri_plugin_dialog::DialogExt;
@@ -1057,7 +1057,7 @@ pub async fn key_file_save(app: AppHandle, id: String, field: String) -> Res<boo
         _ => None,
     };
     write_picked(&app, path, &file.bytes)?;
-    // A titkos kulcsot más felhasználó ne olvashassa (az ssh is ezt várja el).
+    // Other users must not be able to read the secret key (ssh expects this too).
     #[cfg(unix)]
     if let Some(p) = target {
         use std::os::unix::fs::PermissionsExt;
@@ -1067,7 +1067,7 @@ pub async fn key_file_save(app: AppHandle, id: String, field: String) -> Res<boo
 }
 
 // ---------------------------------------------------------------------------
-// Import más jelszókezelőkből
+// Import from other password managers
 // ---------------------------------------------------------------------------
 
 #[derive(Serialize)]
@@ -1077,7 +1077,7 @@ pub struct ImportFile {
     pub kind: vault_core::importer::Kind,
 }
 
-/// A forrásfájl kiválasztása (Rust oldali párbeszédablak). None, ha a felhasználó mégsem választott.
+/// Chooses the source file (dialog on the Rust side). None if the user chose none after all.
 #[tauri::command]
 pub async fn import_pick(app: AppHandle) -> Res<Option<ImportFile>> {
     use tauri_plugin_dialog::DialogExt;
@@ -1097,7 +1097,7 @@ pub async fn import_pick(app: AppHandle) -> Res<Option<ImportFile>> {
     Ok(Some(ImportFile { name, kind }))
 }
 
-/// A kiválasztott fájl beolvasása és az előnézet (mennyi új, mennyi van már meg).
+/// Reads the chosen file and gives the preview (how many are new, how many already exist).
 #[tauri::command]
 pub async fn import_preview(app: AppHandle, password: Option<String>) -> Res<vault_core::importer::Plan> {
     let st = app.state::<AppState>();
@@ -1107,7 +1107,7 @@ pub async fn import_preview(app: AppHandle, password: Option<String>) -> Res<vau
         job.bytes.clone()
     };
     let password = password.map(zeroize::Zeroizing::new);
-    // A KDBX kulcsszármaztatása másodpercekig is tarthat: ne a felület szálán fusson.
+    // The key derivation of a KDBX can take seconds: it should not run on the interface's thread.
     let parsed = tauri::async_runtime::spawn_blocking(move || vault_core::importer::parse(&bytes, password.as_deref().map(String::as_str)))
         .await
         .map_err(err)?
@@ -1119,7 +1119,7 @@ pub async fn import_preview(app: AppHandle, password: Option<String>) -> Res<vau
     Ok(plan)
 }
 
-/// Az előnézetben mutatott új bejegyzések felvétele a széfbe. Visszaadja a felvettek számát.
+/// Adds the new entries shown in the preview to the vault. Returns how many were added.
 #[tauri::command]
 pub fn import_commit(app: AppHandle) -> Res<usize> {
     let st = app.state::<AppState>();
@@ -1136,10 +1136,10 @@ pub fn import_cancel(st: State<AppState>) {
 }
 
 // ---------------------------------------------------------------------------
-// Ablakok
+// Windows
 // ---------------------------------------------------------------------------
 
-// Aszinkron, mert ablakot hozhat létre (szinkron parancsból ez Windowson holtpontot okozhat).
+// Asynchronous, because it may create a window (from a synchronous command this can deadlock on Windows).
 #[tauri::command]
 pub async fn open_editor(app: AppHandle, route: Option<String>) {
     windows::hide_panel(&app);
@@ -1193,7 +1193,7 @@ pub fn quit(app: AppHandle) {
 }
 
 // ---------------------------------------------------------------------------
-// Szinkron
+// Sync
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
@@ -1245,7 +1245,7 @@ pub async fn sync_adopt_password(app: AppHandle, password: String) -> Res<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Frissítés
+// Update
 // ---------------------------------------------------------------------------
 
 #[tauri::command]

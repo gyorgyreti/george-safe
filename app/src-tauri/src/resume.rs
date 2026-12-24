@@ -1,16 +1,16 @@
-//! Feloldott állapot átvitele a frissítés utáni újraindításon, hogy ne kelljen újra mesterjelszó.
+//! Carries the unlocked state over the restart after an update, so that the master password is not needed again.
 //!
-//! A telepítés előtt a széfkulcs a rendszer kulcstárába kerül (Windowson a Hitelesítőadat-kezelő,
-//! DPAPI-val a felhasználóhoz kötve; macOS-en a kulcskarika), legfeljebb 5 percig érvényesen.
-//! Az új verzió indításkor kiolvassa és azonnal törli; ha lejárt vagy nem ehhez a széfhez tartozik,
-//! eldobja, és a szokásos módon kell feloldani.
+//! Before the install the vault key goes into the system's keychain (on Windows the Credential Manager,
+//! bound to the user with DPAPI; on macOS the keychain), valid for 5 minutes at most.
+//! The new version reads it at start and deletes it at once; if it has expired or belongs to another vault,
+//! it throws it away, and unlocking goes the usual way.
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-/// A program régi neve, és az is marad: a frissítés előtti (régi) változat ezen a néven adja át a kulcsot.
+/// The app's old name, and it stays so: the (old) version before the update hands over the key under this name.
 const SERVICE: &str = "George Safe frissítés";
 const USER: &str = "resume";
 const VALID_MS: i64 = 5 * 60 * 1000;
@@ -40,7 +40,7 @@ pub fn clear() {
     }
 }
 
-/// A tárolt kulcs kiolvasása és törlése. Csak érvényes, ehhez a széfhez tartozó kulcsot ad vissza.
+/// Reads and deletes the stored key. Returns only a valid key that belongs to this vault.
 pub fn take(vault_id: &str) -> Option<Zeroizing<Vec<u8>>> {
     let e = entry()?;
     let raw = Zeroizing::new(e.get_password().ok()?);
