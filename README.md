@@ -50,7 +50,8 @@ hand.
 4. **Floating bubble:** Settings › General › the floating padlock above other apps. Once allowed, the padlock is shown
    while Perecix Safe is in the background. A tap brings up the entries put on the tab; after copying a password you get
    back to the previous app. Drag it to move it, press it long to turn it off.
-5. **Fingerprint unlock:** Settings › Security › Quick unlock.
+5. **Fingerprint unlock:** the app offers it after you have typed the master password; later Settings › Security › Quick
+   unlock.
 6. The app tells you about a new version; after "Download" the new APK installs over the old one, and the data is kept.
 
 ## Language
