@@ -134,6 +134,12 @@ pub fn persist(app: &AppHandle) -> Result<(), String> {
 }
 
 pub fn lock(app: &AppHandle) {
+    lock_as(app, false);
+}
+
+/// `auto`: the app locks by itself (idle time, screen lock, sleep), not at the user's request. The interface needs it to
+/// know when it may offer quick unlock by itself.
+pub fn lock_as(app: &AppHandle, auto: bool) {
     let st = app.state::<AppState>();
     let was = st.vault.lock().take().is_some();
     st.import.lock().take();
@@ -148,7 +154,7 @@ pub fn lock(app: &AppHandle) {
     // updater sends the "locked" event afterwards.
     if was && !UPDATING.load(Ordering::SeqCst) {
         st.pinned.store(false, Ordering::Relaxed);
-        let _ = app.emit("locked", ());
+        let _ = app.emit("locked", serde_json::json!({ "auto": auto }));
     }
 }
 

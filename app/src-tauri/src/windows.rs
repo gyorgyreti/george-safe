@@ -116,9 +116,13 @@ pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
 
 pub fn open_editor(app: &AppHandle, route: Option<&str>) {
     if let Some(w) = app.get_webview_window(EDITOR) {
+        let was_closed = !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false);
         let _ = w.unminimize();
         let _ = w.show();
         to_front(&w);
+        if was_closed {
+            let _ = w.emit("editor-opened", ());
+        }
         if let Some(r) = route {
             let _ = w.emit("navigate", r.to_string());
         }
