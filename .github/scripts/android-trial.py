@@ -344,8 +344,11 @@ def allow_padlock():
     find("^The floating padlock brings up")
     shot("padlock-offer")
     tap("^Allow$")
+    tap("^Perecix Safe$")  # Android opens the list of all apps
     tap("(?i)^Allow display over other apps$")
     shot("permission")
+    sh("input keyevent BACK")
+    time.sleep(1)
     sh("input keyevent BACK")
     wait("the padlock is allowed, the question is gone", lambda: in_front() and visible("^Menu$") and not visible("^The floating padlock brings up"))
     assert not padlock(), "the padlock is above Safe itself"

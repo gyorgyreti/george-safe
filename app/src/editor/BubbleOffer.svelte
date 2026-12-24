@@ -39,7 +39,7 @@
       {#if refused}
         {tr('Még nincs engedélyezve. Ha a telefon nem hagyja bekapcsolni: Beállítások › Alkalmazások › Perecix Safe › ⋮ › Korlátozott beállítások engedélyezése, majd próbáld újra.', 'It is not allowed yet. If the phone does not let you turn it on: Settings › Apps › Perecix Safe › ⋮ › Allow restricted settings, then try again.')}
       {:else}
-        {tr('A lebegő lakat bármelyik alkalmazás fölött előhozza a fülre tett jelszavaidat. Ezt a telefonon engedélyezned kell.', 'The floating padlock brings up the passwords on the tab above any app. Your phone needs your permission for this.')}
+        {tr('A lebegő lakat bármelyik alkalmazás fölött előhozza a fülre tett jelszavaidat. Engedélyezd a telefon listájában: válaszd a Perecix Safe-et, és kapcsold be.', 'The floating padlock brings up the passwords on the tab above any app. Allow it in the phone\'s list: choose Perecix Safe and turn it on.')}
       {/if}
     </span>
     <div class="btns">
