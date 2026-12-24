@@ -5,7 +5,8 @@
   import Icon from '../lib/Icon.svelte';
   import Logo from '../lib/Logo.svelte';
 
-  let { status, onDone }: { status: Status; onDone: () => void } = $props();
+  // offer: may the Hello / Touch ID / fingerprint prompt come up by itself when this screen appears?
+  let { status, offer, onDone }: { status: Status; offer: boolean; onDone: () => void } = $props();
 
   let pw = $state('');
   let error = $state('');
@@ -21,9 +22,15 @@
   onMount(async () => {
     input?.focus();
     quick = await api.quickStatus().catch(() => null);
-    // When the window opens, it offers the Hello / Touch ID unlock once by itself.
-    if (quick?.enabled && !quick.blocked) unlockQuick();
+    if (offer && quick?.enabled && !quick.blocked) unlockQuick();
   });
+
+  /** The window was opened again while locked: offers quick unlock once. */
+  export async function offerQuick() {
+    if (busy || recovery) return;
+    quick = await api.quickStatus().catch(() => null);
+    if (quick?.enabled && !quick.blocked) unlockQuick();
+  }
 
   async function unlockQuick() {
     if (busy) return;

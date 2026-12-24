@@ -285,6 +285,14 @@ mod platform {
         }
     }
 
+    /// The reason goes into macOS's own sentence ("Perecix Safe is trying to …"), so it is in the system's language.
+    fn reason(hu: &'static str, en: &'static str) -> &'static str {
+        match crate::lang::system() {
+            vault_core::lang::Lang::Hu => hu,
+            vault_core::lang::Lang::En => en,
+        }
+    }
+
     /// Touch ID confirmation (or the Mac's password if there is no Touch ID); blocks until the user answers.
     fn confirm(reason: &str) -> Result<(), String> {
         let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
@@ -315,12 +323,12 @@ mod platform {
     }
 
     pub fn store(f: &mut QuickUnlockFile, key: &[u8]) -> Result<(), String> {
-        confirm(tr!("bekapcsolja a gyors feloldást", "turn on quick unlock"))?;
+        confirm(reason("bekapcsolja a gyors feloldást", "turn on quick unlock"))?;
         entry(SERVICE, &f.vault_id)?.set_password(&STANDARD.encode(key)).map_err(|e| trf!("A kulcskarika nem írható: {e}", "Can't write to the keychain: {e}"))
     }
 
     pub fn load(f: &QuickUnlockFile) -> Result<Zeroizing<Vec<u8>>, String> {
-        confirm(tr!("feloldja a széfet", "unlock the vault"))?;
+        confirm(reason("feloldja a széfet", "unlock the vault"))?;
         let s = crate::keystore::read_renamed(&entry(SERVICE, &f.vault_id)?, &entry(OLD_SERVICE, &f.vault_id)?)
             .ok_or_else(|| tr!("A kulcs nincs a kulcskarikában: kapcsold be újra a gyors feloldást.", "The key is not in the keychain. Turn quick unlock on again.").to_string())?;
         STANDARD.decode(s.as_bytes()).map(Zeroizing::new).map_err(|e| e.to_string())

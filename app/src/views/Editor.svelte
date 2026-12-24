@@ -12,6 +12,28 @@
   let status = $state<Status | null>(null);
   let nav = $state(route);
 
+  // Quick unlock comes up by itself only when the window is opened, never because the vault was locked: a prompt
+  // right after locking would unlock it again. After a lock it is offered once, when the window is next opened.
+  let offer = $state(true);
+  let offerWhenOpened = false;
+  let shownAt = 0;
+  let unlockView = $state<{ offerQuick: () => void }>();
+
+  function onLocked(p: { auto: boolean } | null) {
+    // Android stops the app in the background, so an automatic lock that is due comes only just after the app is opened again.
+    offer = isMobile && !!p?.auto && document.visibilityState === 'visible' && Date.now() - shownAt < 3000;
+    offerWhenOpened = !offer;
+    refresh();
+  }
+
+  function onOpened() {
+    shownAt = Date.now();
+    if (!offerWhenOpened) return;
+    offerWhenOpened = false;
+    if (unlockView) unlockView.offerQuick();
+    else offer = true;
+  }
+
   async function refresh() {
     status = await api.status();
     const s = await api.getSettings();
@@ -38,7 +60,8 @@
   onMount(() => {
     refresh();
     const subs = [
-      on('locked', refresh),
+      on('locked', onLocked),
+      on('editor-opened', onOpened),
       on('unlocked', refresh),
       on('vault-available', refresh),
       on('settings-changed', refresh),
@@ -48,8 +71,11 @@
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onScheme = () => refresh();
     mq.addEventListener('change', onScheme);
+    const onVisible = () => isMobile && document.visibilityState === 'visible' && onOpened();
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       mq.removeEventListener('change', onScheme);
+      document.removeEventListener('visibilitychange', onVisible);
       subs.forEach((p) => p.then((u) => u()));
     };
   });
@@ -62,7 +88,7 @@
 {:else if !status.exists}
   <Setup {status} onDone={refresh} />
 {:else if !status.unlocked}
-  <Unlock {status} onDone={refresh} />
+  <Unlock bind:this={unlockView} {status} {offer} onDone={refresh} />
 {:else}
   <Main {status} bind:route={nav} />
 {/if}

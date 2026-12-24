@@ -169,7 +169,7 @@ fn spawn_guard(app: AppHandle) {
             }
             if let Some(r) = reason {
                 log::info!("automatic lock: {r}");
-                state::lock(&app);
+                state::lock_as(&app, true);
             }
         }
     });

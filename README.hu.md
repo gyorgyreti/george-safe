@@ -96,7 +96,8 @@ kihagyja. A mappák és csoportok címkék lesznek; az importált bejegyzések n
 gépenként bekapcsolva. Windowson a széfkulcsot a Windows Hello TPM-ben tartott kulcsával aláírt kihívásból
 származtatott kulcs zárja le; macOS-en a kulcskarikában van, és csak Touch ID után olvassa ki a program.
 A mesterjelszót így is kéri a beállított időnként (alapból 14 naponta); ha a mesterjelszó megváltozik,
-a gyors feloldást újra be kell kapcsolni.
+a gyors feloldást újra be kell kapcsolni. A kérés magától az ablak megnyitásakor jön elő; zárolás után a széf zárva
+marad, amíg te nem kéred a feloldást, vagy újra meg nem nyitod az ablakot.
 
 **Chrome-bővítmény** (Beállítások › Böngésző): a megadott oldalakon kitölti a belépőmezőket, kérésre be is
 lép, és felajánlja az új vagy megváltozott jelszavak mentését. Saját adatot nem tárol, mindent a futó apptól

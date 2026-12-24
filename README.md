@@ -96,7 +96,8 @@ imported entries do not go on the tab.
 each computer. On Windows the vault key is sealed with a key derived from a challenge signed with Windows Hello's key held
 in the TPM; on macOS it is in the keychain, and the app reads it only after Touch ID. The master password is still asked
 for at the interval set (every 14 days by default); if the master password changes, quick unlock has to be turned on
-again.
+again. The prompt comes up by itself when the window is opened; after locking, the vault stays locked until you ask for
+it or open the window again.
 
 **Chrome extension** (Settings › Browser): fills in the sign-in fields on the given pages, signs in too if asked, and
 offers to save new or changed passwords. It stores no data of its own, it asks the running app for everything (over
