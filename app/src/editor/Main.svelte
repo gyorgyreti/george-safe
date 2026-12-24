@@ -2,6 +2,7 @@
   import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, on, fmtAgo, isMobile, type Status, type Counts } from '../lib/api';
+  import { onBack } from '../lib/back';
   import Icon from '../lib/Icon.svelte';
   import Logo from '../lib/Logo.svelte';
   import EntryList from './EntryList.svelte';
@@ -34,30 +35,25 @@
   });
   function back() {
     if (editing) editing = null;
-    else selected = null;
+    else {
+      selected = null;
+      if (fromAudit) route = 'audit';
+      fromAudit = false;
+    }
     newUrl = '';
   }
-  // Android's back button: closes the drawer first, then the details.
-  onMount(() => {
-    if (!isMobile) return;
-    history.replaceState({ gs: 'root' }, '');
-    history.pushState({ gs: 'in' }, '');
-    const f = () => {
-      if (drawer) drawer = false;
-      else if (editing || selected) back();
-      else if (route && route !== 'all') go('all');
-      else {
-        history.back();
-        return;
-      }
-      history.pushState({ gs: 'in' }, '');
-    };
-    addEventListener('popstate', f);
-    return () => removeEventListener('popstate', f);
+  // The phone's Back: one step at a time, to the list of all items.
+  onBack(() => {
+    if (drawer) drawer = false;
+    else if (isList && (editing || selected)) back();
+    else if (route && route !== 'all') go('all');
+    else return false;
+    return true;
   });
 
   let counts = $state<Counts | null>(null);
   let selected = $state<string | null>(null);
+  let fromAudit = false; // the open entry was opened from the security check, so Back leads there
   let editing = $state<string | null>(null); // entry identifier or 'new'
   let listKey = $state(0);
   // From the browser extension: "new:<address>" a new entry for the page, "entry:<id>" an entry.
@@ -112,6 +108,7 @@
 
   function go(r: string) {
     drawer = false;
+    fromAudit = false;
     route = r;
     editing = null;
     if (!isListRoute(r)) selected = null;
@@ -124,6 +121,7 @@
     route = route && isListRoute(route) ? route : 'all';
     selected = id;
     editing = null;
+    fromAudit = false;
   }
 
   onMount(() => {
@@ -243,7 +241,7 @@
       {/if}
     </main>
   {:else if route === 'audit'}
-    <main class="page"><Audit onOpen={openEntry} /></main>
+    <main class="page"><Audit onOpen={(id) => (openEntry(id), (fromAudit = true))} /></main>
   {:else if route === 'generator'}
     <main class="page"><GeneratorPage /></main>
   {:else}

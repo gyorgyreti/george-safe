@@ -2,6 +2,7 @@
   import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, on, errText, type Status } from '../lib/api';
+  import { onBack } from '../lib/back';
   import Icon from '../lib/Icon.svelte';
   import Logo from '../lib/Logo.svelte';
   import Strength from './Strength.svelte';
@@ -14,6 +15,16 @@
   let error = $state('');
   let busy = $state(false);
   let waiting = $state(false);
+
+  function toChoice() {
+    mode = 'choose';
+    error = '';
+  }
+  onBack(() => {
+    if (mode === 'choose') return false;
+    toChoice();
+    return true;
+  });
 
   async function create(e: Event) {
     e.preventDefault();
@@ -94,7 +105,7 @@
         <p class="warn">{tr('Ha a mesterjelszót elfelejted, a széf tartalma nem állítható helyre. Feloldás után érdemes helyreállító kulcsot is készíteni (Beállítások › Biztonság).', 'If you forget the master password, the contents of the vault can\'t be recovered. After unlocking, it is a good idea to create a recovery key as well (Settings › Security).')}</p>
         {#if error}<div class="error" role="alert">{error}</div>{/if}
         <div class="actions">
-          <button type="button" class="btn" onclick={() => ((mode = 'choose'), (error = ''))}>{tr('Vissza', 'Back')}</button>
+          <button type="button" class="btn" onclick={toChoice}>{tr('Vissza', 'Back')}</button>
           <button type="submit" class="btn primary" disabled={busy}>{busy ? tr('Létrehozás…', 'Creating…') : tr('Széf létrehozása', 'Create vault')}</button>
         </div>
       </form>
@@ -110,7 +121,7 @@
         <button class="btn primary" onclick={google} disabled={busy}>{busy ? tr('Várakozás a bejelentkezésre…', 'Waiting for sign-in…') : tr('Bejelentkezés Google-lel', 'Sign in with Google')}</button>
       {/if}
       {#if error}<div class="error" role="alert">{error}</div>{/if}
-      <div class="actions"><button class="btn" onclick={() => ((mode = 'choose'), (error = ''))}>{tr('Vissza', 'Back')}</button></div>
+      <div class="actions"><button class="btn" onclick={toChoice}>{tr('Vissza', 'Back')}</button></div>
     {/if}
   </div>
 </div>

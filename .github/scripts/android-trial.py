@@ -1,5 +1,5 @@
-"""Tries the Android app on an emulator with real touches: its icon among the apps and the way back from the Google
-sign-in. Usage: android-trial.py <apk> <folder of the pictures>"""
+"""Tries the Android app on an emulator with real touches: its icon among the apps, the way back from the Google
+sign-in, and the phone's Back button. Usage: android-trial.py <apk> <folder of the pictures>"""
 
 import os
 import re
@@ -128,6 +128,77 @@ def sign_in(button):
     shot("back-in-the-app")
 
 
+def visible(text):
+    return any(re.search(text, n.get("text", "")) or re.search(text, n.get("content-desc", "")) for n in nodes())
+
+
+def press_back(what, there, gone=None):
+    """The phone's Back: one step inside the app. With the keyboard open, the first one only closes that."""
+    if "mInputShown=true" in sh("dumpsys input_method"):
+        sh("input keyevent BACK")
+        time.sleep(1.5)
+    sh("input keyevent BACK")
+    time.sleep(1.5)
+    shot("back")
+    wait(f"Back: {what}", lambda: in_front() and visible(there) and not (gone and visible(gone)), 10)
+
+
+def leave():
+    """Back on the first screen leaves the app, which has to be there unchanged when it is opened again."""
+    sh("input keyevent BACK")
+    wait("Back on the first screen leaves the app", lambda: not in_front(), 10)
+    time.sleep(2)
+    start()
+
+
+def start():
+    sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+    wait("the app is in front", in_front, 60)
+
+
+def back_button():
+    """The first Back after an unlock is the one that once showed an empty page and closed the app."""
+    tap("^Create a new vault")
+    press_back("from the new vault to the choice", "^Existing vault from my", "^Create vault$")
+    tap("^Create a new vault")
+    tap("^Master password$")
+    sh("input text 'trial-password'")
+    tap("^Master password again$")
+    sh("input text 'trial-password'")
+    sh("input keyevent ENTER")
+    find("^Menu$", 60)
+
+    tap("^Menu$")
+    press_back("the menu closes", "^Menu$", "^Close menu$")
+    tap("^Menu$")
+    tap("^Keys")
+    tap("^New$|^New entry$")
+    time.sleep(1)
+    sh("input text 'Signing'")
+    sh("input keyevent ENTER")
+    find("^Edit$")
+    shot("a-key")
+    press_back("from a key to the list of keys", "^Signing", "^Edit$")
+    find("^Keys$")
+
+    tap("^Lock$")
+    tap("^Master password$")
+    sh("input text 'trial-password'")
+    sh("input keyevent ENTER")
+    # Right after the unlock, with a single touch on the page.
+    tap("^Signing", 60)
+    find("^Edit$")
+    press_back("from a key to the list, right after an unlock", "^Signing", "^Edit$")
+    tap("^Signing")
+    tap("^Edit$")
+    press_back("from editing to the key", "^Edit$", "^Save$")
+    press_back("from the key to the list", "^Signing", "^Edit$")
+    press_back("from the keys to all items", "^Perecix Safe$")
+    leave()
+    find("^Signing")
+    shot("opened-again")
+
+
 def main():
     adb("root", check=False)
     time.sleep(3)
@@ -143,12 +214,14 @@ def main():
     time.sleep(3)
     shot("apps")
 
-    sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+    start()
     find("Existing vault from my Google account", 60)
     shot("first-start")
     if os.environ.get("GOOGLE_CLIENT") == "true":
         tap("Existing vault from my Google account")
         sign_in("^Sign in with Google$")
+        press_back("from the sign-in to the choice", "^Create a new vault", "^Sign in with Google$")
+    back_button()
 
     crash = [l for l in sh("logcat -d -b crash").splitlines() if PKG in l]
     assert not crash, crash

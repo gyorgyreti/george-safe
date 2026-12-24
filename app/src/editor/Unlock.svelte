@@ -2,6 +2,7 @@
   import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, errText, isCancelled, type Status, type QuickStatus } from '../lib/api';
+  import { onBack } from '../lib/back';
   import Icon from '../lib/Icon.svelte';
   import Logo from '../lib/Logo.svelte';
 
@@ -18,6 +19,16 @@
   let input: HTMLInputElement;
 
   let quick = $state<QuickStatus | null>(null);
+
+  function toPassword() {
+    recovery = false;
+    error = '';
+  }
+  onBack(() => {
+    if (!recovery) return false;
+    toPassword();
+    return true;
+  });
 
   onMount(async () => {
     input?.focus();
@@ -114,7 +125,7 @@
         <label class="field"><span>{tr('Új mesterjelszó még egyszer', 'New master password again')}</span><input type="password" bind:value={np2} autocomplete="new-password" /></label>
         {#if error}<div class="error" role="alert">{error}</div>{/if}
         <div class="actions">
-          <button type="button" class="btn" onclick={() => ((recovery = false), (error = ''))}>{tr('Vissza', 'Back')}</button>
+          <button type="button" class="btn" onclick={toPassword}>{tr('Vissza', 'Back')}</button>
           <button class="btn primary" type="submit" disabled={busy}>{busy ? tr('Feloldás…', 'Unlocking…') : tr('Feloldás és új jelszó', 'Unlock and set new password')}</button>
         </div>
       </form>

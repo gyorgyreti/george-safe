@@ -2,6 +2,7 @@
   import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, errText, colorFor, initial, fileInfo, fmtSize, type Entry, type Kind, type UrlMode } from '../lib/api';
+  import { onBack } from '../lib/back';
   import Icon from '../lib/Icon.svelte';
   import Strength from './Strength.svelte';
   import Generator from './Generator.svelte';
@@ -59,6 +60,12 @@
   let titleEl: HTMLInputElement;
   // The strength meter is shown only for a new password (just typed or generated).
   let originalPw = $state('');
+
+  onBack(() => {
+    const open = showGen;
+    showGen = false;
+    return open;
+  });
 
   const COLORS = ['', '#0F766E', '#1D4ED8', '#B45309', '#334155', '#B91C1C', '#4338CA', '#047857', '#6D28D9', '#BE185D'];
 
