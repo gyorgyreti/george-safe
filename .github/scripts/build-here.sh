@@ -36,7 +36,7 @@ stop() { local c; for c in $(pgrep -P "$1"); do stop "$c"; done; kill "$1" 2> /d
 finish() {
   code=$?
   for p in ${pids[@]+"${pids[@]}"}; do stop "$p"; done
-  for port in $(seq 5600 2 5606); do "$ANDROID_HOME/platform-tools/adb" -s emulator-$port emu kill > /dev/null 2>&1 || true; done
+  for port in $(seq 5600 2 5606); do "$ANDROID_HOME/platform-tools/adb" -s "emulator-$port" emu kill > /dev/null 2>&1 || true; done
   "$ANDROID_HOME/platform-tools/adb" kill-server 2> /dev/null || true
   if [ $code != 0 ] && [ -n "$hand" ]; then
     HOME=$user gh release delete "$draft" --yes 2> /dev/null || true
@@ -53,6 +53,7 @@ NDK_HOME=$(ls -d "$T"/sdk/ndk/* | sort -V | tail -1); export NDK_HOME
 for n in $(ls -d "$user"/.nvm/versions/node/v* 2> /dev/null | sort -V | tail -1); do PATH=$n/bin:$PATH; done  # the newest one
 PATH=$T/cargo/bin:$T/jdk/bin:$PATH
 GOOGLE_CLIENT_JSON=$(cat "$T/google_client.json"); export GOOGLE_CLIENT_JSON
+adb=$ANDROID_HOME/platform-tools/adb
 trap finish EXIT
 # One at a time on this computer, of all our apps: emulators that have to share it are too slow for the trials.
 told=
@@ -101,24 +102,49 @@ android() {
 upload() {
   cd "$W/out"; HOME=$user gh release upload "$draft" --clobber ./*.dmg ./*.app.tar.gz unsigned.apk keychain-test
 }
-trial() {
-  local part=$1 port=$2 adb=$ANDROID_HOME/platform-tools/adb emu
-  [ -d "$ANDROID_AVD_HOME/$part.avd" ] || echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n "$part" -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_6
-  "$ANDROID_HOME/emulator/emulator" -avd "$part" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
-    -dns-server 8.8.8.8,1.1.1.1 -gpu host -memory 3072 -cores 3 > "$W/emulator-$part.log" 2>&1 & emu=$!
-  for _ in $(seq 100); do
-    if [ "$("$adb" -s "emulator-$port" shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; then
-      ANDROID_SERIAL=emulator-$port GOOGLE_CLIENT=true python3 "$W/android/.github/scripts/android-trial.py" "$W/trial/perecix-safe-$version.apk" "$W/screenshots/$part" "$part"
-      "$adb" -s "emulator-$port" emu kill
-      return
-    fi
-    kill -0 $emu 2> /dev/null || break
-    sleep 1
+emulator() {
+  local port=$1; shift
+  "$ANDROID_HOME/emulator/emulator" -avd phone -port "$port" -no-window -no-audio -no-boot-anim -dns-server 8.8.8.8,1.1.1.1 \
+    -gpu host -memory 3072 -cores 3 "$@"
+}
+booted() {  # booted <port> <process id>
+  for _ in $(seq 200); do
+    [ "$("$adb" -s "emulator-$1" shell getprop sys.boot_completed 2> /dev/null)" != 1 ] || return 0
+    kill -0 "$2" 2> /dev/null || return 1
+    sleep 0.5
   done
-  tail -20 "$W/emulator-$part.log"; return 1
+  return 1
+}
+# A new phone is busy with itself for a minute or two after its first start, and an app may not answer in time. So it is
+# started once, and its state is saved when it is calm; every trial starts from that state, in a few seconds.
+phone() {
+  local emu calm
+  echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n phone -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_6
+  emulator 5600 -wipe-data -no-snapshot-load & emu=$!
+  booted 5600 $emu
+  "$adb" -s emulator-5600 root; "$adb" -s emulator-5600 wait-for-device
+  for _ in $(seq 60); do
+    sleep 4
+    calm=$("$adb" -s emulator-5600 shell cat /proc/pressure/cpu | sed -n 's/^some .*avg60=\([0-9]*\).*/\1/p')
+    echo "busy: $calm %"
+    [ "${calm:-100}" -ge 5 ] || break
+  done
+  "$adb" -s emulator-5600 emu avd snapshot save ready
+  "$adb" -s emulator-5600 emu kill; wait $emu || true
+  [ -e "$ANDROID_AVD_HOME/phone.avd/snapshots/ready/snapshot.pb" ]
+}
+trial() {
+  local part=$1 port=$2 emu
+  emulator "$port" -read-only -snapshot ready -no-snapshot-save > "$W/emulator-$part.log" 2>&1 & emu=$!
+  booted "$port" $emu || { tail -20 "$W/emulator-$part.log"; return 1; }
+  ANDROID_SERIAL=emulator-$port GOOGLE_CLIENT=true python3 "$W/android/.github/scripts/android-trial.py" "$W/trial/perecix-safe-$version.apk" "$W/screenshots/$part" "$part"
+  "$adb" -s "emulator-$port" emu kill
 }
 
 mkdir -p "$W/out"; find "$W/out" "$W/trial" "$W/mac/target/universal-apple-darwin/release/bundle" -type f -delete 2> /dev/null || true
+if [ ! -e "$ANDROID_AVD_HOME/phone.avd/snapshots/ready/snapshot.pb" ]; then
+  say "a new phone for the trials, only this once"; step phone phone; wait "${pids[0]}" || exit 1; pids=()
+fi
 step mac mac
 step android android
 wait "${pids[1]}" || exit 1
