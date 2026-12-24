@@ -75,7 +75,7 @@ step() {
   ) &
   pids+=($!)
 }
-all_well() { local p; for p in "${pids[@]}"; do wait "$p" || exit 1; done; pids=(); }
+all_well() { local p bad=; for p in "${pids[@]}"; do wait "$p" || bad=yes; done; pids=(); [ -z "$bad" ] || exit 1; }
 
 mac() {
   copy mac

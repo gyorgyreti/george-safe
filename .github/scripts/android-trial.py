@@ -19,6 +19,7 @@ ADB = os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb")
 CHROME = "/data/data/com.android.chrome/app_chrome/Default"
 os.makedirs(SHOTS, exist_ok=True)
 count = 0
+began = time.time()
 eyes = None
 
 
@@ -121,7 +122,7 @@ def wait(what, condition, seconds=20):
     end = time.time() + seconds
     while time.time() < end:
         if condition():
-            print("fine:", what, flush=True)
+            print(f"{time.time() - began:4.0f} s  fine: {what}", flush=True)
             return
         time.sleep(0.3)
     shot("error")
@@ -206,6 +207,7 @@ def press_back(what, there, gone=None):
 
 def leave():
     """Back on the first screen leaves the app, which has to be there unchanged when it is opened again."""
+    look(1000)
     sh("input keyevent BACK")
     wait("Back on the first screen leaves the app", lambda: not in_front(), 10)
     time.sleep(2)
