@@ -23,6 +23,12 @@ fn system_locale() -> String {
     BROWSER.lock().clone()
 }
 
+/// The system's language, whatever the app's own setting is: for a text the system puts into a sentence of its own.
+#[cfg(target_os = "macos")]
+pub fn system() -> Lang {
+    Lang::from_locale(&system_locale())
+}
+
 /// Applies the setting ("system" | "hu" | "en").
 pub fn apply(setting: &str) -> Lang {
     let l = match setting {
