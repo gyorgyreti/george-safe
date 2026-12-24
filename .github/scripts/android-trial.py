@@ -169,6 +169,7 @@ def back_button():
     find("^Menu$", 60)
 
     tap("^Menu$")
+    shot("menu")
     press_back("the menu closes", "^Menu$", "^Close menu$")
     tap("^Menu$")
     tap("^Keys")
@@ -178,7 +179,7 @@ def back_button():
     sh("input keyevent ENTER")
     find("^Edit$")
     shot("a-key")
-    press_back("from a key to the list of keys", "^Signing", "^Edit$")
+    press_back("from a key to the list of keys", "Signing", "^Edit$")
     find("^Keys$")
 
     tap("^Lock$")
@@ -186,10 +187,10 @@ def back_button():
     sh("input text 'trial-password'")
     sh("input keyevent ENTER")
     # Right after the unlock, with a single touch on the page.
-    tap("^Signing", 60)
+    tap("Signing", 60)
     find("^Edit$")
-    press_back("from a key to the list, right after an unlock", "^Signing", "^Edit$")
-    tap("^Signing")
+    press_back("from a key to the list, right after an unlock", "Signing", "^Edit$")
+    tap("Signing")
     tap("^Edit$")
     press_back("from editing to the key", "^Edit$", "^Save$")
     tap("^Edit$")
@@ -197,15 +198,15 @@ def back_button():
     sh("input text 'X'")
     press_back("it asks before throwing away what was written", "(?i)^Keep editing$")
     tap("(?i)^Keep editing$")
-    find("^Save$")
+    assert visible("^Save$"), "the form is gone"
     press_back("it asks again", "(?i)^Discard$")
     tap("(?i)^Discard$")
     find("^Edit$")
     assert not visible("SigningX|XSigning"), "the discarded change was saved"
-    press_back("from the key to the list", "^Signing", "^Edit$")
+    press_back("from the key to the list", "Signing", "^Edit$")
     press_back("from the keys to all items", "^Perecix Safe$")
     leave()
-    find("^Signing")
+    find("Signing")
     shot("opened-again")
 
 

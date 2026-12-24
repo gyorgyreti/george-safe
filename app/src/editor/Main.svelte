@@ -254,7 +254,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 52px;
+    height: calc(52px + env(safe-area-inset-top));
     flex: none;
     padding: 0 6px;
     background: var(--nav-bg);
@@ -297,6 +297,8 @@
     bottom: 0;
     left: 0;
     z-index: 31;
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
     width: min(290px, 84vw);
     transform: translateX(-105%);
     transition: transform 0.18s ease;
