@@ -1,8 +1,9 @@
 # Tests, the installers of every system, and trials on clean machines, all side by side. A release (release.yml) publishes
 # these very files, so nothing is built twice: content that has passed once (a pull request) is not built again when it
 # gets to main or is released. How deep the trials go depends on what changed since the last release (scope.py).
-# The Mac's installer and the APK may come from our own Mac, which makes and tries them faster (build-here.sh): then they are
-# only waited for here. If nobody has started that, they are made here.
+# The APK may come from a computer of our own, which makes and tries it faster, along with the installer of its own system: our
+# Mac's (build-here.sh) or our PC's (build-here-windows.sh). Then they are only waited for here, and each installer is tried
+# here on a clean machine. What nobody has started there is made here.
 # The installers are at the run's page, under "Artifacts" (signed in to GitHub).
 name: Build
 
@@ -39,14 +40,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write   # without it the draft of build-here.sh can't be seen; a pull request from a fork never gets it
+      contents: write   # without it the drafts of our own computers can't be seen; a pull request from a fork never gets it
       actions: read
     outputs:
       key: ${{ steps.plan.outputs.key }}
       build: ${{ steps.plan.outputs.build }}
       depth: ${{ steps.plan.outputs.depth }}
       android: ${{ steps.plan.outputs.android }}
-      here: ${{ steps.plan.outputs.here }}
+      here: ${{ steps.plan.outputs.here }}     # mac, windows, or nothing: the computer of our own that is working on it
+      draft: ${{ steps.plan.outputs.draft }}
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
@@ -67,9 +69,14 @@ jobs:
             fi ;;
           esac
           echo "build=$build" >> "$GITHUB_OUTPUT"
-          # is our own Mac working on it?
-          if [ -z "$FULL" ] && gh release view "local-$key" > /dev/null 2>&1; then
-            echo "here=yes" >> "$GITHUB_OUTPUT"; echo "::notice title=Our own Mac::the Mac's installer and the APK come from there"
+          # is a computer of our own working on it?
+          if [ -z "$FULL" ]; then
+            for at in "mac local-$key" "windows local-windows-$key"; do
+              read -r here draft <<< "$at"
+              gh release view "$draft" > /dev/null 2>&1 || continue
+              printf 'here=%s\ndraft=%s\n' "$here" "$draft" >> "$GITHUB_OUTPUT"
+              echo "::notice title=Our own computer::the installer for $here and the APK come from there"; break
+            done
           fi
 
   tests:
@@ -94,7 +101,7 @@ jobs:
 
   windows:
     needs: plan
-    if: needs.plan.outputs.build == 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'windows'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -109,177 +116,19 @@ jobs:
         env:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
         run: |
-          jq -e '.installed.client_id // .web.client_id' <<< "$GOOGLE_CLIENT_JSON" > /dev/null || { echo "::error title=Google client::the GOOGLE_CLIENT_JSON secret is missing or not an OAuth client file"; exit 1; }
-          cd app && npm ci && npx tauri build --bundles nsis
+          (cd app && npm ci)
+          .github/scripts/windows-installer.sh
       - uses: actions/upload-artifact@v5
         with: { name: Perecix-Safe-windows, path: "target/release/bundle/nsis/*-setup.exe", if-no-files-found: error }
-      - name: Check the Hungarian translation in the installer and the uninstaller
+      - name: Trial install, start, update, uninstall, upgrade from George Safe 0.6.7
         shell: pwsh
-        run: |
-          $files = Get-ChildItem target\release\nsis -Recurse -Include *.nsh,*.nsi
-          $hu = $files | Select-String -Pattern 'LANG_HUNGARIAN' -List
-          if (-not $hu) { echo "::error title=Translation::there is no Hungarian language file in the installer"; exit 1 }
-          foreach ($k in "createDesktop", "deleteAppData", "appRunningOkKill", "appRunning") {
-            $m = $files | Select-String -Pattern "LangString $k \$\{LANG_HUNGARIAN\} `"(.+)`"" | Select-Object -First 1
-            if (-not $m) { echo "::error title=Translation::the Hungarian text is missing: $k"; exit 1 }
-          }
-          if ($files | Select-String -Pattern '\{\{product_name\}\}' -List | Where-Object { $_ -match 'LANG_HUNGARIAN' }) { echo "::error title=Translation::unprocessed template mark in the Hungarian text"; exit 1 }
-          echo "::notice title=Translation::the Hungarian texts of the installer and the uninstaller are there"
-
-      - name: Trial install, start, uninstall
-        shell: pwsh
-        run: |
-          $setup = Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1
-          echo "Installer: $($setup.Name) ($([math]::Round($setup.Length/1MB,1)) MB)"
-          $p = Start-Process $setup.FullName -ArgumentList "/S" -Wait -PassThru
-          if ($p.ExitCode) { echo "::error title=Install::exit code $($p.ExitCode)"; exit 1 }
-          $dir = Join-Path $env:LOCALAPPDATA "Perecix Safe"
-          $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notlike "uninstall*" -and $_.Name -notlike "*bridge*" } | Select-Object -First 1
-          if (-not $exe) { echo "::error title=Install::the app is not in the folder $dir"; Get-ChildItem $dir; exit 1 }
-          $bridge = Join-Path $dir "george-safe-bridge.exe"
-          if (-not (Test-Path $bridge)) { echo "::error title=Install::the browser bridge is missing (george-safe-bridge.exe)"; Get-ChildItem $dir; exit 1 }
-          if (-not (Test-Path (Join-Path $dir "extension\manifest.json"))) { echo "::error title=Install::the Chrome extension is missing"; Get-ChildItem $dir -Recurse; exit 1 }
-          # The browser extension starts turned on, so that the bridge can be tried too.
-          # The data folder has kept its old name.
-          $data = Join-Path $env:APPDATA "George Safe"
-          New-Item -ItemType Directory -Force $data | Out-Null
-          [IO.File]::WriteAllText((Join-Path $data "settings.json"), '{"browser_enabled": true}')
-          $proc = Start-Process $exe.FullName -PassThru
-          Start-Sleep 15
-          if ($proc.HasExited) { echo "::error title=Trial start::the app has quit ($($proc.ExitCode))"; exit 1 }
-          echo "::notice title=Trial start (Windows)::Perecix Safe has started and is running (data folder: $data)"
-          $reg = (Get-ItemProperty "HKCU:\Software\Google\Chrome\NativeMessagingHosts\hu.gyorgyreti.georgesafe" -ErrorAction SilentlyContinue)."(default)"
-          if (-not $reg -or -not (Test-Path $reg)) { echo "::error title=Browser bridge::not registered with Chrome"; exit 1 }
-          if (-not (Test-Path (Join-Path $data "chrome-extension\manifest.json"))) { echo "::error title=Browser bridge::the extension was not put into the data folder"; exit 1 }
-          # The bridge gets two introductions one after the other in Chrome's native messaging format
-          # (the second goes over an already open connection), and it has to answer both from the app.
-          $psi = New-Object Diagnostics.ProcessStartInfo $bridge, "chrome-extension://hddmibpmdhgncihjhnadmlcbkfadobni/"
-          $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false
-          $b = [Diagnostics.Process]::Start($psi)
-          $in = $b.StandardInput.BaseStream
-          $out = $b.StandardOutput.BaseStream
-          foreach ($i in 1..2) {
-            $msg = [Text.Encoding]::UTF8.GetBytes("{`"id`":$i,`"type`":`"hello`",`"key`":`"0123456789abcdef0123456789abcdef`",`"pair`":false}")
-            $in.Write([BitConverter]::GetBytes([int]$msg.Length), 0, 4); $in.Write($msg, 0, $msg.Length); $in.Flush()
-            $len = New-Object byte[] 4
-            $rt = $out.ReadAsync($len, 0, 4)
-            if (-not $rt.Wait(10000)) { echo "::error title=Browser bridge::no answer came to request $i"; exit 1 }
-            $n = [BitConverter]::ToInt32($len, 0); $buf = New-Object byte[] $n; $got = 0
-            while ($got -lt $n) { $got += $out.Read($buf, $got, $n - $got) }
-            $resp = [Text.Encoding]::UTF8.GetString($buf)
-            echo "The bridge's answer ($i): $resp"
-            $j = $resp | ConvertFrom-Json
-            if ($j.id -ne $i -or $j.paired -ne $false -or -not $j.state) { echo "::error title=Browser bridge::unexpected answer: $resp"; exit 1 }
-          }
-          $b.StandardInput.Close(); $b.WaitForExit(5000) | Out-Null
-          echo "::notice title=Browser bridge (Windows)::the bridge forwarded two requests one after the other (state: $($j.state))"
-          Stop-Process -Id $proc.Id -Force
-          Start-Sleep 2
-          # Update next to a running bridge. Chrome restarts a stopped bridge at once at the next
-          # request; a restarter in the background imitates this, so stopping it is not enough in itself.
-          $respawn = Join-Path $env:RUNNER_TEMP "respawn.ps1"
-          $stop = Join-Path $env:RUNNER_TEMP "respawn.stop"
-          @"
-          while (-not (Test-Path '$stop')) {
-            if (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue)) {
-              Start-Process cmd -ArgumentList '/c','powershell -NoProfile -Command Start-Sleep 120 | "$bridge"' -WindowStyle Hidden -ErrorAction SilentlyContinue
-            }
-            Start-Sleep -Milliseconds 50
-          }
-          "@ | Set-Content $respawn
-          # The old file is marked, to see whether the installer has overwritten it.
-          (Get-Item $bridge).LastWriteTimeUtc = [datetime]'2000-01-01'
-          $rp = Start-Process powershell -ArgumentList '-NoProfile','-File',$respawn -WindowStyle Hidden -PassThru
-          $t0 = Get-Date
-          while (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 300 }
-          if (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue)) { echo "::error title=Update::the trial bridge did not start"; exit 1 }
-          Start-Sleep 2
-          $p2 = Start-Process $setup.FullName -ArgumentList "/S" -PassThru
-          if (-not $p2.WaitForExit(180000)) { echo "::error title=Update::the installer got stuck next to a running bridge"; $p2 | Stop-Process -Force; exit 1 }
-          New-Item $stop -ItemType File | Out-Null
-          Start-Sleep 1
-          Get-Process george-safe-bridge -ErrorAction SilentlyContinue | Stop-Process -Force
-          if ($p2.ExitCode) { echo "::error title=Update::the installer failed next to a running bridge ($($p2.ExitCode))"; exit 1 }
-          if (-not (Test-Path $bridge)) { echo "::error title=Update::the bridge is missing after the reinstall"; exit 1 }
-          if ((Get-Item $bridge).LastWriteTimeUtc.Year -eq 2000) { echo "::error title=Update::the bridge was not overwritten"; exit 1 }
-          Get-ChildItem $dir -Filter "george-safe-bridge*" | ForEach-Object { echo "  $($_.Name)" }
-          echo "::notice title=Update (Windows)::the installer overwrote it even next to a bridge that kept restarting"
-          # The app deletes the old bridges put aside when it starts.
-          $proc2 = Start-Process $exe.FullName -PassThru
-          Start-Sleep 10
-          Stop-Process -Id $proc2.Id -Force
-          Start-Sleep 1
-          $left = Get-ChildItem $dir -Filter "george-safe-bridge.old*.exe"
-          if ($left) { echo "::error title=Update::the app did not delete the bridges put aside: $($left.Name -join ', ')"; exit 1 }
-          echo "::notice title=Cleanup::the app deleted the old bridges put aside"
-          $un = Join-Path $dir "uninstall.exe"
-          if (Test-Path $un) {
-            $u = Start-Process $un -ArgumentList "/S" -Wait -PassThru
-            echo "Exit code of the uninstall: $($u.ExitCode)"
-          }
-
-      # 0.6.7 still installed itself as George Safe. The updater starts the new installer with exactly these
-      # switches (tauri-plugin-updater, passive mode); it has to install into the old folder, as a single copy.
-      - name: Upgrade from George Safe 0.6.7
-        if: needs.plan.outputs.depth != 'texts'
-        shell: pwsh
-        run: |
-          function Fail($m) { echo "::error title=Upgrade::$m"; exit 1 }
-          $old = Join-Path $env:RUNNER_TEMP "george-safe-0.6.7.exe"
-          Invoke-WebRequest "https://github.com/gyorgyreti/perecix-safe/releases/download/v0.6.7/George.Safe_0.6.7_x64-setup.exe" -OutFile $old
-          $new = Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1
-          $dir = Join-Path $env:LOCALAPPDATA "George Safe"
-          $exe = Join-Path $dir "george-safe.exe"
-          $data = Join-Path $env:APPDATA "George Safe"
-          $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-          $uninst = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
-          $menu = [Environment]::GetFolderPath("Programs")
-          Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
-          $p = Start-Process $old -ArgumentList "/S" -Wait -PassThru
-          if ($p.ExitCode -or -not (Test-Path $exe)) { Fail "0.6.7 was not installed" }
-          if (-not (Test-Path "$menu\George Safe.lnk")) { Fail "0.6.7 did not put a shortcut into the Start menu" }
-          New-Item -ItemType Directory -Force $data | Out-Null
-          Copy-Item crates\vault-core\tests-data\george-safe-0.6.7.json "$data\vault.gsafe"
-          [IO.File]::WriteAllText("$data\settings.json", '{"version": 3, "browser_enabled": true, "autolock_minutes": 7}')
-          $hash = (Get-FileHash "$data\vault.gsafe").Hash
-          if (-not (Test-Path $run)) { New-Item $run | Out-Null }
-          Set-ItemProperty $run "George Safe" "`"$exe`" --autostart"
-          $a = Start-Process $exe -PassThru
-          Start-Sleep 8
-          if ($a.HasExited) { Fail "0.6.7 is not running" }
-          $p = Start-Process $new.FullName -ArgumentList "/P","/UPDATE","/R","/ARGS" -PassThru
-          if (-not $p.WaitForExit(180000)) { $p | Stop-Process -Force; Fail "the new installer got stuck" }
-          if ($p.ExitCode) { Fail "the new installer failed ($($p.ExitCode))" }
-          Start-Sleep 12
-          $version = (Get-Content app\src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
-          $info = (Get-Item $exe).VersionInfo
-          if ($info.ProductName -ne "Perecix Safe" -or $info.ProductVersion -notlike "$version*") { Fail "the old folder does not hold the new app: $($info.ProductName) $($info.ProductVersion)" }
-          if (Test-Path (Join-Path $env:LOCALAPPDATA "Perecix Safe")) { Fail "a second copy was installed" }
-          $running = Get-Process george-safe -ErrorAction SilentlyContinue
-          if (-not $running) { Fail "the new app did not start again after the update" }
-          if ($running.Path -ne $exe) { Fail "it is not the updated app that is running: $($running.Path)" }
-          if (Test-Path "$uninst\George Safe") { Fail "the old name was left among the installed programs" }
-          if ((Get-ItemProperty "$uninst\Perecix Safe").InstallLocation.Trim('"') -ne $dir) { Fail "wrong install location in the registry" }
-          if ((Test-Path "$menu\George Safe.lnk") -or -not (Test-Path "$menu\Perecix Safe.lnk")) { Fail "the Start menu shortcut did not get the new name" }
-          if ((Get-ItemProperty $run)."George Safe" -ne "`"$exe`" --autostart") { Fail "the automatic start has changed" }
-          if ((Get-FileHash "$data\vault.gsafe").Hash -ne $hash) { Fail "the vault file has changed" }
-          $s = Get-Content "$data\settings.json" -Raw | ConvertFrom-Json
-          if ($s.autolock_minutes -ne 7 -or -not $s.browser_enabled) { Fail "the settings were not kept" }
-          if ((Get-Content "$data\chrome-extension\manifest.json" -Raw | ConvertFrom-Json).version -ne $version) { Fail "the extension was not updated" }
-          echo "::notice title=Upgrade::Perecix Safe $version was installed in the place of George Safe 0.6.7; the vault, the settings and the automatic start were kept"
-          # Uninstall: the app and its entries disappear, the vault stays.
-          $running | Stop-Process -Force
-          Start-Process (Join-Path $dir "uninstall.exe") -ArgumentList "/S" -Wait
-          Start-Sleep 8
-          if (Test-Path $exe) { Fail "the uninstaller left the app there" }
-          if ((Get-ItemProperty $run)."George Safe") { Fail "the uninstaller left the automatic start there" }
-          if (-not (Test-Path "$data\vault.gsafe")) { Fail "the uninstaller deleted the vault" }
+        run: .github\scripts\windows-trial.ps1 (Get-Item target\release\bundle\nsis\*-setup.exe) ${{ needs.plan.outputs.depth }}
 
   # The tests are in the same job as the installer: few Macs are free at a time, and a second job often waits for minutes.
   # One installer for both kinds of Mac. It is made on an Intel one: the Apple silicon machines may keep us waiting for hours.
   macos:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'mac'
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -314,7 +163,7 @@ jobs:
 
   android:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == ''
     strategy:
       fail-fast: false
       matrix:
@@ -410,44 +259,63 @@ jobs:
         if: always()
         with: { name: "screenshots-android-${{ matrix.part }}", path: screenshots }
 
-  # What our own Mac has made and tried (build-here.sh). The APK gets its signature here: that computer has no signing key.
-  from-our-mac:
+  # What our own Mac or PC has made and tried (build-here.sh, build-here-windows.sh). The APK gets its signature here: those
+  # computers have no signing key.
+  from-our-computer:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: write
     env:
-      DRAFT: local-${{ needs.plan.outputs.key }}
+      DRAFT: ${{ needs.plan.outputs.draft }}
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
       - name: Wait for it
         run: |
-          until gh release download "$DRAFT" --pattern ready.json --dir mac 2> /dev/null; do
-            gh release view "$DRAFT" > /dev/null || { echo "::error title=Our own Mac::it has given up. Run all the jobs again, and GitHub makes everything"; exit 1; }
+          until gh release download "$DRAFT" --pattern ready.json --dir made 2> /dev/null; do
+            gh release view "$DRAFT" > /dev/null || { echo "::error title=Our own computer::it has given up. Run all the jobs again, and GitHub makes everything"; exit 1; }
             sleep 5
           done
-          gh release download "$DRAFT" --dir mac --clobber
-          cat mac/ready.json
-          jq -e --argjson wanted '${{ needs.plan.outputs.android }}' '$wanted - .android == []' mac/ready.json || { echo "::error title=Our own Mac::it has not made every trial wanted here: ${{ join(fromJSON(needs.plan.outputs.android)) }}"; exit 1; }
-          mkdir package tests && mv mac/*.dmg mac/*.app.tar.gz package/ && mv mac/keychain-test tests/
+          gh release download "$DRAFT" --dir made --clobber
+          cat made/ready.json
+          jq -e --argjson wanted '${{ needs.plan.outputs.android }}' '$wanted - .android == []' made/ready.json || { echo "::error title=Our own computer::it has not made every trial wanted here: ${{ join(fromJSON(needs.plan.outputs.android)) }}"; exit 1; }
+          mkdir package tests
+          case ${{ needs.plan.outputs.here }} in
+            mac) mv made/*.dmg made/*.app.tar.gz package/; mv made/keychain-test tests/ ;;
+            windows) mv made/*-setup.exe package/ ;;
+          esac
       - name: Signing
         env: *keystore
-        run: .github/scripts/sign-apk.sh mac/unsigned.apk out
+        run: .github/scripts/sign-apk.sh made/unsigned.apk out
       - uses: actions/upload-artifact@v5
-        with: { name: Perecix-Safe-mac, path: package/*, if-no-files-found: error }
+        with: { name: "Perecix-Safe-${{ needs.plan.outputs.here }}", path: package/*, if-no-files-found: error }
       - uses: actions/upload-artifact@v5
+        if: needs.plan.outputs.here == 'mac'
         with: { name: keychain-test, path: tests/*, if-no-files-found: error }
       - uses: actions/upload-artifact@v5
         with: { name: Perecix-Safe-android-phone, path: "out/*.apk", if-no-files-found: error }
       - run: gh release delete "$DRAFT" --yes
 
+  windows-trial:
+    needs: [plan, from-our-computer]
+    if: needs.plan.outputs.here == 'windows'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: Perecix-Safe-windows, path: package }
+      - name: Trial install, start, update, uninstall, upgrade from George Safe 0.6.7
+        shell: pwsh
+        run: .github\scripts\windows-trial.ps1 (Get-Item package\*-setup.exe) ${{ needs.plan.outputs.depth }}
+
   # It asks for a machine at once, as few Macs are free at a time, and waits on that for the files.
   macos-trial:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == 'mac'
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -455,7 +323,7 @@ jobs:
       - name: Wait for the files
         run: |
           until gh run download "$GITHUB_RUN_ID" --name keychain-test --dir tests 2> /dev/null; do
-            [ "$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[] | select(.name == "from-our-mac") | .conclusion')" != failure ] || { echo "::error::the files have not come"; exit 1; }
+            [ "$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[] | select(.name == "from-our-computer") | .conclusion')" != failure ] || { echo "::error::the files have not come"; exit 1; }
             sleep 5
           done
           gh run download "$GITHUB_RUN_ID" --name Perecix-Safe-mac --dir package
@@ -472,8 +340,11 @@ jobs:
   # Everything has passed but the Mac, which may have to wait long for a machine: a release can come out without it, and gets
   # the Mac's files later.
   tested-without-mac:
-    needs: [plan, tests, windows, android, android-trial, from-our-mac]
-    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.windows.result == 'success' && (needs.android-trial.result == 'success' && needs.android.result == 'success' || needs.from-our-mac.result == 'success') }}
+    needs: [plan, tests, windows, windows-trial, android, android-trial, from-our-computer]
+    if: >-
+      ${{ !cancelled() && needs.tests.result == 'success'
+      && (needs.windows.result == 'success' || needs.windows-trial.result == 'success')
+      && (needs.android.result == 'success' && needs.android-trial.result == 'success' || needs.from-our-computer.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -483,8 +354,12 @@ jobs:
 
   # Everything has passed: from now on this content can be released.
   tested:
-    needs: [plan, tests, windows, macos, android, android-trial, from-our-mac, macos-trial]
-    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.windows.result == 'success' && (needs.macos.result == 'success' && needs.android.result == 'success' && needs.android-trial.result == 'success' || needs.macos-trial.result == 'success') }}
+    needs: [plan, tests, windows, windows-trial, macos, macos-trial, android, android-trial, from-our-computer]
+    if: >-
+      ${{ !cancelled() && needs.tests.result == 'success'
+      && (needs.windows.result == 'success' || needs.windows-trial.result == 'success')
+      && (needs.macos.result == 'success' || needs.macos-trial.result == 'success')
+      && (needs.android.result == 'success' && needs.android-trial.result == 'success' || needs.from-our-computer.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

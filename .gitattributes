@@ -1,0 +1,2 @@
+# Git on Windows would change the line ends, and bash does not run such a script (build-here-windows.sh).
+*.sh text eol=lf

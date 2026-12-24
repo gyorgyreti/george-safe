@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from contextlib import closing
 from urllib.parse import parse_qs, urlencode, urlparse
 
 APK, SHOTS, PART = sys.argv[1:4]
@@ -24,7 +25,11 @@ eyes = None
 
 
 def adb(*args, check=True, binary=False):
-    r = subprocess.run([ADB, *args], capture_output=True, timeout=200)
+    for _ in range(15):
+        r = subprocess.run([ADB, *args], capture_output=True, timeout=200)
+        if not re.search(rb"device offline|device '.*' not found", r.stderr):
+            break
+        time.sleep(1)  # the connection is lost for a moment: nothing has reached the phone, so it can be asked again
     if check and r.returncode:
         raise RuntimeError(f"adb {args}: {r.stderr.decode()}")
     return r.stdout if binary else r.stdout.decode(errors="replace")
@@ -51,7 +56,8 @@ def shot(name):
 def tool(name):
     """A program of the newest Android build tools."""
     folder = os.path.join(os.environ["ANDROID_HOME"], "build-tools")
-    return os.path.join(folder, max(os.listdir(folder), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), name)
+    path = os.path.join(folder, max(os.listdir(folder), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), name)
+    return path if os.path.exists(path) else path + ".bat"  # on Windows
 
 
 def reader():
@@ -112,9 +118,9 @@ def find(text, seconds=20):
     raise AssertionError(f"not visible: {text}; what is visible: {[s for s in seen if s]}")
 
 
-def tap_first(text, then):
+def tap_first(text, then, later=0):
     """The first touch on a window that has just opened can get lost on a busy phone: then once more."""
-    tap(text)
+    tap(text, later=later)
     end = time.time() + 6
     while not visible(then):
         if time.time() > end:
@@ -167,7 +173,7 @@ def sign_in_address():
         if not os.path.exists(f"{d}/History"):
             return None
         try:
-            with sqlite3.connect(f"{d}/History") as db:
+            with closing(sqlite3.connect(f"{d}/History")) as db:  # Windows does not delete an open file
                 rows = db.execute("select url from urls where url like 'https://accounts.google.com/o/oauth2/v2/auth%' order by id desc").fetchall()
         except sqlite3.Error:
             return None
@@ -400,7 +406,7 @@ def screen(name):
     time.sleep(0.3)
     for f in set(os.listdir(SHOTS)) - before:
         count += 1
-        os.rename(f"{SHOTS}/{f}", f"{SHOTS}/{count:02}-{name}.png")
+        os.replace(f"{SHOTS}/{f}", f"{SHOTS}/{count:02}-{name}.png")
 
 
 def another_app():
@@ -462,7 +468,7 @@ def allow_padlock():
     find("^The floating padlock brings up")
     shot("padlock-offer")
     tap("^Allow$")
-    tap("^Perecix Safe$", later=1.5)  # Android opens the list of all apps
+    tap_first("^Perecix Safe$", "(?i)^Allow display over other apps$", later=1.5)  # Android opens the list of all apps
     tap("(?i)^Allow display over other apps$", later=1)
     shot("permission")
     sh("input keyevent BACK")
@@ -498,10 +504,15 @@ def switched(name):
     box = next(n for n in nodes(1000) if n.get("class") == "android.widget.CheckBox")
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", box.get("bounds")))
     shot(name)
-    raw = adb("exec-out", "screencap", binary=True)
-    width = int.from_bytes(raw[:4], "little")
-    at = len(raw) - width * int.from_bytes(raw[4:8], "little") * 4 + (((y1 + y2) // 2) * width + x1 + (x2 - x1) // 5) * 4
-    assert at < len(raw), f"the box is at {box.get('bounds')}, the picture is {width} wide and has {len(raw)} bytes"
+    for _ in range(5):  # a busy phone now and then sends only a part of the picture
+        raw = adb("exec-out", "screencap", binary=True)
+        width = int.from_bytes(raw[:4], "little")
+        size = width * int.from_bytes(raw[4:8], "little") * 4
+        if len(raw) > size > 0:
+            break
+        print(f"only {len(raw)} bytes of the picture came", flush=True)
+    at = len(raw) - size + (((y1 + y2) // 2) * width + x1 + (x2 - x1) // 5) * 4
+    assert 0 <= at < len(raw), f"the box is at {box.get('bounds')}, the picture is {width} wide and has {len(raw)} bytes"
     return raw[at] < 128
 
 

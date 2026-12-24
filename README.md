@@ -230,6 +230,27 @@ the Mac's and Android's targets, a JDK 17 in `jdk`, the Android tools in `sdk` (
 and build tools, NDK, emulator, the `android-35;google_apis;arm64-v8a` image), and `google_client.json`. Without
 `--no-hand` it also needs a signed in `gh`.
 
+### Building on our own PC
+
+`.github/scripts/build-here-windows.sh` is the same for a Windows PC: it makes the Windows installer and the APK, runs the
+Android trials in emulators, and hands the files over. Build makes the Mac's installer meanwhile, tries the Windows one on a
+clean machine, and signs the APK; a release can come out before the Mac is ready, as always. Commit, then start it from
+PowerShell, and push when it says "push now":
+
+```
+& "$env:ProgramFiles\Git\bin\bash.exe" .github/scripts/build-here-windows.sh
+```
+
+The installer is not tried on the PC: that would stop the Safe installed there and write into the folder of its vault. What is
+said above about signing keys, someone else's pull requests and failures holds here too. Only one of the two computers should
+work on the same content.
+
+It needs, once, all in `~/.perecix-build` (or in the folder named in `PERECIX_BUILD`): `rustup` and `cargo` with Android's
+targets (`aarch64`, `armv7`), a JDK 17 in `jdk`, the Android tools in `sdk` as on the Mac, but with the
+`android-35;google_apis;x86_64` image, `jq` and a signed in `gh` in `bin`, and `google_client.json`. On the computer itself it
+needs Git, Node 22, Python 3, the C++ tools of Visual Studio, and *Windows Hypervisor Platform* turned on among the Windows
+features, which the emulator runs on.
+
 ## What kept its old name
 
 Before 0.7.0 the app was called George Safe. The following **must not be renamed**, because the users' existing vault,

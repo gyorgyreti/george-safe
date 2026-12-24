@@ -16,6 +16,7 @@ grep -q 'configChanges="mcc.*|uiMode' $android/src/main/AndroidManifest.xml
 # Tauri compiles for one processor after the other. When it asks for the first one, this cargo makes them all side by side;
 # the later calls find theirs ready. The C compilers are named for each, as Tauri names only that of the one it asks for.
 clang=$(ls -d "$NDK_HOME"/toolchains/llvm/prebuilt/*/bin)
+cmd=; [ ! -e "$clang/llvm-ar.exe" ] || cmd=.cmd  # on Windows
 targets=() args=()
 for kind in "$@"; do
   case $kind in
@@ -24,10 +25,10 @@ for kind in "$@"; do
     x86_64) t=x86_64-linux-android cc=$t ;;
   esac
   args+=(--target "$kind") targets+=("$t")
-  export "CC_${t//-/_}=$clang/${cc}24-clang" "CXX_${t//-/_}=$clang/${cc}24-clang++" "AR_${t//-/_}=$clang/llvm-ar"
+  export "CC_${t//-/_}=$clang/${cc}24-clang$cmd" "CXX_${t//-/_}=$clang/${cc}24-clang++$cmd" "AR_${t//-/_}=$clang/llvm-ar${cmd:+.exe}"
 done
 together=$(mktemp -d); real=$(command -v cargo)
-cat > "$together/cargo" <<EOF
+cat > "$together/script" <<EOF
 #!/usr/bin/env bash
 if [ "\$1" = build ] && [ ! -e "$together/done" ]; then
   touch "$together/done"
@@ -38,7 +39,18 @@ if [ "\$1" = build ] && [ ! -e "$together/done" ]; then
 fi
 exec "$real" "\$@"
 EOF
-chmod +x "$together/cargo"
+chmod +x "$together/script"
+if [ -z "$cmd" ]; then mv "$together/script" "$together/cargo"; else
+  # Windows starts only a real program by the name of cargo: this one starts the script.
+  cat > "$together/cargo.rs" <<EOF
+fn main() {
+    let done = std::process::Command::new(r"$(cygpath -w "$(command -v bash)")").arg(r"$(cygpath -w "$together/script")")
+        .args(std::env::args_os().skip(1)).env("MSYS2_ARG_CONV_EXCL", "*").status().unwrap();
+    std::process::exit(done.code().unwrap_or(1));
+}
+EOF
+  rustc -o "$(cygpath -w "$together/cargo.exe")" "$(cygpath -w "$together/cargo.rs")"
+fi
 apk() { (cd app && PATH="$together:$PATH" npx tauri android build --apk "${args[@]}" --ci); }
 # Gradle now and then finds a library twice when it goes on from an earlier build: then it starts from the beginning.
 apk || { [ -d $android/build ] && find $android/build -delete && apk; }

@@ -234,6 +234,27 @@ Egyszer kell hozzá, minden a `~/.perecix-build` mappában (a rendszerbe és a p
 (parancssori eszközök, platform tools, platform és build tools, NDK, emulátor, az `android-35;google_apis;arm64-v8a`
 rendszerkép), és a `google_client.json`. `--no-hand` nélkül egy bejelentkezett `gh` is.
 
+### Építés a saját PC-nken
+
+A `.github/scripts/build-here-windows.sh` ugyanez windowsos gépre: elkészíti a windowsos telepítőt és az APK-t, emulátorokban
+lefuttatja az androidos próbákat, majd átadja a fájlokat. A Build közben elkészíti a Mac telepítőjét, egy tiszta gépen
+kipróbálja a windowsost, és aláírja az APK-t; a kiadás most is megjelenhet, mielőtt a Mac elkészül. Commitolj, indítsd el
+PowerShellből, és ha kiírja, hogy „push now”, told fel az ágat:
+
+```
+& "$env:ProgramFiles\Git\bin\bash.exe" .github/scripts/build-here-windows.sh
+```
+
+A telepítőt a PC nem próbálja ki: ahhoz le kellene állítania az ott telepített Safe-et, és a széfje mappájába írna. Amit fent az
+aláíró kulcsról, a mások pull requestjéről és a hibákról írtunk, itt is érvényes. Ugyanazon a tartalmon a két gép közül csak az
+egyik dolgozzon.
+
+Egyszer kell hozzá, minden a `~/.perecix-build` mappában (vagy a `PERECIX_BUILD`-ben megadottban): `rustup` és `cargo` az
+Android célrendszereivel (`aarch64`, `armv7`), egy JDK 17 a `jdk`-ban, az androidos eszközök az `sdk`-ban, mint a
+Macen, de az `android-35;google_apis;x86_64` rendszerképpel, `jq` és egy bejelentkezett `gh` a `bin`-ben, és a
+`google_client.json`. Magára a gépre Git, Node 22, Python 3, a Visual Studio C++ eszközei kellenek, és a Windows szolgáltatásai
+között bekapcsolt *Windows Hypervisor Platform*, mert ezen fut az emulátor.
+
 ## Ami a régi nevén maradt
 
 A 0.7.0 előtt a program neve George Safe volt. Az alábbiakat **nem szabad átnevezni**, mert a felhasználók
