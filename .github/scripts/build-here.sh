@@ -137,6 +137,8 @@ trial() {
   local part=$1 port=$2 emu
   emulator "$port" -read-only -snapshot ready -no-snapshot-save > "$W/emulator-$part.log" 2>&1 & emu=$!
   booted "$port" $emu || { tail -20 "$W/emulator-$part.log"; return 1; }
+  # What the saved phone knows of its network is not true any more, so it connects again.
+  "$adb" -s "emulator-$port" shell "cmd connectivity airplane-mode enable; sleep 1; cmd connectivity airplane-mode disable"
   ANDROID_SERIAL=emulator-$port GOOGLE_CLIENT=true python3 "$W/android/.github/scripts/android-trial.py" "$W/trial/perecix-safe-$version.apk" "$W/screenshots/$part" "$part"
   "$adb" -s "emulator-$port" emu kill
 }

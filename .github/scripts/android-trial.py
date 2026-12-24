@@ -181,11 +181,16 @@ def quiet_chrome():
     sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS", check=False)  # so that Chrome does not ask
 
 
+def online():
+    """There is a network and Google's name is known on it (its answer does not matter: some networks don't let a ping out)."""
+    return "VALIDATED" in sh("dumpsys connectivity | grep 'NetworkAgentInfo{'", check=False) and "PING " in sh("ping -c 1 -W 1 accounts.google.com", check=False)
+
+
 def sign_in(button):
     """The Google sign-in up to Google's answer: the browser comes back with a made-up code, the app has to come forward
     by itself, and it has to get Google's refusal. Without a network it would go on trying for a minute."""
     quiet_chrome()
-    wait("the phone is online", lambda: "VALIDATED" in sh("dumpsys connectivity | grep 'NetworkAgentInfo{'", check=False), 60)
+    wait("the phone is online", online, 60)
     tap(button)
     wait("the browser opened for the sign-in", lambda: not in_front())
     wait("the sign-in's address is known", sign_in_address, 60)
