@@ -77,6 +77,11 @@ def wait(what, condition, seconds=20):
             return
         time.sleep(0.7)
     shot("error")
+    adb("pull", "/sdcard/ui.xml", f"{SHOTS}/error.xml", check=False)
+    pid = sh(f"pidof {PKG}", check=False).strip()
+    if pid:  # where the app is, in case it hangs
+        with open(f"{SHOTS}/stacks.txt", "w") as f:
+            f.write(sh(f"dumpsys activity activities; dumpsys -t 20 activity {PKG}; cat /proc/{pid}/cgroup; dumpsys activity services {PKG}; debuggerd -j {pid}", check=False))
     raise AssertionError(what)
 
 
@@ -280,6 +285,18 @@ def padlock():
     return None
 
 
+def padlock_there(seconds=15):
+    """Its place, once it is visible: after the panel has closed it needs a moment."""
+    end = time.time() + seconds
+    while time.time() < end:
+        if padlock():
+            time.sleep(1)  # it is there, but may not take a touch yet
+            return padlock()
+        time.sleep(0.5)
+    shot("no-padlock")
+    raise AssertionError("the padlock is not there")
+
+
 def middle(r):
     return (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
 
@@ -308,11 +325,11 @@ def another_app():
 
 
 def other_in_front():
-    return "com.android.chrome" in sh("dumpsys activity activities | grep topResumedActivity")
+    return "com.android.chrome" in sh("dumpsys activity activities | grep topResumedActivity", check=False)
 
 
 def open_panel():
-    x, y = middle(padlock())
+    x, y = middle(padlock_there())
     sh(f"input tap {x} {y}")
     wait("a tap on the padlock opens the panel", panel_open, 20)
 
@@ -369,13 +386,6 @@ def allow_padlock():
 
     tap("^New entry$")
     time.sleep(1)
-    sh("input text 'Private'")
-    tap("^Keys$")
-    tap("^Save$")
-    find("^Edit$")
-    tap("^Back$")
-    tap("^New entry$")
-    time.sleep(1)
     sh("input text 'Bank'")
     for field, text in (("^Username$", "trial-user"), ("^Password$", "bank-password")):
         # The label comes first, then the field itself.
@@ -389,6 +399,24 @@ def allow_padlock():
     shot("entry")
     tap("^Save$")
     find("^Edit$")
+    tap("^Back$")
+    tap("^New entry$")
+    time.sleep(1)
+    sh("input text 'Private'")
+    tap("^Keys$")
+    tap("^Save$")
+    find("^Edit$")
+
+
+def switched(name):
+    """Whether the only checkbox on the page is filled: its state is not among what the webview tells about it."""
+    box = next(n for n in nodes() if n.get("class") == "android.widget.CheckBox")
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", box.get("bounds")))
+    shot(name)
+    raw = adb("exec-out", "screencap", binary=True)
+    width = int.from_bytes(raw[:4], "little")
+    at = len(raw) - width * int.from_bytes(raw[4:8], "little") * 4 + (((y1 + y2) // 2) * width + x1 + (x2 - x1) // 5) * 4
+    return raw[at] < 128
 
 
 def floating_panel():
@@ -427,16 +455,16 @@ def floating_panel():
     closed()
 
     # Dragged to the other edge, and the phone turned.
-    x, y = middle(padlock())
+    x, y = middle(padlock_there())
     sh(f"input swipe {x} {y} 200 {y + 400} 600")
     time.sleep(1)
-    left = padlock()
+    left = padlock_there()
     assert left and left[0] == 0 and abs(middle(left)[1] - y - 400) < 60, f"after dragging it is at {left}"
     sh("settings put system accelerometer_rotation 0")
     sh("settings put system user_rotation 1")
     time.sleep(3)
     shot("padlock-turned")
-    turned = padlock()
+    turned = padlock_there()
     assert turned and turned[0] < 300 and 0 <= turned[1] and turned[3] <= 1080, f"on the turned phone it is at {turned}"
     open_panel()
     find("^Copy password: Bank$")
@@ -444,21 +472,21 @@ def floating_panel():
     sh("input keyevent BACK")
     sh("settings put system user_rotation 0")
     time.sleep(3)
-    assert padlock() == left, f"turned back it is at {padlock()}"
+    back = padlock_there()
+    assert back == left, f"turned back it is at {back}"
     print("fine: dragging and turning", flush=True)
 
     start()
     tap("^Menu$", 60)
     tap("^Settings$")
     find("^Floating padlock over other apps$")
-    switch = lambda: [n.get("checked") for n in nodes() if n.get("class") == "android.widget.CheckBox"][:1]
-    wait("the switch in the settings is on", lambda: switch() == ["true"])
+    wait("the switch in the settings is on", lambda: switched("settings-on"))
     another_app()
-    x, y = middle(padlock())
+    x, y = middle(padlock_there())
     sh(f"input swipe {x} {y} {x} {y} 1500")
     wait("a long press turns it off", lambda: not padlock())
     start()
-    wait("the switch in the settings is off", lambda: switch() == ["false"])
+    wait("the switch in the settings is off", lambda: not switched("settings-off"))
     sh("input keyevent HOME")
     time.sleep(3)
     assert not padlock() and "BubbleService" not in sh(f"dumpsys activity services {PKG}"), "it came back although it was turned off"
@@ -474,6 +502,12 @@ def padlock_stays():
     time.sleep(3)
     shot("recent-apps")
     sh("input swipe 540 1200 540 100 150")
+    time.sleep(3)
+    task = re.search(rf"{re.escape(PKG)}/\.MainActivity t(\d+)\b(?! f)", sh("dumpsys activity activities"))
+    if task:  # the emulator does not always take the swipe; the recent apps make this same call
+        print("the swipe was not taken, the task is removed by its number", flush=True)
+        sh(f"am stack remove {task.group(1)}", check=False)
+    sh("input keyevent HOME")  # the phone may finish closing it only after the recent apps are left
     wait("Safe is swiped away", lambda: f"{PKG}/.MainActivity" not in sh("dumpsys activity activities"), 15)
     another_app()
     open_panel()
