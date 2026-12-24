@@ -25,6 +25,17 @@ permissions:
 
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The emulator is x86, phones are ARM: the same release build in separate packages.
+          - name: phone
+            targets: aarch64-linux-android,armv7-linux-androideabi
+            args: --target aarch64 --target armv7
+          - name: emulator
+            targets: x86_64-linux-android
+            args: --target x86_64
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -42,11 +53,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi
+          targets: ${{ matrix.targets }}
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: android
+          key: android-${{ matrix.name }}
 
       - name: NDK
         run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
@@ -59,12 +70,15 @@ jobs:
         working-directory: app
         run: |
           if [ ! -d src-tauri/gen/android ]; then npx tauri android init --ci; fi
+          # The new project has Tauri's own icon.
+          cp -r src-tauri/icons/android/* src-tauri/gen/android/app/src/main/res/
+          rm -f src-tauri/gen/android/app/src/main/res/drawable*/ic_launcher_*.xml
 
       - name: APK
         working-directory: app
         env:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
-        run: npx tauri android build --apk --target aarch64 --target armv7 --ci
+        run: npx tauri android build --apk ${{ matrix.args }} --ci
 
       - name: Signing
         env:
@@ -97,13 +111,59 @@ jobs:
 
       - uses: actions/upload-artifact@v5
         with:
-          name: perecix-safe-android
+          name: perecix-safe-android${{ matrix.name == 'emulator' && '-emulator' || '' }}
           path: out/*.apk
 
       - name: Upload to the release
-        if: ${{ inputs.upload }}
+        if: ${{ inputs.upload && matrix.name == 'phone' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
           gh release upload "v$version" out/*.apk --clobber --repo "$GITHUB_REPOSITORY"
+
+  trial:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: perecix-safe-android-emulator
+          path: out
+
+      - name: Emulator
+        env:
+          # Without this the two programs may look for the emulator in different folders.
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;google_apis;x86_64"
+          (yes || true) | "$sdk/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          echo no | "$sdk/avdmanager" create avd -n trial -k "$image" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd trial -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          emu=$!
+          for i in $(seq 100); do
+            [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && exit 0
+            kill -0 $emu 2> /dev/null || break
+            sleep 3
+          done
+          echo "::error title=Emulator::it did not start"
+          tail -50 emulator.log
+          exit 1
+
+      - name: Icon, sign-in
+        env:
+          GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT_JSON != '' }}
+        run: python3 .github/scripts/android-trial.py out/perecix-safe-*.apk screenshots
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: screenshots-android
+          path: screenshots

@@ -84,6 +84,14 @@ class BubblePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** Between `on` and off the app stays awake in the background too, so that the browser's answer gets here. */
+    @Command
+    fun signingIn(invoke: Invoke) {
+        val a = invoke.getArgs()
+        if (a.optBoolean("on")) SignInService.start(activity, a.optString("text")) else SignInService.stop(activity)
+        invoke.resolve()
+    }
+
     override fun onResume() {
         foreground = true
         BubbleService.instance?.setShown(false)
