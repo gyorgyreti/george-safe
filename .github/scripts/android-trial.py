@@ -340,7 +340,8 @@ def with_password():
 
 
 def allow_padlock():
-    """It is offered by itself, then an entry is put on the tab, and another one is not."""
+    """It is offered by itself, then there is an entry on the tab (a new password is there by default), and a key,
+    which never is."""
     find("^The floating padlock brings up")
     shot("padlock-offer")
     tap("^Allow$")
@@ -356,7 +357,8 @@ def allow_padlock():
     tap("^New entry$")
     time.sleep(1)
     sh("input text 'Private'")
-    sh("input keyevent ENTER")
+    tap("^Keys$")
+    tap("^Save$")
     find("^Edit$")
     tap("^Back$")
     tap("^New entry$")
@@ -371,13 +373,7 @@ def allow_padlock():
         sh(f"input text '{text}'")
     sh("input keyevent BACK")  # the keyboard
     time.sleep(1)
-    for _ in range(8):
-        if visible("^Shown on the tab$"):
-            break
-        sh("input swipe 540 1700 540 900 300")
-        time.sleep(1)
-    tap("^Shown on the tab$")
-    shot("entry-on-the-tab")
+    shot("entry")
     tap("^Save$")
     find("^Edit$")
 
