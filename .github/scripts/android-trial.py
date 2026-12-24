@@ -503,10 +503,11 @@ def padlock_stays():
     shot("recent-apps")
     sh("input swipe 540 1200 540 100 150")
     time.sleep(3)
-    task = re.search(rf"{re.escape(PKG)}/\.MainActivity t(\d+)", sh("dumpsys activity activities"))
+    task = re.search(rf"{re.escape(PKG)}/\.MainActivity t(\d+)\b(?! f)", sh("dumpsys activity activities"))
     if task:  # the emulator does not always take the swipe; the recent apps make this same call
         print("the swipe was not taken, the task is removed by its number", flush=True)
-        sh(f"am stack remove {task.group(1)}")
+        sh(f"am stack remove {task.group(1)}", check=False)
+    sh("input keyevent HOME")  # the phone may finish closing it only after the recent apps are left
     wait("Safe is swiped away", lambda: f"{PKG}/.MainActivity" not in sh("dumpsys activity activities"), 15)
     another_app()
     open_panel()
