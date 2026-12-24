@@ -128,7 +128,9 @@ booted() {  # booted <port> <process id>
 # As in build-here.sh: a phone started once, saved when it is calm; every trial starts from that state.
 phone() {
   local emu calm
-  echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager.bat" create avd --force -n phone -k "system-images;android-35;google_apis;x86_64" -d pixel_6
+  # Not with avdmanager.bat: it would cut the image's name at the semicolons.
+  echo no | java "-Dcom.android.sdkmanager.toolsdir=$ANDROID_HOME/cmdline-tools/latest" -cp "$ANDROID_HOME/cmdline-tools/latest/lib/avdmanager-classpath.jar" \
+    com.android.sdklib.tool.AvdManagerCli create avd --force -n phone -k "system-images;android-35;google_apis;x86_64" -d pixel_6
   emulator 5600 -wipe-data -no-snapshot-load & emu=$!
   booted 5600 $emu
   "$adb" -s emulator-5600 root; "$adb" -s emulator-5600 wait-for-device
