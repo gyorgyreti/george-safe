@@ -31,6 +31,13 @@ def adb(*args, check=True, binary=False):
 
 
 def sh(cmd, check=True):
+    if check and cmd.startswith("dumpsys"):  # a busy phone now and then drops a question: that is not the app's fault
+        for _ in range(2):
+            try:
+                return adb("shell", cmd)
+            except RuntimeError as e:
+                print("asked again:", e, flush=True)
+                time.sleep(1)
     return adb("shell", cmd, check=check)
 
 
