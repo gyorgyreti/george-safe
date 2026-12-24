@@ -1,6 +1,6 @@
 ## Default Permission
 
-A buborék kezelése: állapot, engedélykérés, megjelenítés, elrejtés, háttérbe küldés.
+Controls the bubble: status, asking for permission, showing, hiding, sending to the background.
 
 #### This default permission set includes the following:
 

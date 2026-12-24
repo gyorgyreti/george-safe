@@ -1,11 +1,11 @@
 [package]
-# A programfájl neve ebből lesz (george-safe.exe). A régi nevén marad: erre mutat az automatikus
-# indítás, a parancsikonok és a futó híd a már telepített gépeken.
+# The program file's name comes from this (george-safe.exe). It keeps the old name: the automatic
+# start, the shortcuts and the running bridge point to it on computers that already have the app.
 name = "george-safe"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Perecix Safe – lebegő jelszókezelő"
+description = "Perecix Safe: floating password manager"
 
 [lib]
 name = "george_safe_lib"

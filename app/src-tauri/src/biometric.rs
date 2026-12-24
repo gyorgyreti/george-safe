@@ -1,18 +1,18 @@
-//! Gyors feloldás biometriával: Windows Hello (Windowson), Touch ID vagy a Mac jelszava (macOS-en).
+//! Quick unlock with biometrics: Windows Hello (on Windows), Touch ID or the Mac's password (on macOS).
 //!
-//! A széfkulcs egy példányát gépenként tároljuk úgy, hogy csak a felhasználó jelenlétével legyen
-//! visszanyerhető:
-//! - **Windows:** a Windows Hello saját (TPM-ben tartott) kulcsával aláírunk egy véletlen kihívást;
-//!   az RSA-aláírás determinisztikus, így a SHA-256 kivonata egy stabil burkolókulcs. Ezzel van
-//!   lezárva a széfkulcs a `quick-unlock.json` fájlban. Aláírni csak Hello-megerősítés (PIN,
-//!   ujjlenyomat, arc) után lehet.
-//! - **macOS:** a széfkulcs a felhasználó kulcskarikájába kerül, és csak egy sikeres Touch ID-
-//!   (vagy Mac-jelszó-) ellenőrzés után olvassuk ki.
+//! A copy of the vault key is stored on each computer in a way that it can be recovered only with
+//! the user present:
+//! - **Windows:** a random challenge is signed with Windows Hello's own key (held in the TPM);
+//!   the RSA signature is deterministic, so its SHA-256 digest is a stable wrapping key. The vault key
+//!   is sealed with this in the `quick-unlock.json` file. Signing is possible only after a Hello
+//!   confirmation (PIN, fingerprint, face).
+//! - **macOS:** the vault key goes into the user's keychain, and we read it only after a successful
+//!   Touch ID (or Mac password) check.
 //!
-//! - **Android:** a széfkulcsot az Android Keystore egy biometriához kötött kulcsával titkosítjuk
-//!   (a `quick-unlock.json`-ban), és csak sikeres ujjlenyomat- vagy arcellenőrzés után fejtjük vissza.
+//! - **Android:** the vault key is encrypted with an Android Keystore key bound to biometrics
+//!   (in `quick-unlock.json`), and decrypted only after a successful fingerprint or face check.
 //!
-//! A mesterjelszót `max_days` naponként így is kérjük (a közös beállításokból).
+//! The master password is still asked for every `max_days` days (from the shared settings).
 
 use std::path::{Path, PathBuf};
 
@@ -21,20 +21,20 @@ use zeroize::Zeroizing;
 
 const DAY_MS: i64 = 86_400_000;
 
-/// A gépen tárolt gyors feloldási adatok (titkot csak lezárva tartalmaz).
+/// The quick unlock data stored on the computer (it holds the secret only sealed).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct QuickUnlockFile {
     pub vault_id: String,
-    /// SHA-256(„george-safe-qu” ‖ széfkulcs): annak ellenőrzésére, hogy a tárolt kulcs még érvényes-e
+    /// SHA-256("george-safe-qu" ‖ vault key): to check whether the stored key is still valid
     pub key_check: String,
-    /// Mikor adták meg utoljára a mesterjelszót ezen a gépen (ms)
+    /// When the master password was last entered on this computer (ms)
     pub last_password: i64,
-    /// Ennyi naponként kell a mesterjelszó (a közös beállításból másolva, hogy zárolva is tudjuk)
+    /// The master password is needed every this many days (copied from the shared setting, to know it when locked too)
     pub max_days: u32,
-    /// Windows: a Hello-aláírás kihívása (base64)
+    /// Windows: the challenge of the Hello signature (base64)
     pub challenge: String,
-    /// Windows: a lezárt széfkulcs (base64: nonce ‖ titkosított)
+    /// Windows: the sealed vault key (base64: nonce ‖ ciphertext)
     pub sealed: String,
 }
 
@@ -55,13 +55,13 @@ pub fn key_check(key: &[u8]) -> String {
     use base64::Engine;
     use sha2::Digest;
     let mut h = sha2::Sha256::new();
-    // A felirat a program régi neve, és az is marad: a már elmentett lenyomatokban ez van.
+    // The label is the app's old name and stays so: the fingerprints already saved hold it.
     h.update(b"george-safe-qu");
     h.update(key);
     base64::engine::general_purpose::STANDARD.encode(h.finalize())
 }
 
-/// Miért nem használható most a gyors feloldás (None = használható).
+/// Why quick unlock can't be used now (None = it can).
 pub fn blocked_reason(f: &QuickUnlockFile, now: i64) -> Option<String> {
     let days = f.max_days.max(1) as i64;
     if now - f.last_password > days * DAY_MS {
@@ -70,25 +70,25 @@ pub fn blocked_reason(f: &QuickUnlockFile, now: i64) -> Option<String> {
     None
 }
 
-/// A rendszer neve a felületen.
+/// The system's name on the interface.
 pub fn method_name() -> &'static str {
     if cfg!(windows) {
         "Windows Hello"
     } else if cfg!(target_os = "macos") {
         "Touch ID"
     } else if cfg!(target_os = "android") {
-        "ujjlenyomat"
+        tr!("ujjlenyomat", "Fingerprint")
     } else {
         ""
     }
 }
 
-/// Van-e a gépen használható biometria (vagy Hello-PIN). Lassú lehet: külön szálon hívandó.
+/// Whether the computer has usable biometrics (or a Hello PIN). It can be slow: call it on a separate thread.
 pub fn available() -> bool {
     platform::available()
 }
 
-/// Bekapcsolás: a széfkulcs elmentése a rendszer védelmével. Megerősítést kér (Hello / Touch ID).
+/// Turning on: saves the vault key under the system's protection. Asks for a confirmation (Hello / Touch ID).
 pub fn enroll(data_dir: &Path, vault_id: &str, key: &[u8], max_days: u32) -> Result<(), String> {
     let mut f = QuickUnlockFile {
         vault_id: vault_id.into(),
@@ -101,7 +101,7 @@ pub fn enroll(data_dir: &Path, vault_id: &str, key: &[u8], max_days: u32) -> Res
     save(data_dir, &f)
 }
 
-/// A széfkulcs visszanyerése. Megerősítést kér (Hello / Touch ID).
+/// Recovers the vault key. Asks for a confirmation (Hello / Touch ID).
 pub fn retrieve(data_dir: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
     let f = load(data_dir).ok_or(tr!("A gyors feloldás nincs bekapcsolva.", "Quick unlock is not turned on."))?;
     if let Some(r) = blocked_reason(&f, vault_core::now_ms()) {
@@ -114,8 +114,8 @@ pub fn retrieve(data_dir: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
     Ok(key)
 }
 
-/// Mesterjelszavas feloldás után: az időbélyeg és a napok frissítése. Igaz, ha a tárolt kulcs
-/// elavult (pl. a mesterjelszó egy másik gépen megváltozott), és újra be kell kapcsolni.
+/// After unlocking with the master password: refreshes the time stamp and the days. True if the stored key
+/// is out of date (e.g. the master password was changed on another computer) and it has to be turned on again.
 pub fn password_used(data_dir: &Path, key: &[u8], max_days: u32) -> bool {
     let Some(mut f) = load(data_dir) else { return false };
     f.last_password = vault_core::now_ms();
@@ -125,7 +125,7 @@ pub fn password_used(data_dir: &Path, key: &[u8], max_days: u32) -> bool {
     stale
 }
 
-/// A közös beállítás (napok) frissítése zárolás nélkül.
+/// Refreshes the shared setting (days) without locking.
 pub fn set_max_days(data_dir: &Path, max_days: u32) {
     if let Some(mut f) = load(data_dir) {
         if f.max_days != max_days {
@@ -159,14 +159,14 @@ mod platform {
     use sha2::Digest;
     use zeroize::Zeroizing;
 
-    /// A program régi neve, és az is marad: ezen a néven van a felhasználók Hello-kulcsa.
+    /// The app's old name, and it stays so: the users' Hello key has this name.
     const CREDENTIAL: &str = "George Safe gyors feloldás";
 
     pub fn available() -> bool {
         KeyCredentialManager::IsSupportedAsync().and_then(|op| op.join()).unwrap_or(false)
     }
 
-    /// A Windows biztonsági ablaka (Hello) gyakran a többi ablak mögött nyílik meg: előrehozzuk.
+    /// Windows's security window (Hello) often opens behind the other windows: we bring it forward.
     fn bring_prompt_to_front() {
         std::thread::spawn(|| {
             use ::windows::core::w;
@@ -195,7 +195,7 @@ mod platform {
         }
     }
 
-    /// A kihívás aláírása a Hello-kulccsal; a burkolókulcs az aláírás SHA-256 kivonata.
+    /// Signs the challenge with the Hello key; the wrapping key is the signature's SHA-256 digest.
     fn kek(challenge: &[u8], create: bool) -> Result<Zeroizing<[u8; 32]>, String> {
         let name = HSTRING::from(CREDENTIAL);
         bring_prompt_to_front();
@@ -251,7 +251,7 @@ mod platform {
 }
 
 // ---------------------------------------------------------------------------
-// macOS: Touch ID + kulcskarika
+// macOS: Touch ID + keychain
 // ---------------------------------------------------------------------------
 
 #[cfg(target_os = "macos")]
@@ -263,7 +263,7 @@ mod platform {
     use objc2_local_authentication::{LAContext, LAPolicy};
     use zeroize::Zeroizing;
 
-    /// A program régi neve, és az is marad: ezen a néven van a kulcs a kulcskarikában.
+    /// The app's old name, and it stays so: the key has this name in the keychain.
     const SERVICE: &str = "George Safe gyors feloldás";
 
     fn entry(vault_id: &str) -> Result<crate::keystore::Entry, String> {
@@ -277,7 +277,7 @@ mod platform {
         }
     }
 
-    /// Touch ID (vagy a Mac jelszava, ha nincs Touch ID) megerősítés; blokkol, amíg a felhasználó válaszol.
+    /// Touch ID confirmation (or the Mac's password if there is no Touch ID); blocks until the user answers.
     fn confirm(reason: &str) -> Result<(), String> {
         let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
         unsafe {
@@ -291,7 +291,7 @@ mod platform {
                     Err(tr!("Megszakítva.", "Cancelled.").to_string())
                 } else {
                     let code = (*err).code();
-                    // -2 felhasználó megszakította, -4 rendszer, -9 alkalmazás
+                    // -2 cancelled by the user, -4 by the system, -9 by the app
                     Err(if code == -2 || code == -4 || code == -9 { tr!("Megszakítva.", "Cancelled.").to_string() } else { (*err).localizedDescription().to_string() })
                 };
                 if let Some(tx) = tx.lock().ok().and_then(|mut g| g.take()) {
@@ -299,7 +299,7 @@ mod platform {
                 }
             });
             ctx.evaluatePolicy_localizedReason_reply(LAPolicy::DeviceOwnerAuthentication, &NSString::from_str(reason), &block);
-            // A kontextusnak a válaszig élnie kell.
+            // The context has to live until the answer.
             let r = rx.recv_timeout(std::time::Duration::from_secs(120)).unwrap_or(Err(tr!("Időtúllépés.", "Timed out.").into()));
             drop(ctx);
             r
@@ -327,7 +327,7 @@ mod platform {
 }
 
 // ---------------------------------------------------------------------------
-// Android: ujjlenyomat (vagy arc) + az Android Keystore biometriához kötött kulcsa
+// Android: fingerprint (or face) + a key of the Android Keystore bound to biometrics
 // ---------------------------------------------------------------------------
 
 #[cfg(target_os = "android")]

@@ -1,8 +1,8 @@
-//! A program nyelvének kiválasztása: a beállítás dönt, „system” esetén a rendszer nyelve.
+//! Chooses the app's language: the setting decides, and for "system" the system's language.
 
 use vault_core::lang::{self, Lang};
 
-/// Telefonon a rendszer nyelvét a felület mondja meg (navigator.language).
+/// On phones the interface tells the system's language (navigator.language).
 #[cfg(mobile)]
 static BROWSER: parking_lot::Mutex<String> = parking_lot::Mutex::new(String::new());
 
@@ -23,7 +23,7 @@ fn system_locale() -> String {
     BROWSER.lock().clone()
 }
 
-/// A beállítás („system” | „hu” | „en”) érvényesítése.
+/// Applies the setting ("system" | "hu" | "en").
 pub fn apply(setting: &str) -> Lang {
     let l = match setting {
         "hu" => Lang::Hu,

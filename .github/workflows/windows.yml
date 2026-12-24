@@ -1,7 +1,7 @@
-# Windows-telepítő: mag-tesztek, felület-ellenőrzés, Perecix Safe telepítő (NSIS),
-# majd próbatelepítés, -indítás és -eltávolítás. A kész telepítő a futás oldalán,
-# az „Artifacts” résznél tölthető le (GitHub-bejelentkezéssel).
-name: Windows-telepítő
+# Windows installer: core tests, interface check, the Perecix Safe installer (NSIS),
+# then a trial install, start and uninstall. The finished installer can be downloaded from the run's page,
+# under "Artifacts" (signed in to GitHub).
+name: Windows installer
 
 on:
   workflow_dispatch:
@@ -35,28 +35,28 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: A mag tesztjei
+      - name: Core tests
         run: cargo test -p vault-core
 
-      - name: Felület
+      - name: Interface
         working-directory: app
         run: |
           npm ci
           npm run check
           if ($LASTEXITCODE) { exit 1 }
 
-      - name: Google-kliens ellenőrzése
+      - name: Google client check
         env:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
         run: |
           if (-not $env:GOOGLE_CLIENT_JSON) {
-            echo "::warning title=Google-kliens::nincs GOOGLE_CLIENT_JSON titkos beállítás – a programban kézzel kell betölteni a google_client.json-t"
+            echo "::warning title=Google client::no GOOGLE_CLIENT_JSON secret - google_client.json has to be loaded by hand in the app"
           } else {
             $c = $env:GOOGLE_CLIENT_JSON | ConvertFrom-Json
-            if (-not ($c.installed.client_id -or $c.web.client_id)) { echo "::error title=Google-kliens::a GOOGLE_CLIENT_JSON nem OAuth-kliensfájl"; exit 1 }
+            if (-not ($c.installed.client_id -or $c.web.client_id)) { echo "::error title=Google client::GOOGLE_CLIENT_JSON is not an OAuth client file"; exit 1 }
           }
 
-      - name: Telepítő (NSIS)
+      - name: Installer (NSIS)
         working-directory: app
         env:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
@@ -64,44 +64,44 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npx tauri build --bundles nsis
 
-      - name: Magyar fordítás ellenőrzése a telepítőben és az eltávolítóban
+      - name: Check the Hungarian translation in the installer and the uninstaller
         run: |
           $files = Get-ChildItem target\release\nsis -Recurse -Include *.nsh,*.nsi
           $hu = $files | Select-String -Pattern 'LANG_HUNGARIAN' -List
-          if (-not $hu) { echo "::error title=Fordítás::nincs magyar nyelvi fájl a telepítőben"; exit 1 }
+          if (-not $hu) { echo "::error title=Translation::there is no Hungarian language file in the installer"; exit 1 }
           foreach ($k in "createDesktop", "deleteAppData", "appRunningOkKill", "appRunning") {
             $m = $files | Select-String -Pattern "LangString $k \$\{LANG_HUNGARIAN\} `"(.+)`"" | Select-Object -First 1
-            if (-not $m) { echo "::error title=Fordítás::hiányzik a magyar szöveg: $k"; exit 1 }
+            if (-not $m) { echo "::error title=Translation::the Hungarian text is missing: $k"; exit 1 }
           }
-          if ($files | Select-String -Pattern '\{\{product_name\}\}' -List | Where-Object { $_ -match 'LANG_HUNGARIAN' }) { echo "::error title=Fordítás::feldolgozatlan sablonjelölés a magyar szövegben"; exit 1 }
-          echo "::notice title=Fordítás::a telepítő és az eltávolító magyar szövegei megvannak"
+          if ($files | Select-String -Pattern '\{\{product_name\}\}' -List | Where-Object { $_ -match 'LANG_HUNGARIAN' }) { echo "::error title=Translation::unprocessed template mark in the Hungarian text"; exit 1 }
+          echo "::notice title=Translation::the Hungarian texts of the installer and the uninstaller are there"
 
-      - name: Próbatelepítés, indítás, eltávolítás
+      - name: Trial install, start, uninstall
         run: |
           $setup = Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1
-          echo "Telepítő: $($setup.Name) ($([math]::Round($setup.Length/1MB,1)) MB)"
+          echo "Installer: $($setup.Name) ($([math]::Round($setup.Length/1MB,1)) MB)"
           $p = Start-Process $setup.FullName -ArgumentList "/S" -Wait -PassThru
-          if ($p.ExitCode) { echo "::error title=Telepítés::kilépési kód $($p.ExitCode)"; exit 1 }
+          if ($p.ExitCode) { echo "::error title=Install::exit code $($p.ExitCode)"; exit 1 }
           $dir = Join-Path $env:LOCALAPPDATA "Perecix Safe"
           $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notlike "uninstall*" -and $_.Name -notlike "*bridge*" } | Select-Object -First 1
-          if (-not $exe) { echo "::error title=Telepítés::nincs meg a program a $dir mappában"; Get-ChildItem $dir; exit 1 }
+          if (-not $exe) { echo "::error title=Install::the app is not in the folder $dir"; Get-ChildItem $dir; exit 1 }
           $bridge = Join-Path $dir "george-safe-bridge.exe"
-          if (-not (Test-Path $bridge)) { echo "::error title=Telepítés::hiányzik a böngészőhíd (george-safe-bridge.exe)"; Get-ChildItem $dir; exit 1 }
-          if (-not (Test-Path (Join-Path $dir "extension\manifest.json"))) { echo "::error title=Telepítés::hiányzik a Chrome-bővítmény"; Get-ChildItem $dir -Recurse; exit 1 }
-          # A böngészőbővítmény bekapcsolva indul, hogy a híd is kipróbálható legyen.
-          # Az adatmappa neve a régi maradt.
+          if (-not (Test-Path $bridge)) { echo "::error title=Install::the browser bridge is missing (george-safe-bridge.exe)"; Get-ChildItem $dir; exit 1 }
+          if (-not (Test-Path (Join-Path $dir "extension\manifest.json"))) { echo "::error title=Install::the Chrome extension is missing"; Get-ChildItem $dir -Recurse; exit 1 }
+          # The browser extension starts turned on, so that the bridge can be tried too.
+          # The data folder has kept its old name.
           $data = Join-Path $env:APPDATA "George Safe"
           New-Item -ItemType Directory -Force $data | Out-Null
           [IO.File]::WriteAllText((Join-Path $data "settings.json"), '{"browser_enabled": true}')
           $proc = Start-Process $exe.FullName -PassThru
           Start-Sleep 15
-          if ($proc.HasExited) { echo "::error title=Próbaindítás::a program kilépett ($($proc.ExitCode))"; exit 1 }
-          echo "::notice title=Próbaindítás (Windows)::a Perecix Safe elindult és fut (adatmappa: $data)"
+          if ($proc.HasExited) { echo "::error title=Trial start::the app has quit ($($proc.ExitCode))"; exit 1 }
+          echo "::notice title=Trial start (Windows)::Perecix Safe has started and is running (data folder: $data)"
           $reg = (Get-ItemProperty "HKCU:\Software\Google\Chrome\NativeMessagingHosts\hu.gyorgyreti.georgesafe" -ErrorAction SilentlyContinue)."(default)"
-          if (-not $reg -or -not (Test-Path $reg)) { echo "::error title=Böngészőhíd::nincs regisztrálva a Chrome-nál"; exit 1 }
-          if (-not (Test-Path (Join-Path $data "chrome-extension\manifest.json"))) { echo "::error title=Böngészőhíd::a bővítmény nem került az adatmappába"; exit 1 }
-          # A híd a Chrome natív üzenetküldési formátumában kap két bemutatkozást egymás után
-          # (a második egy már nyitott kapcsolaton megy), és mindkettőre az apptól kell választ adnia.
+          if (-not $reg -or -not (Test-Path $reg)) { echo "::error title=Browser bridge::not registered with Chrome"; exit 1 }
+          if (-not (Test-Path (Join-Path $data "chrome-extension\manifest.json"))) { echo "::error title=Browser bridge::the extension was not put into the data folder"; exit 1 }
+          # The bridge gets two introductions one after the other in Chrome's native messaging format
+          # (the second goes over an already open connection), and it has to answer both from the app.
           $psi = New-Object Diagnostics.ProcessStartInfo $bridge, "chrome-extension://hddmibpmdhgncihjhnadmlcbkfadobni/"
           $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false
           $b = [Diagnostics.Process]::Start($psi)
@@ -112,20 +112,20 @@ jobs:
             $in.Write([BitConverter]::GetBytes([int]$msg.Length), 0, 4); $in.Write($msg, 0, $msg.Length); $in.Flush()
             $len = New-Object byte[] 4
             $rt = $out.ReadAsync($len, 0, 4)
-            if (-not $rt.Wait(10000)) { echo "::error title=Böngészőhíd::a(z) $i. kérésre nem jött válasz"; exit 1 }
+            if (-not $rt.Wait(10000)) { echo "::error title=Browser bridge::no answer came to request $i"; exit 1 }
             $n = [BitConverter]::ToInt32($len, 0); $buf = New-Object byte[] $n; $got = 0
             while ($got -lt $n) { $got += $out.Read($buf, $got, $n - $got) }
             $resp = [Text.Encoding]::UTF8.GetString($buf)
-            echo "Híd válasza ($i): $resp"
+            echo "The bridge's answer ($i): $resp"
             $j = $resp | ConvertFrom-Json
-            if ($j.id -ne $i -or $j.paired -ne $false -or -not $j.state) { echo "::error title=Böngészőhíd::váratlan válasz: $resp"; exit 1 }
+            if ($j.id -ne $i -or $j.paired -ne $false -or -not $j.state) { echo "::error title=Browser bridge::unexpected answer: $resp"; exit 1 }
           }
           $b.StandardInput.Close(); $b.WaitForExit(5000) | Out-Null
-          echo "::notice title=Böngészőhíd (Windows)::a híd két egymás utáni kérést is továbbított (állapot: $($j.state))"
+          echo "::notice title=Browser bridge (Windows)::the bridge forwarded two requests one after the other (state: $($j.state))"
           Stop-Process -Id $proc.Id -Force
           Start-Sleep 2
-          # Frissítés futó híd mellett. A Chrome a leállított hidat a következő kérésnél azonnal
-          # újraindítja; ezt egy háttérben futó újraindító utánozza, így a leállítás önmagában nem elég.
+          # Update next to a running bridge. Chrome restarts a stopped bridge at once at the next
+          # request; a restarter in the background imitates this, so stopping it is not enough in itself.
           $respawn = Join-Path $env:RUNNER_TEMP "respawn.ps1"
           $stop = Join-Path $env:RUNNER_TEMP "respawn.stop"
           @"
@@ -136,42 +136,42 @@ jobs:
             Start-Sleep -Milliseconds 50
           }
           "@ | Set-Content $respawn
-          # Megjelöljük a régi fájlt, hogy lássuk, felülírta-e a telepítő.
+          # The old file is marked, to see whether the installer has overwritten it.
           (Get-Item $bridge).LastWriteTimeUtc = [datetime]'2000-01-01'
           $rp = Start-Process powershell -ArgumentList '-NoProfile','-File',$respawn -WindowStyle Hidden -PassThru
           $t0 = Get-Date
           while (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 300 }
-          if (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue)) { echo "::error title=Frissítés::a próbahíd nem indult el"; exit 1 }
+          if (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue)) { echo "::error title=Update::the trial bridge did not start"; exit 1 }
           Start-Sleep 2
           $p2 = Start-Process $setup.FullName -ArgumentList "/S" -PassThru
-          if (-not $p2.WaitForExit(180000)) { echo "::error title=Frissítés::a telepítő elakadt futó híd mellett"; $p2 | Stop-Process -Force; exit 1 }
+          if (-not $p2.WaitForExit(180000)) { echo "::error title=Update::the installer got stuck next to a running bridge"; $p2 | Stop-Process -Force; exit 1 }
           New-Item $stop -ItemType File | Out-Null
           Start-Sleep 1
           Get-Process george-safe-bridge -ErrorAction SilentlyContinue | Stop-Process -Force
-          if ($p2.ExitCode) { echo "::error title=Frissítés::futó híd mellett a telepítő hibával állt le ($($p2.ExitCode))"; exit 1 }
-          if (-not (Test-Path $bridge)) { echo "::error title=Frissítés::a híd hiányzik az újratelepítés után"; exit 1 }
-          if ((Get-Item $bridge).LastWriteTimeUtc.Year -eq 2000) { echo "::error title=Frissítés::a híd nem lett felülírva"; exit 1 }
+          if ($p2.ExitCode) { echo "::error title=Update::the installer failed next to a running bridge ($($p2.ExitCode))"; exit 1 }
+          if (-not (Test-Path $bridge)) { echo "::error title=Update::the bridge is missing after the reinstall"; exit 1 }
+          if ((Get-Item $bridge).LastWriteTimeUtc.Year -eq 2000) { echo "::error title=Update::the bridge was not overwritten"; exit 1 }
           Get-ChildItem $dir -Filter "george-safe-bridge*" | ForEach-Object { echo "  $($_.Name)" }
-          echo "::notice title=Frissítés (Windows)::folyamatosan újrainduló híd mellett is felülírta a telepítő"
-          # Az app indításkor törli a félretett régi hidakat.
+          echo "::notice title=Update (Windows)::the installer overwrote it even next to a bridge that kept restarting"
+          # The app deletes the old bridges put aside when it starts.
           $proc2 = Start-Process $exe.FullName -PassThru
           Start-Sleep 10
           Stop-Process -Id $proc2.Id -Force
           Start-Sleep 1
           $left = Get-ChildItem $dir -Filter "george-safe-bridge.old*.exe"
-          if ($left) { echo "::error title=Frissítés::az app nem törölte a félretett hidakat: $($left.Name -join ', ')"; exit 1 }
-          echo "::notice title=Takarítás::az app törölte a félretett régi hidakat"
+          if ($left) { echo "::error title=Update::the app did not delete the bridges put aside: $($left.Name -join ', ')"; exit 1 }
+          echo "::notice title=Cleanup::the app deleted the old bridges put aside"
           $un = Join-Path $dir "uninstall.exe"
           if (Test-Path $un) {
             $u = Start-Process $un -ArgumentList "/S" -Wait -PassThru
-            echo "Eltávolítás kilépési kódja: $($u.ExitCode)"
+            echo "Exit code of the uninstall: $($u.ExitCode)"
           }
 
-      # A 0.6.7 még George Safe néven települt. A frissítő pontosan ezekkel a kapcsolókkal indítja az
-      # új telepítőt (tauri-plugin-updater, passzív mód); a régi mappába kell települnie, egy példányban.
-      - name: Átállás a George Safe 0.6.7-ről
+      # 0.6.7 still installed itself as George Safe. The updater starts the new installer with exactly these
+      # switches (tauri-plugin-updater, passive mode); it has to install into the old folder, as a single copy.
+      - name: Upgrade from George Safe 0.6.7
         run: |
-          function Fail($m) { echo "::error title=Átállás::$m"; exit 1 }
+          function Fail($m) { echo "::error title=Upgrade::$m"; exit 1 }
           $old = Join-Path $env:RUNNER_TEMP "george-safe-0.6.7.exe"
           Invoke-WebRequest "https://github.com/gyorgyreti/perecix-safe/releases/download/v0.6.7/George.Safe_0.6.7_x64-setup.exe" -OutFile $old
           $new = Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1
@@ -183,8 +183,8 @@ jobs:
           $menu = [Environment]::GetFolderPath("Programs")
           Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
           $p = Start-Process $old -ArgumentList "/S" -Wait -PassThru
-          if ($p.ExitCode -or -not (Test-Path $exe)) { Fail "a 0.6.7 nem települt" }
-          if (-not (Test-Path "$menu\George Safe.lnk")) { Fail "a 0.6.7 nem tett parancsikont a Start menübe" }
+          if ($p.ExitCode -or -not (Test-Path $exe)) { Fail "0.6.7 was not installed" }
+          if (-not (Test-Path "$menu\George Safe.lnk")) { Fail "0.6.7 did not put a shortcut into the Start menu" }
           New-Item -ItemType Directory -Force $data | Out-Null
           Copy-Item crates\vault-core\tests-data\george-safe-0.6.7.json "$data\vault.gsafe"
           [IO.File]::WriteAllText("$data\settings.json", '{"version": 3, "browser_enabled": true, "autolock_minutes": 7}')
@@ -193,34 +193,34 @@ jobs:
           Set-ItemProperty $run "George Safe" "`"$exe`" --autostart"
           $a = Start-Process $exe -PassThru
           Start-Sleep 8
-          if ($a.HasExited) { Fail "a 0.6.7 nem fut" }
+          if ($a.HasExited) { Fail "0.6.7 is not running" }
           $p = Start-Process $new.FullName -ArgumentList "/P","/UPDATE","/R","/ARGS" -PassThru
-          if (-not $p.WaitForExit(180000)) { $p | Stop-Process -Force; Fail "az új telepítő elakadt" }
-          if ($p.ExitCode) { Fail "az új telepítő hibával állt le ($($p.ExitCode))" }
+          if (-not $p.WaitForExit(180000)) { $p | Stop-Process -Force; Fail "the new installer got stuck" }
+          if ($p.ExitCode) { Fail "the new installer failed ($($p.ExitCode))" }
           Start-Sleep 12
           $version = (Get-Content app\src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
           $info = (Get-Item $exe).VersionInfo
-          if ($info.ProductName -ne "Perecix Safe" -or $info.ProductVersion -notlike "$version*") { Fail "a régi mappában nem az új program van: $($info.ProductName) $($info.ProductVersion)" }
-          if (Test-Path (Join-Path $env:LOCALAPPDATA "Perecix Safe")) { Fail "második példány települt" }
+          if ($info.ProductName -ne "Perecix Safe" -or $info.ProductVersion -notlike "$version*") { Fail "the old folder does not hold the new app: $($info.ProductName) $($info.ProductVersion)" }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA "Perecix Safe")) { Fail "a second copy was installed" }
           $running = Get-Process george-safe -ErrorAction SilentlyContinue
-          if (-not $running) { Fail "az új program nem indult újra a frissítés után" }
-          if ($running.Path -ne $exe) { Fail "nem a frissített program fut: $($running.Path)" }
-          if (Test-Path "$uninst\George Safe") { Fail "a régi név ott maradt a telepített programok között" }
-          if ((Get-ItemProperty "$uninst\Perecix Safe").InstallLocation.Trim('"') -ne $dir) { Fail "hibás telepítési hely a rendszerleíróban" }
-          if ((Test-Path "$menu\George Safe.lnk") -or -not (Test-Path "$menu\Perecix Safe.lnk")) { Fail "a Start menü parancsikonja nem kapta meg az új nevet" }
-          if ((Get-ItemProperty $run)."George Safe" -ne "`"$exe`" --autostart") { Fail "az automatikus indítás megváltozott" }
-          if ((Get-FileHash "$data\vault.gsafe").Hash -ne $hash) { Fail "a széffájl megváltozott" }
+          if (-not $running) { Fail "the new app did not start again after the update" }
+          if ($running.Path -ne $exe) { Fail "it is not the updated app that is running: $($running.Path)" }
+          if (Test-Path "$uninst\George Safe") { Fail "the old name was left among the installed programs" }
+          if ((Get-ItemProperty "$uninst\Perecix Safe").InstallLocation.Trim('"') -ne $dir) { Fail "wrong install location in the registry" }
+          if ((Test-Path "$menu\George Safe.lnk") -or -not (Test-Path "$menu\Perecix Safe.lnk")) { Fail "the Start menu shortcut did not get the new name" }
+          if ((Get-ItemProperty $run)."George Safe" -ne "`"$exe`" --autostart") { Fail "the automatic start has changed" }
+          if ((Get-FileHash "$data\vault.gsafe").Hash -ne $hash) { Fail "the vault file has changed" }
           $s = Get-Content "$data\settings.json" -Raw | ConvertFrom-Json
-          if ($s.autolock_minutes -ne 7 -or -not $s.browser_enabled) { Fail "a beállítások nem maradtak meg" }
-          if ((Get-Content "$data\chrome-extension\manifest.json" -Raw | ConvertFrom-Json).version -ne $version) { Fail "a bővítmény nem frissült" }
-          echo "::notice title=Átállás::a George Safe 0.6.7 helyére települt a Perecix Safe $version, a széf, a beállítások és az automatikus indítás megmaradt"
-          # Eltávolítás: a program és a bejegyzései eltűnnek, a széf marad.
+          if ($s.autolock_minutes -ne 7 -or -not $s.browser_enabled) { Fail "the settings were not kept" }
+          if ((Get-Content "$data\chrome-extension\manifest.json" -Raw | ConvertFrom-Json).version -ne $version) { Fail "the extension was not updated" }
+          echo "::notice title=Upgrade::Perecix Safe $version was installed in the place of George Safe 0.6.7; the vault, the settings and the automatic start were kept"
+          # Uninstall: the app and its entries disappear, the vault stays.
           $running | Stop-Process -Force
           Start-Process (Join-Path $dir "uninstall.exe") -ArgumentList "/S" -Wait
           Start-Sleep 8
-          if (Test-Path $exe) { Fail "az eltávolító ott hagyta a programot" }
-          if ((Get-ItemProperty $run)."George Safe") { Fail "az eltávolító ott hagyta az automatikus indítást" }
-          if (-not (Test-Path "$data\vault.gsafe")) { Fail "az eltávolító törölte a széfet" }
+          if (Test-Path $exe) { Fail "the uninstaller left the app there" }
+          if ((Get-ItemProperty $run)."George Safe") { Fail "the uninstaller left the automatic start there" }
+          if (-not (Test-Path "$data\vault.gsafe")) { Fail "the uninstaller deleted the vault" }
 
       - uses: actions/upload-artifact@v4
         with:

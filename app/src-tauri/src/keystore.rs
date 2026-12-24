@@ -1,6 +1,6 @@
-//! Titkok tárolása a rendszer kulcstárában. Asztalon a `keyring` crate (Windows
-//! Hitelesítőadat-kezelő, macOS kulcskarika, Linux kulcstár); Androidon az alkalmazás saját,
-//! más alkalmazások számára elérhetetlen adatmappájában lévő fájl.
+//! Stores secrets in the system's keychain. On desktops the `keyring` crate (Windows
+//! Credential Manager, macOS keychain, Linux keyring); on Android a file in the app's own
+//! data folder, which other apps can't reach.
 
 #[cfg(desktop)]
 pub use keyring::Entry;
@@ -12,7 +12,7 @@ mod file_store {
 
     static DIR: OnceLock<PathBuf> = OnceLock::new();
 
-    /// Indításkor egyszer beállítandó: az alkalmazás privát adatmappája.
+    /// To be set once at start: the app's private data folder.
     pub fn init(dir: PathBuf) {
         let _ = DIR.set(dir.join("secrets"));
     }

@@ -3,7 +3,7 @@ name = "tauri-plugin-gs-bubble"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Perecix Safe: lebegő buborék Androidon"
+description = "Perecix Safe: floating bubble on Android"
 links = "tauri-plugin-gs-bubble"
 
 [dependencies]

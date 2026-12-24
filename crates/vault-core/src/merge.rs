@@ -1,8 +1,8 @@
-//! Két széfváltozat összefésülése (helyi és a Drive-on lévő).
+//! Merges two versions of the vault (the local one and the one on Drive).
 //!
-//! Bejegyzésenként a később módosított változat nyer. Ha a vesztes változat jelszava
-//! más volt, az a nyertes előzményeibe kerül, így semmi nem vész el.
-//! A véglegesen törölt elemek sírköve felülírja a sírkőnél régebbi változatokat.
+//! For each entry the version changed later wins. If the losing version's password
+//! was different, it goes into the winner's history, so nothing is lost.
+//! The tombstone of a permanently deleted entry overrides versions older than the tombstone.
 
 use std::collections::BTreeMap;
 
@@ -10,11 +10,11 @@ use crate::model::{Entry, HistoryItem, VaultData, HISTORY_LIMIT};
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct MergeStats {
-    /// A távoli oldalról jött vagy frissült bejegyzések száma
+    /// Number of entries that came or were updated from the remote side
     pub from_remote: usize,
-    /// A helyi oldalon újabb (a távolinak feltöltendő) bejegyzések száma
+    /// Number of entries newer on the local side (to be uploaded to the remote one)
     pub from_local: usize,
-    /// Mindkét oldalon módosult, és a vesztes jelszava az előzményekbe került
+    /// Changed on both sides, and the loser's password went into the history
     pub conflicts: usize,
 }
 
@@ -44,7 +44,7 @@ pub fn merge(local: &VaultData, remote: &VaultData) -> (VaultData, MergeStats) {
     }
 
     let mut entries = Vec::with_capacity(by_id.len());
-    // A helyi sorrend megtartása, az újak a végén.
+    // Keeps the local order, the new ones at the end.
     let order: Vec<&str> = local
         .entries
         .iter()
@@ -89,8 +89,8 @@ pub fn merge(local: &VaultData, remote: &VaultData) -> (VaultData, MergeStats) {
                     }
                     win.history.sort_by(|a, b| b.replaced.cmp(&a.replaced));
                     win.history.truncate(HISTORY_LIMIT);
-                    // A típust nem ismerő régi verzió mentéskor elhagyja a jelölést és a kulcselőzményeket:
-                    // a másik oldalról visszakerülnek, akármelyik változat az újabb.
+                    // An old version that does not know the type drops the mark and the key history when saving:
+                    // they are put back from the other side, whichever version is newer.
                     if win.kind.is_empty() {
                         win.kind = lose.kind.clone();
                     }

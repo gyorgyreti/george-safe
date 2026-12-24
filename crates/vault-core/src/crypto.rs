@@ -1,9 +1,9 @@
-//! Kulcsszármaztatás és hitelesített titkosítás.
+//! Key derivation and authenticated encryption.
 //!
-//! - Mesterjelszó → Argon2id → burkolókulcs (KEK)
-//! - Helyreállító kulcs (256 bit véletlen) → HKDF-SHA256 → burkolókulcs
-//! - A széfkulcs (DEK, 256 bit) XChaCha20-Poly1305-tel burkolva
-//! - A tartalom XChaCha20-Poly1305-tel titkosítva, minden mentéskor új nonce-szal
+//! - Master password → Argon2id → wrapping key (KEK)
+//! - Recovery key (256 random bits) → HKDF-SHA256 → wrapping key
+//! - The vault key (DEK, 256 bits) wrapped with XChaCha20-Poly1305
+//! - The content encrypted with XChaCha20-Poly1305, with a new nonce at every save
 
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
@@ -19,15 +19,15 @@ use crate::{b64, Error, Result};
 
 pub type Key = Zeroizing<[u8; 32]>;
 
-/// A legalább elvárt Argon2id-paraméterek (19 MiB, 2 kör – az OWASP ajánlása szerint).
-/// Csak a crate saját tesztjei futhatnak gyengébbel.
+/// The lowest Argon2id parameters accepted (19 MiB, 2 rounds, as OWASP recommends).
+/// Only the crate's own tests can run with weaker ones.
 pub const MIN_M_KIB: u32 = if cfg!(test) { 8 } else { 19 * 1024 };
 pub const MIN_T: u32 = if cfg!(test) { 1 } else { 2 };
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct KdfParams {
     pub alg: String,
-    /// Memória KiB-ban
+    /// Memory in KiB
     pub m_kib: u32,
     pub t: u32,
     pub p: u32,
@@ -36,12 +36,12 @@ pub struct KdfParams {
 }
 
 impl KdfParams {
-    /// Asztali alapérték: 64 MiB, 3 kör.
+    /// Desktop default: 64 MiB, 3 rounds.
     pub fn desktop() -> Self {
         Self::new(64 * 1024, 3, 1)
     }
 
-    /// Csak tesztekhez: gyors, gyenge paraméterek.
+    /// Only for tests: fast, weak parameters.
     pub fn insecure_for_tests() -> Self {
         Self::new(256, 1, 1)
     }
@@ -54,7 +54,7 @@ impl KdfParams {
         Self { salt: random_bytes(16), ..self.clone() }
     }
 
-    /// Mesterjelszó-cseréhez: a jelenlegi és az asztali alapérték közül az erősebb, új sóval.
+    /// For changing the master password: the stronger of the current and the desktop default, with a new salt.
     pub fn strengthened(&self) -> Self {
         let d = Self::desktop();
         if cfg!(test) {
@@ -88,7 +88,7 @@ pub fn derive_password_key(password: &str, p: &KdfParams) -> Result<Key> {
     if p.alg != "argon2id" {
         return Err(Error::Format(trf!("ismeretlen kulcsszármaztatás: {}", "unknown key derivation: {}", p.alg)));
     }
-    // Ésszerűtlen (túl gyenge vagy szándékosan felfújt) paraméterek elutasítása.
+    // Refuses unreasonable parameters (too weak or blown up on purpose).
     if p.m_kib < MIN_M_KIB || p.t < MIN_T || p.m_kib > 1024 * 1024 || p.t > 32 || p.p == 0 || p.p > 16 || p.salt.len() < 8 {
         return Err(Error::Format(tr!("érvénytelen kulcsszármaztatási paraméterek", "invalid key derivation parameters").into()));
     }
@@ -104,8 +104,8 @@ pub fn derive_password_key(password: &str, p: &KdfParams) -> Result<Key> {
 pub fn derive_recovery_key(recovery: &[u8], salt: &[u8]) -> Key {
     let hk = Hkdf::<Sha256>::new(Some(salt), recovery);
     let mut out = Zeroizing::new([0u8; 32]);
-    // A felirat a program régi neve, és az is marad: ettől függ a meglévő helyreállító kulcsok érvényessége.
-    hk.expand(b"george-safe recovery v1", out.as_mut()).expect("32 bájt mindig érvényes HKDF-hossz");
+    // The label is the app's old name and stays so: existing recovery keys depend on it.
+    hk.expand(b"george-safe recovery v1", out.as_mut()).expect("32 bytes is always a valid HKDF length");
     out
 }
 
@@ -129,7 +129,7 @@ pub fn open(key: &[u8; 32], sealed: &Sealed, aad: &[u8]) -> Result<Zeroizing<Vec
         .map_err(|_| Error::Crypto)
 }
 
-/// A helyreállító kulcs olvasható formája: 52 base32 karakter négyes csoportokban.
+/// The readable form of the recovery key: 52 base32 characters in groups of four.
 pub fn encode_recovery(bytes: &[u8]) -> String {
     let s = data_encoding::BASE32_NOPAD.encode(bytes);
     s.as_bytes()

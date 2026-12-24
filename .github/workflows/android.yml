@@ -1,8 +1,8 @@
-# Android-telepítő (APK): a Perecix Safe fordítása telefonra. A kész APK a futás oldalán,
-# az „Artifacts” résznél tölthető le. Ha van ANDROID_KEYSTORE titkos beállítás, azzal
-# írjuk alá (így a frissítés a telefonon a régi változat fölé települ); ha nincs, egy
-# futásonként új próbakulccsal, ami csak kipróbálásra jó.
-name: Android-telepítő
+# Android installer (APK): builds Perecix Safe for phones. The finished APK can be downloaded from the
+# run's page, under "Artifacts". If the ANDROID_KEYSTORE secret is set, it is signed with that
+# (so an update installs over the old version on the phone); if not, with a new
+# throwaway key made for each run, which is only good for trying it out.
+name: Android installer
 
 on:
   pull_request:
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       upload:
-        description: Az APK feltöltése a mostani verzió GitHub-kiadásához
+        description: Upload the APK to the GitHub release of the current version
         type: boolean
         default: false
   workflow_call:
@@ -51,11 +51,11 @@ jobs:
       - name: NDK
         run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
 
-      - name: Felület
+      - name: Interface
         working-directory: app
         run: npm ci
 
-      - name: Android-projekt
+      - name: Android project
         working-directory: app
         run: |
           if [ ! -d src-tauri/gen/android ]; then npx tauri android init --ci; fi
@@ -66,7 +66,7 @@ jobs:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
         run: npx tauri android build --apk --target aarch64 --target armv7 --ci
 
-      - name: Aláírás
+      - name: Signing
         env:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -74,24 +74,24 @@ jobs:
           set -e
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           apk=$(find app/src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' | head -1)
-          [ -n "$apk" ] || { echo "::error title=APK::nincs aláíratlan APK"; find app/src-tauri/gen/android/app/build/outputs; exit 1; }
+          [ -n "$apk" ] || { echo "::error title=APK::there is no unsigned APK"; find app/src-tauri/gen/android/app/build/outputs; exit 1; }
           if [ -n "$ANDROID_KEYSTORE" ]; then
             echo "$ANDROID_KEYSTORE" | base64 -d > ks.jks
             pass="$ANDROID_KEYSTORE_PASSWORD"
           else
-            echo "::warning title=Aláírás::nincs ANDROID_KEYSTORE – próbakulccsal aláírva, frissítésnél előbb törölni kell a régit"
-            pass=probakulcs
+            echo "::warning title=Signing::no ANDROID_KEYSTORE - signed with a throwaway key, the old version has to be removed before an update"
+            pass=throwaway-key
             keytool -genkeypair -keystore ks.jks -storepass "$pass" -keypass "$pass" -alias george-safe \
               -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Perecix Safe"
           fi
           version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
           mkdir -p out
-          # Az aláírókulcs neve (alias) a régi: a kulcstárban ezen a néven van.
+          # The signing key keeps its old name (alias): this is its name in the keystore.
           "$bt/zipalign" -f -p 4 "$apk" aligned.apk
           "$bt/apksigner" sign --ks ks.jks --ks-pass "pass:$pass" --ks-key-alias george-safe \
             --out "out/perecix-safe-$version.apk" aligned.apk
           "$bt/apksigner" verify "out/perecix-safe-$version.apk"
-          # A telefonon lévő 0.6.x a frissítést ezen a régi néven keresi.
+          # The 0.6.x on phones looks for the update under this old name.
           cp "out/perecix-safe-$version.apk" "out/george-safe-$version.apk"
           rm -f ks.jks
 
@@ -100,7 +100,7 @@ jobs:
           name: perecix-safe-android
           path: out/*.apk
 
-      - name: Feltöltés a kiadáshoz
+      description: Which desktop system
         if: ${{ inputs.upload }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,6 +1,6 @@
-//! A rendszer tétlenségi ideje és a képernyőzár észlelése.
+//! Detects the system's idle time and the screen lock.
 
-/// Mióta nem nyúltak a billentyűzethez/egérhez (másodperc), ha a rendszer megmondja.
+/// How long the keyboard/mouse has not been touched (seconds), if the system tells it.
 pub fn system_idle_secs() -> Option<u64> {
     #[cfg(windows)]
     unsafe {
@@ -33,7 +33,7 @@ pub fn system_idle_secs() -> Option<u64> {
     }
 }
 
-/// Zárolva van-e a képernyő (Windowson: nem nyitható meg a bemeneti asztal).
+/// Whether the screen is locked (on Windows: the input desktop can't be opened).
 pub fn screen_locked() -> bool {
     #[cfg(windows)]
     unsafe {
@@ -71,12 +71,12 @@ pub fn screen_locked() -> bool {
     }
 }
 
-/// Le van-e nyomva a bal egérgomb (ha a rendszer megmondja).
+/// Whether the left mouse button is pressed (if the system tells it).
 pub fn mouse_left_down() -> Option<bool> {
     #[cfg(windows)]
     unsafe {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
-        // VK_LBUTTON = 0x01; a legfelső bit jelzi, hogy most is le van-e nyomva.
+        // VK_LBUTTON = 0x01; the top bit shows whether it is pressed right now.
         Some((GetAsyncKeyState(0x01) as u16 & 0x8000) != 0)
     }
     #[cfg(target_os = "macos")]

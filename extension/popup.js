@@ -1,4 +1,4 @@
-// A bővítmény ikonjára kattintva nyíló panel.
+// The panel that opens when the extension's icon is clicked.
 import { bg, brand, el, entryRow, stateBlock, tr } from './common.js';
 
 const root = document.getElementById('root');

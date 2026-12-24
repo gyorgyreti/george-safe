@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "Csak telefonon: a lebegő buborék",
+  "description": "Only on phones: the floating bubble",
   "platforms": ["android", "iOS"],
   "windows": ["editor"],
   "permissions": ["gs-bubble:default"]

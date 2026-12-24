@@ -1,6 +1,6 @@
-// Perecix Safe Chrome-bővítmény – tartalomszkript.
-// Felismeri a belépőmezőket, kitölti őket, megjeleníti a mező melletti felugró ablakot és a
-// mentési sávot, és az űrlap elküldésekor felajánlja az új jelszó mentését.
+// Perecix Safe Chrome extension: content script.
+// It recognises the sign-in fields, fills them in, shows the popup next to the field and the
+// save bar, and offers to save the new password when the form is submitted.
 (() => {
   if (window.__perecixSafe) return;
   window.__perecixSafe = true;
@@ -14,7 +14,7 @@
   const bg = (msg) => chrome.runtime.sendMessage(msg).catch(() => ({}));
 
   // ---------------------------------------------------------------------------
-  // Mezők
+  // Fields
   // ---------------------------------------------------------------------------
 
   function visible(el) {
@@ -22,7 +22,7 @@
     return shown(el);
   }
 
-  /** Látszik-e (a letiltott gomb is látszik, csak még nem nyomható). */
+  /** Whether it is visible (a disabled button is visible too, it just can't be pressed yet). */
   function shown(el) {
     if (!el.isConnected) return false;
     const r = el.getBoundingClientRect();
@@ -61,7 +61,7 @@
     return short && OTP_RE.test(attrs(el)) && !USER_RE.test(el.name || '');
   }
 
-  /** Az oldal kitölthető mezői. */
+  /** The page's fields that can be filled in. */
   function scanFields() {
     const inputs = Array.from(document.querySelectorAll('input')).filter((i) => i.type !== 'hidden' && visible(i));
     const pw = inputs.filter((i) => i.type === 'password');
@@ -72,12 +72,12 @@
     const firstPw = curPw[0] || newPw[0];
     let user = null;
     if (firstPw) {
-      // A jelszómező előtti legközelebbi szöveges mező ugyanabban az űrlapban.
+      // The nearest text field before the password field in the same form.
       const scope = firstPw.form;
       const before = inputs.filter((i) => TEXTY.has(i.type) && !otp.includes(i) && (!scope || i.form === scope) && (i.compareDocumentPosition(firstPw) & Node.DOCUMENT_POSITION_FOLLOWING));
       user = before.reverse().find((i) => USER_RE.test(attrs(i)) || (i.autocomplete || '').includes('username')) || before[0] || null;
     } else {
-      // Többlépcsős belépés első lépése: csak felhasználónév.
+      // First step of a sign-in with several steps: only a user name.
       user = inputs.find((i) => TEXTY.has(i.type) && !otp.includes(i) && ((i.autocomplete || '').match(/username|email/) || i.type === 'email' || USER_RE.test(attrs(i))) && !/search|keres/i.test(attrs(i))) || null;
       if (user && !user.form && !document.querySelector('button, input[type=submit]')) user = null;
     }
@@ -104,7 +104,7 @@
 
   function fillOtp(f, code) {
     if (!code || !f.otp.length) return false;
-    // Számjegyenként külön mezők (pl. 6 darab egykarakteres mező)
+    // A separate field for each digit (e.g. 6 fields of one character)
     const singles = f.otp.filter((i) => i.maxLength === 1);
     if (singles.length >= code.length) {
       singles.slice(0, code.length).forEach((i, n) => setValue(i, code[n]));
@@ -135,7 +135,7 @@
     return last;
   }
 
-  /** Az oldal a kitöltés után gyakran csak kis késéssel engedélyezi a gombot (ellenőrzés). */
+  /** Pages often enable the button only a little after the fill (validation). */
   function submitFrom(field, tries = 0) {
     if (!field.isConnected) return;
     const form = field.form;
@@ -163,7 +163,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Automatikus kitöltés
+  // Automatic fill
   // ---------------------------------------------------------------------------
 
   let last = { state: 'not_running', entries: [], inline_popup: true };
@@ -178,12 +178,12 @@
     try {
       last = await bg({ type: 'scan', prefer: sessionStorage.getItem('__gs_entry') || '' });
       if (!last || last.error) return;
-      // Többlépéses belépésnél (előbb a név, aztán ugyanazon a címen a jelszó, végül a kód)
-      // minden lépés külön számít, különben a jelszó lépése kimaradna.
+      // In a sign-in with several steps (first the name, then the password at the same address, then the code)
+      // each step counts separately, otherwise the password step would be left out.
       const stage = f.curPw.length ? 'pw' : f.user ? 'user' : f.otp.length ? 'otp' : 'new';
       if (last.excluded || autoDoneFor.has(location.href + '#' + stage)) return;
       if (!last.auto) {
-        // Több fiók illik az oldalra: választó a mezőnél (10 mp után az elsővel megy tovább).
+        // Several accounts match the page: a chooser at the field (it goes on with the first after 10 s).
         const target = f.user || f.curPw[0] || f.otp[0];
         if (last.choose && target && TOP) {
           autoDoneFor.add(location.href + '#' + stage);
@@ -192,7 +192,7 @@
         }
         return;
       }
-      // Ne írjuk felül, amit a felhasználó már begépelt.
+      // Do not overwrite what the user has already typed.
       if (f.curPw.some((p) => p.value) && !f.curPw.every((p) => filled.has(p))) return;
       if (!f.curPw.length && f.user && f.user.value && !filled.has(f.user) && !f.otp.length) return;
       autoDoneFor.add(location.href + '#' + stage);
@@ -217,7 +217,7 @@
   setTimeout(scan, 50);
 
   // ---------------------------------------------------------------------------
-  // Felugró ablak a mezőnél
+  // Popup at the field
   // ---------------------------------------------------------------------------
 
   let pop = null; // { host, frame, field }
@@ -228,8 +228,8 @@
     pop.host.remove();
     pop = null;
     if (focusField && f) {
-      // A bezárt ablak ne nyíljon újra attól, hogy a fókusz visszakerül a mezőre.
-      // Kattintással a mezőbe újra előhívható.
+      // A closed popup must not open again because the focus returns to the field.
+      // Clicking into the field brings it up again.
       dismissed.add(f);
       f.focus({ preventScroll: true });
     }
@@ -256,8 +256,8 @@
     const w = 320;
     let left = r.left + scrollX;
     left = Math.max(scrollX + 4, Math.min(left, scrollX + innerWidth - w - 8));
-    // A mező fölé tesszük, ha ott elfér: alá a Chrome saját jelszó- és azonosítókulcs-listája
-    // nyílik, és eltakarná. Ha fölötte nincs hely, marad alatta.
+    // Placed above the field if it fits there: Chrome's own list of passwords and passkeys opens below it
+    // and would cover it. If there is no room above, it stays below.
     const h = pop.height || 120;
     const top = r.top > h + 8 ? r.top - h - 4 : r.bottom + 4;
     Object.assign(pop.host.style, { left: `${left}px`, top: `${top + scrollY}px` });
@@ -289,7 +289,7 @@
       if (kind === 'otp') return last.entries.some((e) => e.has_totp);
       return last.entries.length > 0;
     }
-    // Zárolva, nem fut, párosítás kell: a jelszómezőnél (és a kódmezőnél) szólunk.
+    // Locked, not running, pairing needed: we tell it at the password field (and at the code field).
     if (st === 'not_installed' || st === 'disabled') return false;
     return kind === 'password' || kind === 'new';
   }
@@ -348,7 +348,7 @@
   addEventListener('resize', placePop);
 
   // ---------------------------------------------------------------------------
-  // Mentés felajánlása
+  // Offering to save
   // ---------------------------------------------------------------------------
 
   function captureFrom(scopeEl) {
@@ -364,7 +364,7 @@
     }
     const username = (f.user && f.user.value) || sessionStorage.getItem('__gs_user') || '';
     bg({ type: 'capture', username, password });
-    // Egyoldalas alkalmazásoknál nincs új oldalbetöltés: kicsit később rákérdezünk.
+    // Single-page applications have no new page load: we ask a little later.
     setTimeout(askSave, 2500);
   }
 
@@ -403,10 +403,10 @@
   if (TOP) setTimeout(askSave, 600);
 
   // ---------------------------------------------------------------------------
-  // Rövid üzenet az oldalon (pl. sikertelen automatikus belépés)
+  // Short message on the page (e.g. a failed automatic sign-in)
   // ---------------------------------------------------------------------------
 
-  /** Az app nyelve (a háttérszkript tárolja), kapcsolódás előtt a böngészőé. */
+  /** The app's language (stored by the background script), the browser's before connecting. */
   async function isHu() {
     const { lang } = await chrome.storage.local.get('lang');
     return (lang || chrome.i18n.getUILanguage()).startsWith('hu');
@@ -425,7 +425,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Üzenetek a háttérszkripttől
+  // Messages from the background script
   // ---------------------------------------------------------------------------
 
   chrome.runtime.onMessage.addListener((m) => {

@@ -1,4 +1,4 @@
-//! Fájlok biztonságos írása: ideiglenes fájl, majd csere; az előző változat .bak-ba kerül.
+//! Safe writing of files: temporary file, then swap; the previous version goes into .bak.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

@@ -16,7 +16,7 @@
   let error = $state('');
   let hasRecovery = $state(status.has_recovery);
 
-  // mesterjelszó
+  // master password
   let oldPw = $state('');
   let newPw = $state('');
   let newPw2 = $state('');
@@ -50,7 +50,7 @@
     ['about', tr('Névjegy', 'About')],
   ] as const).filter(([k]) => !isMobile || (k !== 'tab' && k !== 'browser'));
 
-  // Lebegő buborék (csak Androidon)
+  // Floating bubble (only on Android)
   let bubbleOn = $state(bubble.wanted);
   let bubbleNeedsPermission = $state(false);
   async function toggleBubble(on: boolean) {
@@ -105,7 +105,7 @@
     return () => subs.forEach((p) => p.then((u) => u()));
   });
 
-  // Chrome-bővítmény
+  // Chrome extension
   let browser = $state<BrowserInfo | null>(null);
   let newExcl = $state('');
   async function loadBrowser() {
@@ -204,7 +204,7 @@
     recoveryKey = '';
   }
 
-  // gyors feloldás
+  // quick unlock
   let quick = $state<QuickStatus | null>(null);
   let quickPw = $state('');
   let quickBusy = $state(false);
@@ -840,7 +840,7 @@
     gap: 8px;
     flex-wrap: wrap;
   }
-  /* Lebegő visszajelzés: nem tolja le a tartalmat mentéskor. */
+  /* Floating feedback: it does not push the content down when saving. */
   .msg {
     position: fixed;
     right: 20px;

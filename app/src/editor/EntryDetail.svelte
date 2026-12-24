@@ -309,7 +309,7 @@
     word-break: break-all;
     color: var(--text);
   }
-  /* A megmutatott érték a teljes szélességet kapja, a sor alatt. */
+  /* The value shown gets the full width, below the row. */
   .keyrow.open .v {
     grid-column: 1 / -1;
     order: 1;

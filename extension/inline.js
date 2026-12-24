@@ -1,4 +1,4 @@
-// A mező melletti felugró ablak (a bővítmény saját keretében, az oldal nem látja).
+// The popup next to the field (in the extension's own frame, the page can't see it).
 import { bg, brand, el, entryRow, stateBlock, tr } from './common.js';
 
 const token = location.hash.slice(1);
@@ -41,7 +41,7 @@ async function render() {
       );
     }
     if (!info.entries.length && info.field !== 'new') {
-      // Feloldás után derült ki, hogy nincs ide illő bejegyzés: nincs mit mutatni.
+      // It turned out after unlocking that no entry matches this page: there is nothing to show.
       bg({ type: 'inlineClose', token, focus: true });
       return;
     }
@@ -52,8 +52,8 @@ async function render() {
   resize();
 }
 
-// Választó: ha 10 mp alatt nem választasz, az első fiókkal megy tovább. Bármilyen
-// mozdulat a választóban (kattintás, billentyű, egér) leállítja a visszaszámlálást.
+// Chooser: if you do not choose within 10 s, it goes on with the first account. Any
+// action in the chooser (click, key, mouse) stops the countdown.
 let tick = null;
 let stopped = false;
 function countdown(first) {
@@ -87,7 +87,7 @@ function showError(t) {
   resize();
 }
 
-// Billentyűzet: nyilak a sorok között, Esc bezár.
+// Keyboard: arrows move between the rows, Esc closes.
 addEventListener('keydown', (ev) => {
   const items = Array.from(root.querySelectorAll('button'));
   const i = items.indexOf(document.activeElement);

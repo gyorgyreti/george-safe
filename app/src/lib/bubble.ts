@@ -1,4 +1,4 @@
-// Lebegő buborék Androidon (a gs-bubble bővítmény Kotlin oldala). Asztali gépen nem használjuk.
+// Floating bubble on Android (the Kotlin side of the gs-bubble plugin). Not used on desktops.
 import { invoke, addPluginListener } from '@tauri-apps/api/core';
 import { isMobile } from './api';
 import { lang } from './i18n';
@@ -12,14 +12,14 @@ export interface BubbleStatus {
 const KEY = 'gs-bubble';
 
 export const bubble = {
-  /** A felhasználó bekapcsolta-e (ezen a telefonon). */
+  /** Whether the user has turned it on (on this phone). */
   get wanted() {
     return isMobile && localStorage.getItem(KEY) === '1';
   },
   set wanted(v: boolean) {
     localStorage.setItem(KEY, v ? '1' : '0');
   },
-  /** Igaz, amíg a buborékról nyitott munkamenet tart: jelszómásolás után visszaküldjük az appot. */
+  /** True while a session opened from the bubble lasts: after copying a password we send the app back. */
   fromBubble: false,
   status: () => invoke<BubbleStatus>('plugin:gs-bubble|status', { lang }),
   permit: () => invoke<void>('plugin:gs-bubble|permit'),
@@ -30,18 +30,18 @@ export const bubble = {
   onHidden: (cb: () => void) => addPluginListener('gs-bubble', 'hidden', cb),
 };
 
-/** Indításkor: ha be van kapcsolva és van engedély, a buborék induljon el. */
+/** At start: if it is turned on and allowed, the bubble should start. */
 export async function startBubbleIfWanted() {
   if (!bubble.wanted) return;
   try {
     const s = await bubble.status();
     if (s.permission && !s.running) await bubble.show();
   } catch {
-    /* nincs buborék ezen az eszközön */
+    /* this device has no bubble */
   }
 }
 
-/** Jelszómásolás után: ha a buborékról jött a felhasználó, vissza az előző alkalmazásba. */
+/** After copying a password: if the user came from the bubble, back to the previous app. */
 export async function afterSecretCopy() {
   if (!isMobile || !bubble.fromBubble) return;
   bubble.fromBubble = false;

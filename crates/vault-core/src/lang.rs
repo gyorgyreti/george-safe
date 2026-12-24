@@ -1,5 +1,5 @@
-//! A program nyelve. Minden, a felhasználónak szóló szöveg magyarul és angolul egymás mellett áll a
-//! kódban (`tr!`, `trf!`), így új szöveg nem kerülhet be csak az egyik nyelven.
+//! The app's language. Every text meant for the user is in the code in Hungarian and English side by side
+//! (`tr!`, `trf!`), so a new text can't get in in only one of the languages.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -19,7 +19,7 @@ impl Lang {
         }
     }
 
-    /// A rendszer nyelvkódjából (pl. „hu-HU”, „en_US”): magyar rendszeren magyar, minden máson angol.
+    /// From the system's language code (e.g. "hu-HU", "en_US"): Hungarian on a Hungarian system, English on any other.
     pub fn from_locale(locale: &str) -> Lang {
         let main = locale.split(['-', '_', '.']).next().unwrap_or("");
         if main.eq_ignore_ascii_case("hu") {
@@ -42,7 +42,7 @@ pub fn get() -> Lang {
     }
 }
 
-/// `tr!("magyar", "English")`: a szöveg a beállított nyelven.
+/// `tr!("Hungarian", "English")`: the text in the language set.
 #[macro_export]
 macro_rules! tr {
     ($hu:expr, $en:expr) => {
@@ -53,7 +53,7 @@ macro_rules! tr {
     };
 }
 
-/// `trf!("magyar {x}", "English {x}")`: mint a `format!`, a beállított nyelven.
+/// `trf!("Hungarian {x}", "English {x}")`: like `format!`, in the language set.
 #[macro_export]
 macro_rules! trf {
     ($hu:literal, $en:literal $(, $($arg:tt)*)?) => {

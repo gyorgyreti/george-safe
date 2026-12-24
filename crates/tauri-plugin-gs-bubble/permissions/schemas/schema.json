@@ -355,10 +355,10 @@
           "markdownDescription": "Denies the status command without any pre-configured scope."
         },
         {
-          "description": "A buborék kezelése: állapot, engedélykérés, megjelenítés, elrejtés, háttérbe küldés.\n#### This default permission set includes:\n\n- `allow-status`\n- `allow-permit`\n- `allow-show`\n- `allow-hide`\n- `allow-back`",
+          "description": "Controls the bubble: status, asking for permission, showing, hiding, sending to the background.\n#### This default permission set includes:\n\n- `allow-status`\n- `allow-permit`\n- `allow-show`\n- `allow-hide`\n- `allow-back`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "A buborék kezelése: állapot, engedélykérés, megjelenítés, elrejtés, háttérbe küldés.\n#### This default permission set includes:\n\n- `allow-status`\n- `allow-permit`\n- `allow-show`\n- `allow-hide`\n- `allow-back`"
+          "markdownDescription": "Controls the bubble: status, asking for permission, showing, hiding, sending to the background.\n#### This default permission set includes:\n\n- `allow-status`\n- `allow-permit`\n- `allow-show`\n- `allow-hide`\n- `allow-back`"
         }
       ]
     }

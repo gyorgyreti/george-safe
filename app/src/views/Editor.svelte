@@ -18,7 +18,7 @@
     applyTheme(s.theme);
   }
 
-  // Androidon a buborékra koppintva a fülre tett bejegyzések listája jön elő.
+  // On Android a tap on the bubble brings up the list of the entries put on the tab.
   function fromBubble() {
     bubble.fromBubble = true;
     nav = 'bubble';

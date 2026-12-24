@@ -57,7 +57,7 @@
   let busy = $state(false);
   let totpPreview = $state('');
   let titleEl: HTMLInputElement;
-  // Az erősségjelző csak új (most beírt vagy generált) jelszónál látszik.
+  // The strength meter is shown only for a new password (just typed or generated).
   let originalPw = $state('');
 
   const COLORS = ['', '#0F766E', '#1D4ED8', '#B45309', '#334155', '#B91C1C', '#4338CA', '#047857', '#6D28D9', '#BE185D'];
@@ -121,10 +121,10 @@
   }
 
   const keys = $derived(e.kind === 'keys');
-  // Melyik kulcs értéke látszik szerkesztés közben (sorszám szerint); az új, üres sor mindig.
+  // Which key's value is shown while editing (by its number); the new, empty row's always is.
   let shownKeys = $state<boolean[]>([]);
 
-  // Csak új bejegyzésnél: a már beírt közös mezők (név, megjegyzés, címkék) megmaradnak.
+  // Only for a new entry: the shared fields already filled in (title, notes, tags) are kept.
   function setKind(kind: Kind) {
     if (e.kind === kind) return;
     e.kind = kind;

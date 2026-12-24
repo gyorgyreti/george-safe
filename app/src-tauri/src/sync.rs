@@ -1,6 +1,6 @@
-//! Google-szinkron: a titkosított széffájl a Drive rejtett alkalmazásmappájában
-//! (`drive.appdata`). Bejelentkezés: OAuth asztali kliens, PKCE, visszahívás a 127.0.0.1-re.
-//! A Google csak titkosított adatot lát; az összefésülés a gépen, visszafejtés után történik.
+//! Google sync: the encrypted vault file in Drive's hidden app folder
+//! (`drive.appdata`). Sign-in: OAuth desktop client, PKCE, callback to 127.0.0.1.
+//! Google sees only encrypted data; the merge happens on the computer, after decryption.
 
 use std::time::{Duration, Instant};
 
@@ -22,7 +22,7 @@ const FILES: &str = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3/files";
 const SCOPE_DRIVE: &str = "https://www.googleapis.com/auth/drive.appdata";
 const REMOTE_NAME: &str = "vault.gsafe";
-/// A program régi neve, és az is marad: ezen a néven van elmentve a Google-bejelentkezés.
+/// The app's old name, and it stays so: the Google sign-in is saved under this name.
 const KEYRING_SERVICE: &str = "George Safe";
 const KEYRING_USER: &str = "google-refresh-token";
 const IDLE_INTERVAL: Duration = Duration::from_secs(10);
@@ -44,10 +44,10 @@ pub struct SyncStatus {
 struct Inner {
     access: Option<(String, Instant)>,
     file_id: Option<String>,
-    /// A legutóbb látott (letöltött vagy feltöltött) távoli tartalom md5-je
+    /// md5 of the remote content last seen (downloaded or uploaded)
     seen_md5: Option<String>,
     burst: usize,
-    /// Minden helyi módosítás növeli; a legutóbb feltöltött értéket a synced_gen őrzi.
+    /// Every local change increases it; synced_gen holds the value last uploaded.
     dirty_gen: u64,
     synced_gen: u64,
 }
@@ -123,7 +123,7 @@ fn refresh_token() -> Option<String> {
 }
 
 fn http() -> reqwest::Client {
-    reqwest::Client::builder().timeout(Duration::from_secs(30)).user_agent("PerecixSafe/0.7").build().expect("HTTP-kliens")
+    reqwest::Client::builder().timeout(Duration::from_secs(30)).user_agent("PerecixSafe/0.7").build().expect("HTTP client")
 }
 
 fn set_status(app: &AppHandle, f: impl FnOnce(&mut SyncStatus)) {
@@ -156,7 +156,7 @@ pub fn refresh_status(app: &AppHandle) {
 }
 
 // ---------------------------------------------------------------------------
-// Bejelentkezés
+// Sign-in
 // ---------------------------------------------------------------------------
 
 fn random_urlsafe(n: usize) -> String {
@@ -266,7 +266,7 @@ async fn wait_for_code(listener: tokio::net::TcpListener, expected_state: &str) 
         let url = url::Url::parse(&format!("http://127.0.0.1{path}")).ok();
         let q = |k: &str| url.as_ref().and_then(|u| u.query_pairs().find(|(a, _)| a == k).map(|(_, v)| v.to_string()));
         let (code, state, err) = (q("code"), q("state"), q("error"));
-        // Csak a saját (helyes state-tel érkező) válaszunkat fogadjuk el; minden mást figyelmen kívül hagyunk.
+        // We accept only our own answer (coming with the right state); everything else is ignored.
         if state.as_deref() != Some(expected_state) || (code.is_none() && err.is_none()) {
             let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
             continue;
@@ -304,7 +304,7 @@ pub fn logout(app: &AppHandle) {
 }
 
 // ---------------------------------------------------------------------------
-// Drive-műveletek
+// Drive operations
 // ---------------------------------------------------------------------------
 
 struct Remote {
@@ -366,7 +366,7 @@ async fn download(token: &str, id: &str) -> Result<Vec<u8>, String> {
 
 async fn upload(token: &str, existing: Option<&str>, bytes: Vec<u8>) -> Result<Remote, String> {
     match upload_once(token, existing, bytes.clone()).await {
-        // A korábban ismert fájl időközben véglegesen törlődött: újat hozunk létre.
+        // The file known earlier has been permanently deleted meanwhile: we create a new one.
         Err(e) if existing.is_some() && e.contains("(404") => upload_once(token, None, bytes).await,
         r => r,
     }
@@ -434,7 +434,7 @@ pub fn spawn(app: AppHandle) {
                 }
             };
             if notified {
-                // Több gyors módosítás egy feltöltésbe.
+                // Several quick changes into one upload.
                 tokio::time::sleep(Duration::from_millis(900)).await;
             }
             let enabled = app.state::<AppState>().settings.lock().sync_enabled;
@@ -466,11 +466,11 @@ pub fn spawn(app: AppHandle) {
     });
 }
 
-/// Egy szinkronlépés. Igazat ad, ha bármi változott (helyben vagy a Drive-on).
+/// One step of syncing. Returns true if anything changed (locally or on Drive).
 async fn run_once(app: &AppHandle) -> Result<bool, String> {
     let st = app.state::<AppState>();
     if st.sync.status().state == "rekey" && st.is_unlocked() {
-        // Az új mesterjelszóra várunk; addig nem írunk felül semmit.
+        // Waiting for the new master password; until then we overwrite nothing.
         return Ok(false);
     }
     set_status(app, |s| s.state = "syncing".into());
@@ -482,7 +482,7 @@ async fn run_once(app: &AppHandle) -> Result<bool, String> {
     st.sync.inner.lock().file_id = remote.as_ref().map(|r| r.id.clone());
 
     if !st.is_unlocked() {
-        // Zárolt állapotban csak egy új gépre töltjük le a széfet.
+        // When locked, we download the vault only onto a new computer.
         if let Some(r) = &remote {
             let bytes = download(&token, &r.id).await?;
             vault_core::read_header(&bytes).map_err(|e| e.to_string())?;
@@ -555,7 +555,7 @@ async fn run_once(app: &AppHandle) -> Result<bool, String> {
         let mut i = st.sync.inner.lock();
         i.file_id = Some(up.id);
         i.seen_md5 = Some(up.md5);
-        // Csak a feltöltött pillanatkép állapotáig számít szinkronizáltnak.
+        // It counts as synced only up to the state of the snapshot uploaded.
         i.synced_gen = gen.max(i.synced_gen);
         changed = true;
     }
@@ -587,7 +587,7 @@ fn mark_synced(app: &AppHandle, id: String, md5: String) {
     i.synced_gen = i.dirty_gen;
 }
 
-/// Ütközés feloldása: a Drive-on lévő széf megtartása (a helyi biztonsági mentésbe kerül).
+/// Resolving a conflict: keeps the vault on Drive (the local one goes into a backup).
 pub async fn use_remote(app: AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     let token = access_token(&app).await?;
@@ -599,7 +599,7 @@ pub async fn use_remote(app: AppHandle) -> Result<(), String> {
         let _w = st.file_lock.lock();
         if st.vault_path.exists() {
             let ts = vault_core::now_ms();
-            std::fs::copy(&st.vault_path, st.data_dir.join(format!("vault-helyi-{ts}.gsafe")))
+            std::fs::copy(&st.vault_path, st.data_dir.join(format!("vault-local-{ts}.gsafe")))
                 .map_err(|e| trf!("A helyi széf biztonsági mentése nem sikerült, ezért nem írtam felül: {e}", "The local vault could not be backed up, so it was not overwritten: {e}"))?;
         }
         crate::store::write_atomic(&st.vault_path, &bytes, false).map_err(|e| e.to_string())?;
@@ -611,7 +611,7 @@ pub async fn use_remote(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Ütközés feloldása: a helyi széf felülírja a Drive-on lévőt (annak másolata helyben megmarad).
+/// Resolving a conflict: the local vault overwrites the one on Drive (a copy of that one is kept locally).
 pub async fn use_local(app: AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     let bytes = {
@@ -633,8 +633,8 @@ pub async fn use_local(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Egy másik gépen megváltozott a mesterjelszó: a Drive-on lévő széf megnyitása az új
-/// jelszóval, a helyi (még fel nem töltött) változások átvétele, majd mentés és feltöltés.
+/// The master password was changed on another computer: opens the vault on Drive with the new
+/// password, takes over the local changes (not uploaded yet), then saves and uploads.
 pub async fn adopt_new_password(app: AppHandle, new_password: String) -> Result<(), String> {
     let st = app.state::<AppState>();
     let token = access_token(&app).await?;
@@ -643,7 +643,7 @@ pub async fn adopt_new_password(app: AppHandle, new_password: String) -> Result<
     let current = {
         let g = st.vault.lock();
         let v = g.as_ref().ok_or(tr!("A széf zárolva van.", "The vault is locked."))?;
-        // A helyi tartalom pillanatképe a lassú kulcsszármaztatás idejére (zár nélkül).
+        // A snapshot of the local content for the time of the slow key derivation (without a lock).
         v.to_bytes().map_err(|e| e.to_string())?
     };
     let key = st.vault.lock().as_ref().map(|v| v.export_key()).ok_or(tr!("A széf zárolva van.", "The vault is locked."))?;
@@ -656,7 +656,7 @@ pub async fn adopt_new_password(app: AppHandle, new_password: String) -> Result<
     .map_err(|e| e.to_string())?;
     {
         let mut g = st.vault.lock();
-        // A köztes időben készült helyi módosítások se vesszenek el.
+        // Local changes made in the meantime must not get lost either.
         let mut newv = newv;
         if let Some(old) = g.as_ref() {
             let (merged, _) = vault_core::merge::merge(&old.data, &newv.data);

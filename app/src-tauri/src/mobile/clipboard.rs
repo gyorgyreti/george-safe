@@ -1,4 +1,4 @@
-//! Vágólap Androidon (a clipboard-manager bővítménnyel).
+//! Clipboard on Android (with the clipboard-manager plugin).
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -24,7 +24,7 @@ fn hash(s: &str) -> [u8; 32] {
 
 pub fn copy(text: &str, secret: bool, clear_after_secs: u32) -> Result<Option<ClipRecord>, String> {
     let app = APP.get().ok_or(tr!("A vágólap nem érhető el.", "The clipboard is not available."))?;
-    // A titkot érzékenynek jelöljük: az Android 13+ nem mutatja a vágólap-előnézetben.
+    // We mark the secret as sensitive: Android 13+ does not show it in the clipboard preview.
     if secret { app.clipboard().write_secret(text.to_string()) } else { app.clipboard().write_text(text.to_string()) }
         .map_err(|e| e.to_string())?;
     if secret && clear_after_secs > 0 {
@@ -39,8 +39,8 @@ pub fn clear_if_ours(rec: &ClipRecord) -> bool {
     match app.clipboard().read_text() {
         Ok(cur) if hash(&cur) == rec.hash => app.clipboard().clear().is_ok(),
         Ok(_) => false,
-        // Háttérben az Android nem engedi olvasni a vágólapot: ilyenkor feltételezzük, hogy
-        // még a mi másolatunk van rajta, és töröljük.
+        // In the background Android does not allow reading the clipboard: we assume then that it
+        // still holds our copy, and clear it.
         Err(_) => app.clipboard().clear().is_ok(),
     }
 }

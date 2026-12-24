@@ -29,7 +29,7 @@
     try {
       s = (await api.getShared()).generator;
     } catch {
-      /* alapértékek */
+      /* default values */
     }
     loaded = true;
     regen();

@@ -1,4 +1,4 @@
-//! A fül, a panel és a szerkesztő ablak kezelése: elhelyezés, széltapadás, nyitás és zárás.
+//! Handles the tab, the panel and the editor window: placing, snapping to the edge, opening and closing.
 
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -14,11 +14,11 @@ pub const HINT: &str = "hint";
 
 const TAB_LONG: f64 = 84.0;
 const TAB_SHORT: f64 = 18.0;
-// Húzás közben a fül nagyobb és kiemelt, a cél-élen pedig egy jelzősáv látszik.
+// While dragged, the tab is larger and highlighted, and a marker strip is shown on the target edge.
 const DRAG_LONG: f64 = 120.0;
 const DRAG_SHORT: f64 = 26.0;
 const HINT_THICK: f64 = 6.0;
-/// A panelablak szélén hagyott hely az árnyéknak (logikai px)
+/// The room left for the shadow at the edge of the panel window (logical px)
 pub const PANEL_MARGIN: f64 = 10.0;
 
 #[derive(Clone, Copy, Debug)]
@@ -137,7 +137,7 @@ pub fn open_editor(app: &AppHandle, route: Option<&str>) {
         let w2 = w.clone();
         w.on_window_event(move |ev| {
             if let WindowEvent::CloseRequested { api, .. } = ev {
-                // A program a tálcán fut tovább, csak az ablak tűnik el.
+                // The app goes on running in the tray, only the window disappears.
                 api.prevent_close();
                 let _ = w2.hide();
             }
@@ -148,8 +148,8 @@ pub fn open_editor(app: &AppHandle, route: Option<&str>) {
 
 fn to_front(w: &WebviewWindow) {
     let _ = w.set_focus();
-    // A macOS nem mindig engedi előre a programot (például amíg egy másikban jelszómezőbe írnak): az ablak akkor is
-    // legyen legfelül.
+    // macOS does not always let the app come forward (e.g. while a password field of another one is being typed into): the
+    // window should be on top even then.
     #[cfg(target_os = "macos")]
     {
         let w2 = w.clone();
@@ -171,7 +171,7 @@ fn find_monitor(app: &AppHandle, name: &str) -> Option<Monitor> {
     app.primary_monitor().ok().flatten().or_else(|| mons.into_iter().next())
 }
 
-/// A fül elhelyezése a mentett él és arány szerint.
+/// Places the tab by the saved edge and ratio.
 pub fn place_tab(app: &AppHandle) {
     let Some(tab) = app.get_webview_window(TAB) else { return };
     let st = app.state::<AppState>();
@@ -200,7 +200,7 @@ pub fn place_tab(app: &AppHandle) {
     }
 }
 
-/// A jelzősáv a cél-él teljes hosszában.
+/// The marker strip along the whole target edge.
 fn place_hint(app: &AppHandle, m: &Monitor, edge: &str) {
     let Some(h) = app.get_webview_window(HINT) else { return };
     let scale = m.scale_factor();
@@ -215,12 +215,12 @@ fn place_hint(app: &AppHandle, m: &Monitor, edge: &str) {
     let _ = h.set_size(PhysicalSize::new(w.round() as u32, hh.round() as u32));
     let _ = h.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
     let _ = h.show();
-    // A jelzősáv átengedi a kattintást (megjelenítés után, mert egyes rendszereken csak akkor állítható).
+    // The marker strip lets clicks through (set after showing it, because some systems allow it only then).
     let _ = h.set_ignore_cursor_events(true);
     let _ = h.emit("hint-edge", edge.to_string());
 }
 
-/// Húzás közben: a fül folyamatosan oda kerül, ahová elengedéskor tapadna.
+/// While dragging: the tab always goes where it would snap when let go.
 fn drag_follow(app: &AppHandle, cx: f64, cy: f64) {
     let m = app.monitor_from_point(cx, cy).ok().flatten().or_else(|| find_monitor(app, ""));
     let Some(m) = m else { return };
@@ -282,9 +282,9 @@ pub fn end_drag(app: &AppHandle) {
     let _ = app.emit("settings-changed", ());
 }
 
-/// „Hol a fül?”: a fül láthatóvá válik, a helyére kerül, és pár másodpercig felvillan; a cél-él
-/// teljes hosszában a jelzősáv is megjelenik. Visszaadja, hol van (a felületen kiírjuk).
-/// A képernyőkép- és megosztásvédelem be- vagy kikapcsolása az összes nyitott ablakon.
+/// "Where is the tab?": the tab becomes visible, goes to its place and flashes for a few seconds; the
+/// marker strip also appears along the whole target edge. Returns where it is (the interface shows it).
+/// Turns the protection against screenshots and sharing on or off on every open window.
 pub fn apply_capture_protection(app: &AppHandle) {
     let protect = app.state::<AppState>().settings.lock().hide_from_capture;
     for label in [TAB, PANEL, EDITOR, HINT] {
@@ -367,8 +367,8 @@ fn position_panel(app: &AppHandle) {
     let lw = s.panel_width as f64 + 2.0 * PANEL_MARGIN;
     let lh = (*st.panel_height.lock() + 2.0 * PANEL_MARGIN).min(wa.h / scale);
     let (pw, ph) = (lw * scale, lh * scale);
-    // A panelablak (az árnyékmargóval együtt) rés nélkül, de átfedés nélkül a fül mellé kerül,
-    // így a fülre kattintás mindig a fülre esik.
+    // The panel window (with its shadow margin) goes next to the tab without a gap but without overlapping,
+    // so a click on the tab always lands on the tab.
     let gap = 0.0;
     let (mut x, mut y) = match s.tab_edge.as_str() {
         "left" => (t.x + t.w + gap, t.y + t.h / 2.0 - ph * 0.3),
@@ -408,7 +408,7 @@ pub fn hide_panel(app: &AppHandle) {
     }
 }
 
-/// Kattintás a fülre: egyszerű nyit/zár váltás.
+/// A click on the tab: simply opens or closes.
 pub fn toggle_from_tab(app: &AppHandle) {
     let st = app.state::<AppState>();
     if st.panel_open.load(Ordering::Relaxed) {
@@ -431,7 +431,7 @@ pub fn toggle_panel_focused(app: &AppHandle) {
     }
 }
 
-/// A fül fölötti és a panelről lemenő egér figyelése, és a húzás követése.
+/// Watches the mouse over the tab and leaving the panel, and follows the dragging.
 pub fn spawn_hover_watcher(app: AppHandle) {
     std::thread::spawn(move || loop {
         let st = app.state::<AppState>();
@@ -443,7 +443,7 @@ pub fn spawn_hover_watcher(app: AppHandle) {
         if dragging {
             let released = match crate::idle::mouse_left_down() {
                 Some(down) => !down,
-                // Ha a rendszer nem mondja meg, a felület jelzi az elengedést; vészfék: 30 mp.
+                // If the system does not tell it, the interface reports the release; emergency stop: 30 s.
                 None => st.ui.lock().drag_started.map(|t| t.elapsed() > Duration::from_secs(30)).unwrap_or(true),
             };
             let a = app.clone();
@@ -485,7 +485,7 @@ pub fn spawn_hover_watcher(app: AppHandle) {
         }
         let panel_r = app.get_webview_window(PANEL).and_then(|p| window_rect(&p));
         let scale = app.primary_monitor().ok().flatten().map(|m| m.scale_factor()).unwrap_or(1.0);
-        // A panelablak egésze (a keskeny árnyékmargóval) számít, így a fül és a panel között nincs holt sáv.
+        // The whole panel window counts (with the narrow shadow margin), so there is no dead strip between the tab and the panel.
         let inside_panel = panel_r.map(|r| r.contains(c.x, c.y, 0.0)).unwrap_or(false);
         let near_tab = tab_r.map(|r| r.contains(c.x, c.y, 6.0 * scale)).unwrap_or(false);
         let inside = near_tab || inside_panel;

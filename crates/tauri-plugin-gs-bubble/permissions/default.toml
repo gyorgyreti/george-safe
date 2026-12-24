@@ -1,3 +1,3 @@
 [default]
-description = "A buborék kezelése: állapot, engedélykérés, megjelenítés, elrejtés, háttérbe küldés."
+description = "Controls the bubble: status, asking for permission, showing, hiding, sending to the background."
 permissions = ["allow-status", "allow-permit", "allow-show", "allow-hide", "allow-back"]

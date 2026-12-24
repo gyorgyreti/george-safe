@@ -1,4 +1,4 @@
-//! Vágólap: a titkok kizárása a vágólap-előzményekből és -szinkronból, majd törlés.
+//! Clipboard: keeping secrets out of the clipboard history and sync, then clearing.
 
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ fn hash(s: &str) -> [u8; 32] {
     Sha256::digest(s.as_bytes()).into()
 }
 
-/// Szöveg a vágólapra. `secret` esetén a rendszer előzményei és felhője nem kapja meg.
+/// Text to the clipboard. With `secret`, the system's history and cloud do not get it.
 pub fn copy(text: &str, secret: bool, clear_after_secs: u32) -> Result<Option<ClipRecord>, String> {
     let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     let set = cb.set();
@@ -44,7 +44,7 @@ pub fn copy(text: &str, secret: bool, clear_after_secs: u32) -> Result<Option<Cl
     }
 }
 
-/// Törli a vágólapot, ha még a mi titkunk van rajta. Igazat ad, ha törölt.
+/// Clears the clipboard if it still holds our secret. Returns true if it did.
 pub fn clear_if_ours(rec: &ClipRecord) -> bool {
     let Ok(mut cb) = arboard::Clipboard::new() else { return false };
     match cb.get_text() {

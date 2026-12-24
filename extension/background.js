@@ -1,8 +1,8 @@
-// Perecix Safe Chrome-bővítmény – háttérszkript.
+// Perecix Safe Chrome extension: background script.
 //
-// Az asztali apphoz a Chrome natív üzenetküldésén keresztül kapcsolódik (a „híd” programon át).
-// Jelszót nem tárol: a kitöltéshez mindig az apptól kéri le, és csak annak a keretnek adja át,
-// amelynek a címére a bejegyzés szabálya illik (ezt az app is ellenőrzi).
+// It connects to the desktop app over Chrome's native messaging (through the "bridge" program).
+// It stores no passwords: to fill in a form it always asks the app, and passes the password only to the frame
+// whose address matches the entry's rule (the app checks this too).
 
 const HOST = 'hu.gyorgyreti.georgesafe';
 const SITE_RE = /^https?:\/\//i;
@@ -15,7 +15,7 @@ let nextId = 1;
 const pending = new Map();
 let helloPromise = null;
 
-// Az app nyelve; amíg nem kapcsolódott, a legutóbbi, annak híján a böngészőé.
+// The app's language; until it has connected, the last known one, and without that the browser's.
 let lang = chrome.i18n.getUILanguage().startsWith('hu') ? 'hu' : 'en';
 const langLoaded = chrome.storage.local.get('lang').then((o) => {
   if (o.lang) lang = o.lang;
@@ -25,17 +25,17 @@ const tr = (hu, en) => (lang === 'hu' ? hu : en);
 function setLang(l) {
   if (l !== 'hu' && l !== 'en') return;
   lang = l;
-  // A bővítmény nyitott oldalai a tároló változására töltődnek újra (common.js).
+  // The extension's open pages reload themselves when the storage changes (common.js).
   chrome.storage.local.set({ lang: l });
 }
 
-// Rövid életű adatok (a service worker újraindulásakor elvesznek, ez így rendben van).
-const tokens = new Map(); // felugró ablak / mentési sáv → { tabId, frameId, url, kind, ... }
+// Short-lived data (lost when the service worker restarts, which is fine).
+const tokens = new Map(); // popup / save bar → { tabId, frameId, url, kind, ... }
 const captures = new Map(); // tabId → { url, username, password, at }
 const matchCache = new Map(); // url → { at, value }
 
 // ---------------------------------------------------------------------------
-// Kapcsolat az appal
+// Connection with the app
 // ---------------------------------------------------------------------------
 
 function setState(s) {
@@ -49,7 +49,7 @@ function setState(s) {
 let lastDrop = 0;
 
 function connect() {
-  // Ha az app épp kilépett (pl. frissít), ne indíttassuk újra a hidat minden oldalváltozásra.
+  // If the app has just quit (e.g. it is updating), do not have the bridge restarted at every page change.
   if (state === 'not_running' && Date.now() - lastDrop < 3000) return;
   try {
     port = chrome.runtime.connectNative(HOST);
@@ -146,7 +146,7 @@ function applyStatus(r) {
   setState(r.paired === false ? 'not_paired' : r.state || 'locked');
 }
 
-/** Az app új verziója a bővítmény fájljait is lecserélte: egyszer újratöltjük magunkat. */
+/** The app's new version has replaced the extension's files too: we reload ourselves once. */
 async function maybeReload(version) {
   const mine = chrome.runtime.getManifest().version;
   if (!version || version === mine) return;
@@ -156,7 +156,7 @@ async function maybeReload(version) {
   chrome.runtime.reload();
 }
 
-/** Kapcsolódás és bemutatkozás (párosítás nélkül). */
+/** Connecting and introducing ourselves (without pairing). */
 function hello() {
   if (!helloPromise) {
     helloPromise = (async () => {
@@ -173,7 +173,7 @@ function hello() {
   return helloPromise;
 }
 
-/** Kérés az apphoz; előtte bemutatkozik, ha kell. */
+/** A request to the app; introduces itself first if needed. */
 async function request(type, data = {}, timeout) {
   await hello();
   try {
@@ -205,7 +205,7 @@ async function launch() {
 }
 
 // ---------------------------------------------------------------------------
-// Egyezés, ikonszám
+// Matching, number on the icon
 // ---------------------------------------------------------------------------
 
 function siteOf(url) {
@@ -298,10 +298,10 @@ function broadcast(msg) {
 }
 
 // ---------------------------------------------------------------------------
-// Automatikus kitöltés és belépés
+// Automatic fill and sign-in
 // ---------------------------------------------------------------------------
 
-/** Automatikusan csak a fő keretben vagy az azzal azonos eredetű keretben töltünk ki. */
+/** Automatic filling happens only in the main frame or in a frame of the same origin. */
 function frameTrusted(sender) {
   if (sender.frameId === 0) return true;
   try {
@@ -316,7 +316,7 @@ async function sha(text) {
   return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-/** Az oldalak, ahol már volt automatikus kitöltés (lenyomatként), hogy zárt appnál is tudjuk, érdemes-e elindítani. */
+/** The pages that have had an automatic fill (as hashes), to know whether starting the closed app is worth it. */
 async function rememberAutoPage(url) {
   const h = await sha((await pairKey()) + pageKey(url));
   const { autoPages = [] } = await chrome.storage.local.get('autoPages');
@@ -332,7 +332,7 @@ async function isAutoPage(url) {
   return autoPages.includes(h);
 }
 
-/** Hurok elleni védelem: egy percen belül ugyanarra az oldalra nem lépünk be újra. */
+/** Protection against loops: we do not sign in again to the same page within a minute. */
 async function autologinAllowed(tabId, url, stage = '') {
   const k = `al:${tabId}:${pageKey(url)}:${stage}`;
   const o = await chrome.storage.session.get(k);
@@ -358,7 +358,7 @@ async function fillFor(sender, entry, opts = {}) {
   return { ok: true, creds, submit, failed };
 }
 
-/** Több illeszkedő bejegyzésnél a legutóbb választott az oldalon. */
+/** With several matching entries, the one last chosen on the page. */
 async function rememberChoice(url, entry) {
   await chrome.storage.local.set({ ['choice:' + (await sha(pageKey(url)))]: entry });
 }
@@ -368,7 +368,7 @@ async function lastChoice(url) {
 }
 
 // ---------------------------------------------------------------------------
-// Üzenetek a tartalomszkripttől, a felugró ablaktól, a mentési sávtól és a paneltől
+// Messages from the content script, the popup, the save bar and the panel
 // ---------------------------------------------------------------------------
 
 function newToken(data) {
@@ -400,8 +400,8 @@ const handlers = {
     if (trusted && !r.excluded) {
       const autos = r.entries.filter((e) => e.auto);
       if (autos.length === 1) auto = autos[0];
-      // Több fiók: ugyanabban a belépésben (pl. a jelszó lépésénél) a már választottal megyünk tovább,
-      // különben a mezőnél választót mutatunk.
+      // Several accounts: within the same sign-in (e.g. at the password step) we go on with the one already chosen,
+      // otherwise we show a chooser at the field.
       else if (autos.length > 1) auto = autos.find((e) => e.id === m.prefer) || null;
     }
     const choose = !auto && trusted && !r.excluded && r.entries.filter((e) => e.auto).length > 1;
@@ -419,7 +419,7 @@ const handlers = {
     if (!sender.tab || sender.frameId !== 0) return {};
     const c = captures.get(sender.tab.id);
     if (!c || Date.now() - c.at > 120000) return {};
-    // Csak ugyanazon az oldalon (vagy ugyanannak a webhelynek egy másik oldalán) ajánljuk fel.
+    // Offered only on the same page (or on another page of the same site).
     if (siteOf(c.url) !== siteOf(sender.url) && siteOf(c.url) !== siteOf(sender.tab.url)) return {};
     let check;
     try {
@@ -444,12 +444,12 @@ const handlers = {
     return { token };
   },
   async generated(m, sender) {
-    // A generált jelszó az űrlap elküldésekor úgyis jön; itt csak előre megjegyezzük.
+    // The generated password comes anyway when the form is submitted; here we only remember it in advance.
     if (sender.tab && m.password) captures.set(sender.tab.id, { url: sender.url, username: m.username || '', password: m.password, at: Date.now() });
     return { ok: true };
   },
 
-  // --- felugró ablak a mezőnél ---
+  // --- popup at the field ---
   async inlineInfo(m) {
     const t = tokens.get(m.token);
     if (!t) return { error: 'gone' };
@@ -458,7 +458,7 @@ const handlers = {
     let entries = r.entries;
     if (t.field === 'otp') entries = entries.filter((e) => e.has_totp);
     if (t.chooser) {
-      // Automatikus kitöltésre beállított fiókok, elöl a legutóbb választott.
+      // Accounts set to fill automatically, the last chosen one first.
       const c = await lastChoice(t.url);
       entries = entries.filter((e) => e.auto).sort((a, b) => (b.id === c) - (a.id === c));
     }
@@ -469,7 +469,7 @@ const handlers = {
     if (!t) return { error: 'gone' };
     let opts = {};
     if (t.chooser) {
-      // A választóból indított kitöltés úgy folytatódik, mint az automatikus (belépéssel, ha be van állítva).
+      // A fill started from the chooser goes on like an automatic one (with sign-in, if it is set).
       const e = (await match(t.url)).entries.find((x) => x.id === m.entry);
       opts = { auto: true, autologin: !!e?.autologin, stage: t.stage };
     }
@@ -505,7 +505,7 @@ const handlers = {
     return { ok: true };
   },
 
-  // --- mentési sáv ---
+  // --- save bar ---
   async saveInfo(m) {
     const t = tokens.get(m.token);
     if (!t || t.kind !== 'save') return { error: 'gone' };
@@ -536,7 +536,7 @@ const handlers = {
     return { ok: true };
   },
 
-  // --- mindenki ---
+  // --- everyone ---
   async status() {
     await hello();
     return { state, settings };
@@ -554,7 +554,7 @@ const handlers = {
     return { ok: true };
   },
 
-  // --- panel (az ikonra kattintva) ---
+  // --- panel (clicking the icon) ---
   async popupInfo() {
     const tab = await activeTab();
     await hello();
@@ -595,8 +595,8 @@ const handlers = {
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   const h = msg && handlers[msg.type];
   if (!h) return false;
-  // Csak a saját oldalaink és a tartalomszkriptjeink üzennek ide; a kitöltő kéréseknél a
-  // cím mindig a Chrome által adott keretcím, nem az oldal állítása.
+  // Only our own pages and content scripts send messages here; for the filling requests the
+  // address is always the frame address given by Chrome, not what the page claims.
   if (sender.id !== chrome.runtime.id) return false;
   Promise.resolve(h(msg, sender))
     .then((r) => reply(r || {}))

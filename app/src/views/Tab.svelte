@@ -57,7 +57,7 @@
     if (!downAt || dragging) return;
     if (Math.abs(e.screenX - downAt.x) + Math.abs(e.screenY - downAt.y) > 4) {
       dragging = true;
-      // A húzást a program követi: a fül mindig oda ugrik, ahová elengedéskor kerülne.
+      // The app follows the dragging: the tab always jumps where it would land when let go.
       invoke('tab_drag_start');
     }
   }

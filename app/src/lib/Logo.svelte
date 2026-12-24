@@ -1,7 +1,7 @@
 <script lang="ts">
-  // A Perecix Safe felirata a lakattal, egy logóként. Minden mérete a betűmérethez igazodik (em), a színe a
-  // környező szövegé. A lakat a nagybetűk magasságának közepén áll, másfélszer olyan magas, mint ők, a vonala
-  // olyan vastag, mint a vastag betűké. (A közös szabály: perecix tároló, README, „Logo and app name”.)
+  // The Perecix Safe wordmark with the padlock, as one logo. All its sizes follow the font size (em), its colour is
+  // that of the text around it. The padlock stands at the middle of the capitals' height, one and a half times as tall,
+  // with a line as thick as the bold letters'. (The shared rule: the perecix repository, README, "Logo and app name".)
   let { size = 16 }: { size?: number } = $props();
 </script>
 
@@ -24,7 +24,7 @@
   svg {
     height: 1.094em;
     width: 1.075em;
-    /* A betűk vonaláról középre: (1.094em - 0.727em) / 2 */
+    /* From the letters' baseline to the middle: (1.094em - 0.727em) / 2 */
     transform: translateY(0.18em);
     flex: none;
   }

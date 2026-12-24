@@ -1,4 +1,4 @@
-//! Jelszó- és jelmondat-generátor, erősségbecslés.
+//! Password and passphrase generator, strength estimate.
 
 use rand::rngs::OsRng;
 use rand::seq::SliceRandom;
@@ -13,10 +13,10 @@ const DIGITS: &str = "0123456789";
 const SYMBOLS: &str = "!@#$%^&*()-_=+[]{};:,.<>?/~";
 const AMBIGUOUS: &str = "Il1O0o";
 
-// Jelmondathoz: kiejthető szótagokból álló szavak (mássalhangzó + magánhangzó).
+// For passphrases: words of pronounceable syllables (consonant + vowel).
 const CONS: &[&str] = &["b", "d", "f", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s", "t", "v", "z", "sz", "cs", "gy", "ny"];
 const VOWELS: &[&str] = &["a", "e", "i", "o", "u", "á", "é", "ó"];
-// Angolul csak olyan betűk, amelyek minden billentyűzeten megvannak.
+// In English only letters that every keyboard has.
 const CONS_EN: &[&str] = &["b", "d", "f", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s", "t", "v", "w", "z", "ch", "sh", "th"];
 const VOWELS_EN: &[&str] = &["a", "e", "i", "o", "u"];
 
@@ -79,7 +79,7 @@ pub fn generate_words(words: u32, separator: &str, with_digit: bool) -> Result<S
     Ok(out.join(separator))
 }
 
-/// A generált jelmondat elméleti erőssége bitben.
+/// The theoretical strength of the generated passphrase in bits.
 pub fn words_entropy(words: u32, with_digit: bool) -> f64 {
     let (cons, vowels) = syllables();
     let per_word = (SYLLABLES_PER_WORD as f64) * ((cons.len() * vowels.len()) as f64).log2();
@@ -90,7 +90,7 @@ pub fn words_entropy(words: u32, with_digit: bool) -> f64 {
     bits
 }
 
-/// Durva becslés a karakterkészlet alapján (bitben).
+/// Rough estimate from the character set (in bits).
 pub fn entropy_bits(password: &str) -> f64 {
     if password.is_empty() {
         return 0.0;
@@ -109,7 +109,7 @@ pub fn entropy_bits(password: &str) -> f64 {
         pool += 33;
     }
     let len = password.chars().count() as f64;
-    // Ismétlődő karakterek büntetése
+    // Penalty for repeated characters
     let unique = {
         let mut v: Vec<char> = password.chars().collect();
         v.sort_unstable();

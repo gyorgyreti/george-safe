@@ -1,4 +1,4 @@
-//! Gépenkénti (nem szinkronizált) beállítások: a fül helye, megjelenés, időzítések.
+//! Settings of each computer (not synced): the tab's place, appearance, timings.
 
 use std::path::Path;
 
@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 pub struct LocalSettings {
     /// left | right | top | bottom
     pub tab_edge: String,
-    /// A monitor neve, amelyiken a fül van
+    /// The name of the monitor the tab is on
     pub tab_monitor: String,
-    /// Az élen belüli hely (0..1, a fül közepe)
+    /// Place along the edge (0..1, the middle of the tab)
     pub tab_ratio: f64,
     pub tab_visible: bool,
     /// hover | click
@@ -29,7 +29,7 @@ pub struct LocalSettings {
     pub autolock_minutes: u32,
     pub clipboard_seconds: u32,
     pub lock_on_screen_lock: bool,
-    /// Az ablakok rejtése képernyőképen és képernyőmegosztáskor (TeamViewer, Teams…); alapból ki
+    /// Hides the windows in screenshots and screen sharing (TeamViewer, Teams…); off by default
     pub hide_from_capture: bool,
     pub autostart: bool,
     /// light | dark | system
@@ -38,13 +38,13 @@ pub struct LocalSettings {
     pub language: String,
     pub google_email: String,
     pub sync_enabled: bool,
-    /// Chrome-bővítmény: a kapcsolat engedélyezve (regisztráció és helyi csatorna)
+    /// Chrome extension: the connection is allowed (registration and local channel)
     pub browser_enabled: bool,
-    /// Felugró ablak a fókuszba kerülő kitölthető mezőknél
+    /// Popup at fields that can be filled in when they get the focus
     pub browser_inline_popup: bool,
-    /// Automatikus kitöltésre beállított oldalon kérdés nélkül elindítja az appot
+    /// Starts the app without asking on a page set to fill automatically
     pub browser_launch_auto: bool,
-    /// A beállítások formátumának verziója (az alapértékek átállításához)
+    /// Version of the settings' format (for changing default values)
     pub version: u32,
 }
 
@@ -86,11 +86,11 @@ impl Default for LocalSettings {
 }
 
 impl LocalSettings {
-    /// `used_before`: van már széf ezen a gépen (akkor is, ha beállításfájl még nincs).
+    /// `used_before`: this computer already has a vault (even if there is no settings file yet).
     pub fn load(path: &Path, used_before: bool) -> Self {
         let raw = std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
-        // 0.8.0 előtt a program csak magyarul tudott: ahol már használták, ott magyar marad, a
-        // rendszer nyelvétől függetlenül. Új telepítésen a rendszer nyelve dönt.
+        // Before 0.8.0 the app knew only Hungarian: where it was already used it stays Hungarian, whatever
+        // the system's language is. On a new install the system's language decides.
         let had_language = raw.as_ref().is_some_and(|v| v.get("language").is_some());
         let had_settings = raw.is_some();
         let mut s = raw.and_then(|v| serde_json::from_value::<Self>(v).ok()).map(|s| s.sanitized()).unwrap_or_default();
@@ -105,7 +105,7 @@ impl LocalSettings {
     }
 
     pub fn sanitized(mut self) -> Self {
-        // 0.1 → 0.2: a régi alapértelmezett késleltetések (150/400 ms) helyett 0/100 ms.
+        // 0.1 → 0.2: 0/100 ms in place of the old default delays (150/400 ms).
         if self.version < 2 {
             if self.open_delay_ms == 150 {
                 self.open_delay_ms = 0;
@@ -114,11 +114,11 @@ impl LocalSettings {
                 self.close_delay_ms = 100;
             }
         }
-        // 0.2 → 0.2.1: a vágólap alapból nem törlődik (a régi 15 mp-es alapérték helyett).
+        // 0.2 → 0.2.1: the clipboard is not cleared by default (in place of the old default of 15 s).
         if self.version < 3 && self.clipboard_seconds == 15 {
             self.clipboard_seconds = 0;
         }
-        // 0.7.0: a fül alapszíne a Perecix fekete; aki mást választott, annak marad.
+        // 0.7.0: the tab's default colour is Perecix black; whoever chose another one keeps it.
         if self.version < 4 && self.tab_color.eq_ignore_ascii_case("#0F172A") {
             self.tab_color = "#141414".into();
         }
@@ -166,7 +166,7 @@ mod tests {
     fn existing_installs_stay_hungarian() {
         let s = load("old", Some(r#"{"version": 4, "autolock_minutes": 7, "theme": "dark"}"#), true);
         assert_eq!((s.language.as_str(), s.autolock_minutes, s.theme.as_str(), s.version), ("hu", 7, "dark", SETTINGS_VERSION));
-        // Van széf, de a beállításokat még sosem mentette a program.
+        // There is a vault, but the app has never saved the settings yet.
         assert_eq!(load("vault-only", None, true).language, "hu");
     }
 

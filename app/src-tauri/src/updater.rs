@@ -1,6 +1,6 @@
-//! Automatikus frissítés: a GitHub Releases `latest.json`-ja alapján, aláírás-ellenőrzéssel.
-//! Indításkor és utána 6 óránként néz rá; telepítéskor a meglévőre telepít (eltávolító nélkül),
-//! majd újraindul. A széf és a beállítások a felhasználó adatmappájában maradnak.
+//! Automatic update: from the `latest.json` of GitHub Releases, with a signature check.
+//! It looks at start and then every 6 hours; it installs over the existing one (without the uninstaller),
+//! then restarts. The vault and the settings stay in the user's data folder.
 
 use std::time::Duration;
 
@@ -50,8 +50,8 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
             app.state::<UpdateState>().pending.lock().take().ok_or(tr!("Nincs elérhető frissítés.", "No update is available."))?
         }
     };
-    // A feloldott állapot átvitele az újraindításon (legfeljebb 5 percig érvényes), majd zárolás
-    // (a vágólapon hagyott titok is törlődik).
+    // Carries the unlocked state over the restart (valid for 5 minutes at most), then locks
+    // (a secret left on the clipboard is cleared too).
     let resume = {
         let st = app.state::<crate::state::AppState>();
         let g = st.vault.lock();
@@ -59,7 +59,7 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
     };
     if let Some((id, key)) = resume {
         if let Err(e) = crate::resume::save(&id, &key) {
-            log::warn!("a feloldott állapot nem vihető át a frissítésen: {e}");
+            log::warn!("can't carry the unlocked state over the update: {e}");
         }
     }
     crate::state::UPDATING.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -86,7 +86,7 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
 
 pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        // Az indulás utáni első percben ne terheljük a gépet.
+        // Do not load the computer in the first minute after the start.
         tokio::time::sleep(Duration::from_secs(20)).await;
         loop {
             if let Err(e) = check(&app).await {

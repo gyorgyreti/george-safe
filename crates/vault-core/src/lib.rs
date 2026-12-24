@@ -1,5 +1,5 @@
-//! Perecix Safe mag: a széffájl formátuma, titkosítás, adatmodell, összefésülés,
-//! generátor, TOTP és biztonsági ellenőrzés. Platformfüggetlen, hálózat nélkül.
+//! The Perecix Safe core: the vault file format, encryption, data model, merging,
+//! generator, TOTP and security check. Platform independent, without network access.
 
 #[macro_use]
 pub mod lang;
@@ -21,7 +21,7 @@ use crypto::{KdfParams, Key, Sealed};
 pub use merge::MergeStats;
 pub use model::{CustomField, Entry, FieldHistoryItem, GeneratorSettings, HistoryItem, SharedSettings, VaultData};
 
-/// A program régi neve, és az is marad: a meglévő széffájlokban ez áll.
+/// The app's old name, and it stays so: this is what existing vault files hold.
 pub const FORMAT: &str = "george-safe";
 pub const VERSION: u32 = 1;
 
@@ -52,7 +52,7 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// base64 szerializálás bájtsorokhoz.
+/// base64 serialization for byte strings.
 pub(crate) mod b64 {
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
@@ -74,22 +74,22 @@ pub struct RecoveryWrap {
     pub wrapped: Sealed,
 }
 
-/// A széffájl fejléce: a burkolt széfkulcsok és a paraméterek. Titkot nem tartalmaz, de a
-/// teljes fejléc a tartalom hitelesített kiegészítő adata (AAD), így nem módosítható észrevétlenül.
+/// The vault file's header: the wrapped vault keys and the parameters. It holds no secrets, but the
+/// whole header is additional authenticated data (AAD) of the content, so it can't be changed unnoticed.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Header {
     pub format: String,
     pub version: u32,
     pub vault_id: String,
     pub kdf: KdfParams,
-    /// A mesterjelszóval burkolt széfkulcs
+    /// The vault key wrapped with the master password
     pub wrapped_key: Sealed,
-    /// A helyreállító kulccsal burkolt széfkulcs (opcionális)
+    /// The vault key wrapped with the recovery key (optional)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recovery: Option<RecoveryWrap>,
-    /// A mesterjelszó (és a széfkulcs) utolsó változásának ideje
+    /// When the master password (and the vault key) last changed
     pub key_changed: i64,
-    /// A helyreállító kulcs utolsó változásának ideje
+    /// When the recovery key last changed
     #[serde(default)]
     pub recovery_changed: i64,
 }
@@ -105,15 +105,15 @@ fn wrap_aad(vault_id: &str, kind: &str) -> Vec<u8> {
     format!("{FORMAT}/v{VERSION}/{vault_id}/{kind}").into_bytes()
 }
 
-/// A tartalom AAD-ja: a teljes fejléc kanonikus alakja.
+/// The content's AAD: the canonical form of the whole header.
 fn payload_aad(h: &Header) -> Vec<u8> {
     let mut aad = wrap_aad(&h.vault_id, "data");
     aad.push(0);
-    aad.extend_from_slice(&serde_json::to_vec(h).expect("a fejléc mindig szerializálható"));
+    aad.extend_from_slice(&serde_json::to_vec(h).expect("the header can always be serialized"));
     aad
 }
 
-/// Egy feloldott széf a memóriában.
+/// An unlocked vault in memory.
 pub struct Vault {
     header: Header,
     key: Key,
@@ -132,17 +132,17 @@ impl std::fmt::Debug for Vault {
     }
 }
 
-/// Az összefésülés eredménye.
+/// The result of a merge.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct MergeOutcome {
     pub stats: MergeStats,
-    /// Változott-e a helyi állapot (adat vagy fejléc), azaz kell-e helyben menteni
+    /// Whether the local state (data or header) has changed, so it has to be saved locally
     pub local_changed: bool,
-    /// Van-e a helyi oldalon olyan, ami a távoliból hiányzik (fel kell tölteni)
+    /// Whether the local side has something the remote one lacks (it has to be uploaded)
     pub remote_outdated: bool,
 }
 
-/// Fejléc kiolvasása feloldás nélkül (pl. hogy van-e helyreállító kulcs).
+/// Reads the header without unlocking (e.g. whether there is a recovery key).
 pub fn read_header(bytes: &[u8]) -> Result<Header> {
     Ok(parse(bytes)?.header)
 }
@@ -173,12 +173,12 @@ fn decrypt_payload(key: &[u8; 32], doc: &FileDoc) -> Result<VaultData> {
     serde_json::from_slice(&plain).map_err(|e| Error::Format(e.to_string()))
 }
 
-/// A mesterjelszóból a burkolókulcs (lassú: Argon2id). Zár nélkül, külön szálon hívandó.
+/// The wrapping key from the master password (slow: Argon2id). Call it without a lock, on a separate thread.
 pub fn derive_password_kek(password: &str, kdf: &KdfParams) -> Result<Key> {
     crypto::derive_password_key(password, kdf)
 }
 
-/// Ellenőrzi a mesterjelszót egy fejléc ellen; helyes jelszónál a széfkulcsot adja (lassú).
+/// Checks the master password against a header; returns the vault key for a correct password (slow).
 pub fn check_password(header: &Header, password: &str) -> Result<Key> {
     let kek = crypto::derive_password_key(password, &header.kdf)?;
     unwrap_key(&kek, &header.wrapped_key, &wrap_aad(&header.vault_id, "pw")).map_err(|_| Error::WrongPassword)
@@ -214,7 +214,7 @@ impl Vault {
         Ok(Self { header: doc.header, key, data })
     }
 
-    /// Feloldás helyreállító kulccsal; utána új mesterjelszót kell beállítani.
+    /// Unlocking with the recovery key; a new master password has to be set afterwards.
     pub fn open_with_recovery(bytes: &[u8], recovery: &str) -> Result<Self> {
         let doc = parse(bytes)?;
         let rw = doc.header.recovery.clone().ok_or(Error::InvalidRecoveryKey)?;
@@ -225,7 +225,7 @@ impl Vault {
         Ok(Self { header: doc.header, key, data })
     }
 
-    /// Feloldás egy korábban (pl. az OS kulcstárában) eltett széfkulccsal.
+    /// Unlocking with a vault key put away earlier (e.g. in the OS's keychain).
     pub fn open_with_key(bytes: &[u8], raw_key: &[u8]) -> Result<Self> {
         let doc = parse(bytes)?;
         if raw_key.len() != 32 {
@@ -237,7 +237,7 @@ impl Vault {
         Ok(Self { header: doc.header, key, data })
     }
 
-    /// A széfkulcs nyers bájtjai (csak a gyors feloldáshoz, az OS kulcstárába).
+    /// The raw bytes of the vault key (only for quick unlock, into the OS's keychain).
     pub fn export_key(&self) -> Zeroizing<Vec<u8>> {
         Zeroizing::new(self.key.to_vec())
     }
@@ -254,7 +254,7 @@ impl Vault {
         self.header.recovery.is_some()
     }
 
-    /// Igaz, ha a megadott kulcs ennek a széfnek a jelenlegi kulcsa.
+    /// True if the given key is this vault's current key.
     pub fn key_matches(&self, key: &[u8; 32]) -> bool {
         use subtle_eq::ct_eq;
         ct_eq(key, &self.key)
@@ -271,14 +271,14 @@ impl Vault {
         check_password(&self.header, password).map(|k| self.key_matches(&k)).unwrap_or(false)
     }
 
-    /// A mesterjelszó cseréjéhez használandó (erősített) paraméterek.
+    /// The (strengthened) parameters to use when changing the master password.
     pub fn kdf_for_change(&self) -> KdfParams {
         self.header.kdf.strengthened()
     }
 
-    /// Mesterjelszó-csere egy előre (zár nélkül) kiszámolt burkolókulccsal.
-    /// Új széfkulcs készül, így a régi jelszó a régi fájlokkal sem nyitja az új tartalmat.
-    /// A helyreállító kulcs ilyenkor érvényét veszti (újat kell készíteni).
+    /// Changes the master password with a wrapping key computed in advance (without a lock).
+    /// A new vault key is made, so the old password can't open the new content even with the old files.
+    /// The recovery key becomes invalid then (a new one has to be made).
     pub fn apply_password_change(&mut self, kek: &Key, kdf: KdfParams) -> Result<()> {
         let new_key = crypto::random_key();
         let wrapped_key = crypto::seal(kek, new_key.as_ref(), &wrap_aad(&self.header.vault_id, "pw"))?;
@@ -302,7 +302,7 @@ impl Vault {
         self.apply_password_change(&kek, kdf)
     }
 
-    /// Új helyreállító kulcs; a régi ezzel érvénytelen. A visszaadott szöveget egyszer kell megmutatni.
+    /// A new recovery key; it makes the old one invalid. The returned text has to be shown once.
     pub fn create_recovery_key(&mut self) -> Result<String> {
         let raw = Zeroizing::new(crypto::random_bytes(32));
         let salt = crypto::random_bytes(16);
@@ -318,11 +318,11 @@ impl Vault {
         self.header.recovery_changed = now_ms();
     }
 
-    /// Egy másik (pl. a Drive-ról letöltött) változat összefésülése ebbe.
+    /// Merges another version (e.g. downloaded from Drive) into this one.
     ///
-    /// A távoli fejlécet a tartalom AAD-ja hitelesíti, ezért csak sértetlen fejléc fogadható el.
-    /// Ha a távoli fájl más széfkulccsal készült (egy másik gépen megváltozott a mesterjelszó),
-    /// `KeyRotated` hibát ad: ilyenkor az `adopt_rotated` kell az új jelszóval.
+    /// The remote header is authenticated by the content's AAD, so only an intact header is accepted.
+    /// If the remote file was made with another vault key (the master password was changed on another computer),
+    /// it returns a `KeyRotated` error: `adopt_rotated` is needed then with the new password.
     pub fn merge_from(&mut self, remote_bytes: &[u8]) -> Result<MergeOutcome> {
         let doc = parse(remote_bytes)?;
         if doc.header.vault_id != self.header.vault_id {
@@ -341,8 +341,8 @@ impl Vault {
         let mut old = std::mem::replace(&mut self.data, merged);
         old.wipe();
 
-        // A jelszóburok és a helyreállító burok külön-külön: a később módosított nyer.
-        // Ugyanazzal a széfkulccsal készült, ezt a sikeres visszafejtés igazolja.
+        // The password wrap and the recovery wrap separately: the one changed later wins.
+        // It was made with the same vault key, which the successful decryption proves.
         let h = doc.header;
         if h.key_changed > self.header.key_changed {
             self.header.kdf = h.kdf.clone();
@@ -358,8 +358,8 @@ impl Vault {
         Ok(MergeOutcome { stats, local_changed: data_changed || header_changed, remote_outdated: remote_outdated || header_outdated })
     }
 
-    /// Ha egy másik gépen megváltozott a mesterjelszó (új széfkulcs): a távoli széf megnyitása
-    /// az új jelszóval, és a helyi (még fel nem töltött) változások átvétele bele.
+    /// When the master password was changed on another computer (new vault key): opens the remote vault
+    /// with the new password, and takes over the local changes (not uploaded yet).
     pub fn adopt_rotated(&self, remote_bytes: &[u8], new_password: &str) -> Result<(Vault, MergeOutcome)> {
         let mut remote = Vault::open(remote_bytes, new_password)?;
         if remote.header.vault_id != self.header.vault_id {
@@ -374,7 +374,7 @@ impl Vault {
 }
 
 mod subtle_eq {
-    /// Állandó idejű összehasonlítás.
+    /// Constant-time comparison.
     pub fn ct_eq(a: &[u8; 32], b: &[u8; 32]) -> bool {
         let mut d = 0u8;
         for i in 0..32 {
@@ -384,8 +384,8 @@ mod subtle_eq {
     }
 }
 
-/// CSV export (titkosítatlan!). Oszlopok: name,url,username,password,totp,notes,tags
-/// A kulcsok típusú elemek kimaradnak: az értékeik ebben a formában nem férnek el.
+/// CSV export (unencrypted!). Columns: name,url,username,password,totp,notes,tags
+/// Entries of the keys type are left out: their values do not fit in this form.
 pub fn export_csv(data: &VaultData) -> String {
     fn q(s: &str) -> String {
         let needs = s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r');
