@@ -51,7 +51,8 @@ def shot(name):
 def tool(name):
     """A program of the newest Android build tools."""
     folder = os.path.join(os.environ["ANDROID_HOME"], "build-tools")
-    return os.path.join(folder, max(os.listdir(folder), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), name)
+    path = os.path.join(folder, max(os.listdir(folder), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), name)
+    return path if os.path.exists(path) else path + ".bat"  # on Windows
 
 
 def reader():

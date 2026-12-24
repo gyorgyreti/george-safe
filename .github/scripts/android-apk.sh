@@ -16,6 +16,7 @@ grep -q 'configChanges="mcc.*|uiMode' $android/src/main/AndroidManifest.xml
 # Tauri compiles for one processor after the other. When it asks for the first one, this cargo makes them all side by side;
 # the later calls find theirs ready. The C compilers are named for each, as Tauri names only that of the one it asks for.
 clang=$(ls -d "$NDK_HOME"/toolchains/llvm/prebuilt/*/bin)
+cmd=; [ ! -e "$clang/llvm-ar.exe" ] || cmd=.cmd  # on Windows
 targets=() args=()
 for kind in "$@"; do
   case $kind in
@@ -24,7 +25,7 @@ for kind in "$@"; do
     x86_64) t=x86_64-linux-android cc=$t ;;
   esac
   args+=(--target "$kind") targets+=("$t")
-  export "CC_${t//-/_}=$clang/${cc}24-clang" "CXX_${t//-/_}=$clang/${cc}24-clang++" "AR_${t//-/_}=$clang/llvm-ar"
+  export "CC_${t//-/_}=$clang/${cc}24-clang$cmd" "CXX_${t//-/_}=$clang/${cc}24-clang++$cmd" "AR_${t//-/_}=$clang/llvm-ar${cmd:+.exe}"
 done
 together=$(mktemp -d); real=$(command -v cargo)
 cat > "$together/cargo" <<EOF
