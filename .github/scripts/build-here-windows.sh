@@ -54,8 +54,9 @@ finish() {
   code=$?
   for p in ${pids[@]+"${pids[@]}"}; do stop "$p"; done
   if [ "$(cat "$T/running/pid" 2> /dev/null)" = $$ ]; then
-    for port in $(seq 5600 2 5606); do "$adb" -s "emulator-$port" emu kill > /dev/null 2>&1 || true; done
     "$adb" kill-server 2> /dev/null || true
+    # What is left of our own emulators, the hung ones too: only programs that run from our folder.
+    powershell -NoProfile -Command "Get-Process | Where-Object { \$_.Path -like '$(cygpath -w "$T")\sdk\emulator\*' } | Stop-Process -Force" > /dev/null 2>&1 || true
     rm -rf "$T/running"
   fi
   if [ $code != 0 ] && [ -n "$hand" ]; then
@@ -99,13 +100,14 @@ windows() {
   # The NSIS that Tauri downloads stays in the copy too, not in the user's folder.
   .github/scripts/windows-installer.sh --config '{"bundle":{"useLocalToolsDir":true}}'
 }
-# The emulator is x86, phones are ARM: the same release build in two packages, as on GitHub.
+# The emulator is x86, phones are ARM, but this Android image can run ARM code too: the very APK that goes out is tried.
 android() {
   copy android
   mkdir -p "$GRADLE_USER_HOME/init.d"; cp .github/scripts/maven-mirror.init.gradle "$GRADLE_USER_HOME/init.d/"
+  # Gradle's helpers would stay for hours with gigabytes of memory, which the emulators need.
+  echo org.gradle.daemon.idletimeout=20000 > "$GRADLE_USER_HOME/gradle.properties"
   .github/scripts/android-apk.sh "$W/out/unsigned.apk" aarch64 armv7
-  .github/scripts/android-apk.sh "$W/trial/unsigned.apk" x86_64
-  ANDROID_KEYSTORE='' .github/scripts/sign-apk.sh "$W/trial/unsigned.apk" "$W/trial"
+  ANDROID_KEYSTORE='' .github/scripts/sign-apk.sh "$W/out/unsigned.apk" "$W/trial"
 }
 upload() {
   cd "$W/out"; gh release upload "$draft" --clobber ./*-setup.exe unsigned.apk
@@ -117,8 +119,8 @@ emulator() {
 }
 # What is meant for the phone, with its own paths: Git's bash would make Windows paths of them.
 phone_sh() { local port=$1; shift; MSYS2_ARG_CONV_EXCL='*' "$adb" -s "emulator-$port" shell "$@" | tr -d '\r'; }
-booted() {  # booted <port> <process id>
-  for _ in $(seq 200); do
+booted() {  # booted <port> <process id> <half seconds>
+  for _ in $(seq "$3"); do
     [ "$(phone_sh "$1" getprop sys.boot_completed 2> /dev/null)" != 1 ] || return 0
     kill -0 "$2" 2> /dev/null || return 1
     sleep 0.5
@@ -131,8 +133,8 @@ phone() {
   # Not with avdmanager.bat: it would cut the image's name at the semicolons.
   echo no | java "-Dcom.android.sdkmanager.toolsdir=$ANDROID_HOME/cmdline-tools/latest" -cp "$ANDROID_HOME/cmdline-tools/latest/lib/avdmanager-classpath.jar" \
     com.android.sdklib.tool.AvdManagerCli create avd --force -n phone -k "system-images;android-35;google_apis;x86_64" -d pixel_6
-  emulator 5600 -wipe-data -no-snapshot-load & emu=$!
-  booted 5600 $emu
+  emulator 5600 -wipe-data -no-snapshot-load -no-snapshot-save & emu=$!
+  booted 5600 $emu 600
   "$adb" -s emulator-5600 root; "$adb" -s emulator-5600 wait-for-device
   for _ in $(seq 60); do
     sleep 4
@@ -145,11 +147,15 @@ phone() {
   [ -e "$ANDROID_AVD_HOME/phone.avd/snapshots/ready/snapshot.pb" ]
 }
 trial() {
-  local part=$1 port=$2 emu
-  emulator "$port" -read-only -snapshot ready -no-snapshot-save > "$W/emulator-$part.log" 2>&1 & emu=$!
-  booted "$port" $emu || { tail -20 "$W/emulator-$part.log"; return 1; }
+  local part=$1 port=$2 emu try up=
+  # Now and then one of the emulators started together hangs before Android would start: then it is started again.
+  for try in 1 2 3; do
+    emulator "$port" -read-only -snapshot ready -no-snapshot-save > "$W/emulator-$part.log" 2>&1 & emu=$!
+    if booted "$port" $emu 60; then up=yes; break; fi
+    echo "The phone has not started ($try)."; stop $emu
+  done
+  [ -n "$up" ] || { tail -20 "$W/emulator-$part.log" | cut -c1-200; return 1; }
   # The saved phone connects again, see build-here.sh.
-  local try
   for try in 1 2 3 4; do
     phone_sh "$port" "cmd connectivity airplane-mode enable; sleep 2; cmd connectivity airplane-mode disable
       for i in 1 2 3 4 5 6 7 8 9 10 11 12; do ping -c 1 -W 1 accounts.google.com 2>&1 | grep -q '^PING ' && exit 0; sleep 1; done; exit 1" && break
@@ -171,7 +177,7 @@ cp "$W"/windows/target/release/bundle/nsis/*-setup.exe "$W/out/"
 # The emulators get the computer for themselves: next to a compiler they lose touches, and the trials fail for nothing.
 parts=$(cd "$W/android" && python .github/scripts/scope.py $depth 2> /dev/null | tr -d '\r' | sed -n 's/^android=//p')
 port=5600
-for part in $(jq -r '.[]' <<< "$parts"); do step "trial-$part" trial "$part" $port; port=$((port + 2)); done
+for part in $(jq -r '.[]' <<< "$parts"); do step "trial-$part" trial "$part" $port; port=$((port + 2)); sleep 2; done
 all_well
 
 jq -n --arg commit "$commit" --argjson android "$parts" '{commit: $commit, android: $android}' > "$W/out/ready.json"

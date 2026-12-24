@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from contextlib import closing
 from urllib.parse import parse_qs, urlencode, urlparse
 
 APK, SHOTS, PART = sys.argv[1:4]
@@ -113,9 +114,9 @@ def find(text, seconds=20):
     raise AssertionError(f"not visible: {text}; what is visible: {[s for s in seen if s]}")
 
 
-def tap_first(text, then):
+def tap_first(text, then, later=0):
     """The first touch on a window that has just opened can get lost on a busy phone: then once more."""
-    tap(text)
+    tap(text, later=later)
     end = time.time() + 6
     while not visible(then):
         if time.time() > end:
@@ -168,7 +169,7 @@ def sign_in_address():
         if not os.path.exists(f"{d}/History"):
             return None
         try:
-            with sqlite3.connect(f"{d}/History") as db:
+            with closing(sqlite3.connect(f"{d}/History")) as db:  # Windows does not delete an open file
                 rows = db.execute("select url from urls where url like 'https://accounts.google.com/o/oauth2/v2/auth%' order by id desc").fetchall()
         except sqlite3.Error:
             return None
@@ -463,7 +464,7 @@ def allow_padlock():
     find("^The floating padlock brings up")
     shot("padlock-offer")
     tap("^Allow$")
-    tap("^Perecix Safe$", later=1.5)  # Android opens the list of all apps
+    tap_first("^Perecix Safe$", "(?i)^Allow display over other apps$", later=1.5)  # Android opens the list of all apps
     tap("(?i)^Allow display over other apps$", later=1)
     shot("permission")
     sh("input keyevent BACK")

@@ -246,7 +246,7 @@ said above about signing keys, someone else's pull requests and failures holds h
 work on the same content.
 
 It needs, once, all in `~/.perecix-build` (or in the folder named in `PERECIX_BUILD`): `rustup` and `cargo` with Android's
-targets (`aarch64`, `armv7`, `x86_64`), a JDK 17 in `jdk`, the Android tools in `sdk` as on the Mac, but with the
+targets (`aarch64`, `armv7`), a JDK 17 in `jdk`, the Android tools in `sdk` as on the Mac, but with the
 `android-35;google_apis;x86_64` image, `jq` and a signed in `gh` in `bin`, and `google_client.json`. On the computer itself it
 needs Git, Node 22, Python 3, the C++ tools of Visual Studio, and *Windows Hypervisor Platform* turned on among the Windows
 features, which the emulator runs on.

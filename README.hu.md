@@ -250,7 +250,7 @@ aláíró kulcsról, a mások pull requestjéről és a hibákról írtunk, itt 
 egyik dolgozzon.
 
 Egyszer kell hozzá, minden a `~/.perecix-build` mappában (vagy a `PERECIX_BUILD`-ben megadottban): `rustup` és `cargo` az
-Android célrendszereivel (`aarch64`, `armv7`, `x86_64`), egy JDK 17 a `jdk`-ban, az androidos eszközök az `sdk`-ban, mint a
+Android célrendszereivel (`aarch64`, `armv7`), egy JDK 17 a `jdk`-ban, az androidos eszközök az `sdk`-ban, mint a
 Macen, de az `android-35;google_apis;x86_64` rendszerképpel, `jq` és egy bejelentkezett `gh` a `bin`-ben, és a
 `google_client.json`. Magára a gépre Git, Node 22, Python 3, a Visual Studio C++ eszközei kellenek, és a Windows szolgáltatásai
 között bekapcsolt *Windows Hypervisor Platform*, mert ezen fut az emulátor.
