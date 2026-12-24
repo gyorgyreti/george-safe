@@ -81,7 +81,7 @@ def wait(what, condition, seconds=20):
     pid = sh(f"pidof {PKG}", check=False).strip()
     if pid:  # where the app is, in case it hangs
         with open(f"{SHOTS}/stacks.txt", "w") as f:
-            f.write(sh(f"debuggerd -j {pid}; debuggerd -b {pid}", check=False))
+            f.write(sh(f"dumpsys activity activities; dumpsys -t 20 activity {PKG}; cat /proc/{pid}/cgroup; dumpsys activity services {PKG}; debuggerd -j {pid}", check=False))
     raise AssertionError(what)
 
 
