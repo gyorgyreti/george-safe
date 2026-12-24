@@ -1554,13 +1554,15 @@ dependencies = [
 
 [[package]]
 name = "george-safe"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "arboard",
  "base64 0.22.1",
  "block2",
  "core-foundation 0.10.1",
+ "jni 0.21.1",
  "keyring",
+ "libc",
  "log",
  "objc2",
  "objc2-foundation",
@@ -1595,7 +1597,7 @@ dependencies = [
 
 [[package]]
 name = "george-safe-bridge"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "serde_json",
  "tokio",
@@ -5299,7 +5301,7 @@ dependencies = [
 
 [[package]]
 name = "vault-core"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "argon2",
  "base64 0.22.1",

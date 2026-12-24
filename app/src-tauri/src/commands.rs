@@ -46,7 +46,7 @@ pub fn status(st: State<AppState>) -> Status {
     }
 }
 
-fn after_unlock(app: &AppHandle) {
+pub(crate) fn after_unlock(app: &AppHandle) {
     let st = app.state::<AppState>();
     st.touch();
     let purged = {
@@ -192,6 +192,16 @@ pub fn quick_disable(st: State<AppState>) {
     crate::biometric::disable(&st.data_dir);
 }
 
+pub(crate) fn open_with_quick_key(data_dir: &std::path::Path, vault: &[u8], key: &[u8]) -> Res<Vault> {
+    Vault::open_with_key(vault, key).map_err(|e| match e {
+        vault_core::Error::KeyRotated | vault_core::Error::Crypto => {
+            crate::biometric::disable(data_dir);
+            tr!("A mesterjelszó megváltozott: add meg az újat. Utána a gyors feloldás újra bekapcsolható.", "The master password has changed. Enter the new one, then you can turn quick unlock on again.").to_string()
+        }
+        e => e.to_string(),
+    })
+}
+
 /// Unlocking with Windows Hello / Touch ID.
 #[tauri::command]
 pub async fn unlock_quick(app: AppHandle) -> Res<()> {
@@ -206,13 +216,7 @@ pub async fn unlock_quick(app: AppHandle) -> Res<()> {
     let dir = st.data_dir.clone();
     let v = tauri::async_runtime::spawn_blocking(move || {
         let key = crate::biometric::retrieve(&dir)?;
-        Vault::open_with_key(&bytes, &key).map_err(|e| match e {
-            vault_core::Error::KeyRotated | vault_core::Error::Crypto => {
-                crate::biometric::disable(&dir);
-                tr!("A mesterjelszó megváltozott: add meg az újat. Utána a gyors feloldás újra bekapcsolható.", "The master password has changed. Enter the new one, then you can turn quick unlock on again.").to_string()
-            }
-            e => e.to_string(),
-        })
+        open_with_quick_key(&dir, &bytes, &key)
     })
     .await
     .map_err(err)??;
@@ -645,27 +649,34 @@ pub fn set_tab_order(app: AppHandle, ids: Vec<String>) -> Res<()> {
     persist(&app)
 }
 
+/// The text of a field and whether it is a secret; the entry counts as used.
+pub(crate) fn field_to_copy(v: &mut Vault, id: &str, field: &str) -> Res<(String, bool)> {
+    let e = v.data.get(id).ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
+    if let Some(of) = field.strip_prefix("name:") {
+        let name = stored_field(e, of)?.0.to_string();
+        if name.is_empty() {
+            return Err(tr!("Ez a mező üres.", "This field is empty.").into());
+        }
+        return Ok((name, false));
+    }
+    let secret = !matches!(field, "username" | "url") && !(field.starts_with("custom:") && !e.custom_fields.get(field[7..].parse::<usize>().unwrap_or(usize::MAX)).map(|f| f.hidden).unwrap_or(true));
+    let text = secret_field(e, field)?;
+    if text.is_empty() {
+        return Err(tr!("Ez a mező üres.", "This field is empty.").into());
+    }
+    if field == "password" || field == "totp" {
+        v.data.mark_used(id);
+    }
+    Ok((text, secret))
+}
+
 /// Copies to the clipboard. field: password | username | totp | url | custom:<i> | history:<i> | fhistory:<i>;
 /// name:custom:<i> | name:fhistory:<i>: the name of the field, which is not a secret
 #[tauri::command]
 pub fn copy(app: AppHandle, id: String, field: String) -> Res<u32> {
     let st = app.state::<AppState>();
     let secs = st.settings.lock().clipboard_seconds;
-    let (text, secret) = with_vault(&st, |v| {
-        let e = v.data.get(&id).ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
-        if let Some(of) = field.strip_prefix("name:") {
-            return Ok((stored_field(e, of)?.0.to_string(), false));
-        }
-        let secret = !matches!(field.as_str(), "username" | "url") && !(field.starts_with("custom:") && !e.custom_fields.get(field[7..].parse::<usize>().unwrap_or(usize::MAX)).map(|f| f.hidden).unwrap_or(true));
-        let t = secret_field(e, &field)?;
-        if field == "password" || field == "totp" {
-            v.data.mark_used(&id);
-        }
-        Ok((t, secret))
-    })?;
-    if text.is_empty() {
-        return Err(tr!("Ez a mező üres.", "This field is empty.").into());
-    }
+    let (text, secret) = with_vault(&st, |v| field_to_copy(v, &id, &field))?;
     let rec = crate::clipboard::copy(&text, secret, secs)?;
     if rec.is_some() {
         *st.clip.lock() = rec;

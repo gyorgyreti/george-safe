@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# The Rust side finds this function by its name.
+-keep class hu.gyorgyreti.georgesafe.bubble.Safe {
+    native <methods>;
+}

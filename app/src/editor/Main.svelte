@@ -12,8 +12,10 @@
   import GeneratorPage from './GeneratorPage.svelte';
   import Settings from './Settings.svelte';
   import UpdateBar from './UpdateBar.svelte';
+  import BubbleOffer from './BubbleOffer.svelte';
 
-  let { status, route = $bindable('') }: { status: Status; route?: string } = $props();
+  // asking: another question is open, so the floating padlock is not offered yet.
+  let { status, asking = false, route = $bindable('') }: { status: Status; asking?: boolean; route?: string } = $props();
 
   let locateMsg = $state('');
   let locateTimer: ReturnType<typeof setTimeout> | undefined;
@@ -59,13 +61,7 @@
   // From the browser extension: "new:<address>" a new entry for the page, "entry:<id>" an entry.
   let newUrl = $state('');
   $effect(() => {
-    if (route === 'bubble') {
-      // From the floating bubble: the plain list of the entries put on the tab.
-      route = 'tab';
-      selected = null;
-      editing = null;
-      drawer = false;
-    } else if (route.startsWith('new:')) {
+    if (route.startsWith('new:')) {
       newUrl = route.slice(4);
       route = 'passwords';
       selected = null;
@@ -221,6 +217,7 @@
       {#if rekeyErr}<span class="error">{rekeyErr}</span>{/if}
     </form>
   {/if}
+  {#if isMobile && !asking && isList && !editing && !selected}<BubbleOffer />{/if}
   {#if isList}
     {#key listKey}
       <EntryList hidden={narrow && !!(editing || selected)} {view} {selected} onSelect={openEntry} onNew={() => ((newUrl = ''), (editing = 'new'), (selected = null))} />

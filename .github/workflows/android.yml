@@ -124,6 +124,10 @@ jobs:
 
   trial:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, panel, restart]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -157,13 +161,13 @@ jobs:
           tail -50 emulator.log
           exit 1
 
-      - name: Icon, sign-in, Back, fingerprint
+      - name: Trial
         env:
           GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT_JSON != '' }}
-        run: python3 .github/scripts/android-trial.py out/perecix-safe-*.apk screenshots
+        run: python3 .github/scripts/android-trial.py out/perecix-safe-*.apk screenshots ${{ matrix.part }}
 
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: screenshots-android
+          name: screenshots-android-${{ matrix.part }}
           path: screenshots

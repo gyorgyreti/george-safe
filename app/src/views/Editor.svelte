@@ -7,7 +7,7 @@
   import QuickOffer from '../editor/QuickOffer.svelte';
   import { isMobile } from '../lib/api';
   import { handleBack } from '../lib/back';
-  import { bubble, startBubbleIfWanted } from '../lib/bubble';
+  import { startBubble } from '../lib/bubble';
   import { quickToOffer } from '../lib/quick-offer';
 
   let { route = '' }: { route?: string } = $props();
@@ -25,10 +25,14 @@
   // The master password is kept only while quick unlock is being offered with it.
   let quickOffer = $state<{ password: string; method: string } | null>(null);
 
+  let asking = $state(false);
+
   async function onPassword(password: string) {
+    asking = true;
     await refresh();
     const method = await quickToOffer();
     if (method && status?.unlocked) quickOffer = { password, method };
+    asking = false;
   }
 
   function onLocked(p: { auto: boolean } | null) {
@@ -53,22 +57,11 @@
     applyTheme(s.theme);
   }
 
-  // On Android a tap on the bubble brings up the list of the entries put on the tab.
-  function fromBubble() {
-    bubble.fromBubble = true;
-    nav = 'bubble';
-  }
   onMount(() => {
     if (!isMobile) return;
     handleBack();
-    startBubbleIfWanted();
-    bubble.status().then((s) => s.tapped && fromBubble()).catch(() => {});
-    const l = bubble.onTap(() => bubble.status().then(fromBubble).catch(fromBubble));
-    const h = bubble.onHidden(() => (bubble.wanted = false));
-    return () => {
-      l.then((x) => x.unregister()).catch(() => {});
-      h.then((x) => x.unregister()).catch(() => {});
-    };
+    // Without a vault there is nothing the floating padlock could show.
+    api.status().then((s) => s.exists && startBubble());
   });
 
   onMount(() => {
@@ -104,7 +97,7 @@
 {:else if !status.unlocked}
   <Unlock bind:this={unlockView} {status} {offer} onDone={refresh} {onPassword} />
 {:else}
-  <Main {status} bind:route={nav} />
+  <Main {status} asking={asking || !!quickOffer} bind:route={nav} />
   {#if quickOffer}<QuickOffer {...quickOffer} onClose={() => (quickOffer = null)} />{/if}
 {/if}
 

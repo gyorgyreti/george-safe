@@ -13,6 +13,9 @@ mod commands;
 mod idle;
 mod keystore;
 mod lang;
+#[cfg(target_os = "android")]
+#[path = "mobile/panel.rs"]
+mod panel;
 #[cfg_attr(mobile, path = "mobile/resume.rs")]
 mod resume;
 mod settings;
@@ -216,6 +219,8 @@ pub fn run() {
             spawn_guard(handle.clone());
             sync::spawn(handle.clone());
             updater::spawn(handle.clone());
+            #[cfg(target_os = "android")]
+            panel::init(&handle);
             #[cfg(desktop)]
             {
                 bridge::listen(&handle);
@@ -310,6 +315,9 @@ pub fn run() {
             // A click on the Dock icon.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => windows::open_editor(_app, None),
+            // The app was swiped away, but the floating padlock kept it running: the new screen needs a window.
+            #[cfg(target_os = "android")]
+            tauri::RunEvent::ActivityRequested { activity_id, .. } => windows::attach_editor(_app, activity_id),
             _ => {}
         });
 }

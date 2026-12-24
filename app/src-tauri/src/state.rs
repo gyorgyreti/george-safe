@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 use parking_lot::Mutex;
@@ -9,18 +10,20 @@ use tauri::{AppHandle, Emitter, Manager};
 use vault_core::Vault;
 
 use crate::clipboard::ClipRecord;
+use crate::idle::Moment;
 use crate::settings::LocalSettings;
 
 pub struct AppState {
     pub data_dir: PathBuf,
     pub vault_path: PathBuf,
     pub settings_path: PathBuf,
-    pub vault: Mutex<Option<Vault>>,
+    /// On Android shared with the floating panel, which can be there before the app
+    pub vault: Arc<Mutex<Option<Vault>>>,
     /// Only one writer at a time for the vault file (snapshot → write → swap in one unit)
     pub file_lock: Mutex<()>,
     pub settings: Mutex<LocalSettings>,
     pub clip: Mutex<Option<ClipRecord>>,
-    pub last_activity: Mutex<Instant>,
+    pub last_activity: Arc<Mutex<Moment>>,
     pub pinned: AtomicBool,
     pub panel_open: AtomicBool,
     pub panel_height: Mutex<f64>,
@@ -68,15 +71,19 @@ impl AppState {
                 log::error!("saving the settings failed: {e}");
             }
         }
+        #[cfg(target_os = "android")]
+        let (vault, last_activity) = (crate::panel::session().vault.clone(), crate::panel::session().last_activity.clone());
+        #[cfg(not(target_os = "android"))]
+        let (vault, last_activity) = (Arc::default(), Arc::new(Mutex::new(Moment::now())));
         Self {
             vault_path,
             settings_path,
             data_dir,
-            vault: Mutex::new(None),
+            vault,
             file_lock: Mutex::new(()),
             settings: Mutex::new(settings),
             clip: Mutex::new(None),
-            last_activity: Mutex::new(Instant::now()),
+            last_activity,
             pinned: AtomicBool::new(false),
             panel_open: AtomicBool::new(false),
             panel_height: Mutex::new(420.0),
@@ -87,7 +94,7 @@ impl AppState {
     }
 
     pub fn touch(&self) {
-        *self.last_activity.lock() = Instant::now();
+        *self.last_activity.lock() = Moment::now();
     }
 
     pub fn is_unlocked(&self) -> bool {

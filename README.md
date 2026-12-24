@@ -47,9 +47,12 @@ hand.
 2. Open the downloaded file. If the phone asks, allow the browser to install unknown apps.
 3. At the first start you can create a new vault, or sign in to your Google account on the **Settings › Sync** page, and
    the vault on your computers is downloaded.
-4. **Floating bubble:** Settings › General › the floating padlock above other apps. Once allowed, the padlock is shown
-   while Perecix Safe is in the background. A tap brings up the entries put on the tab; after copying a password you get
-   back to the previous app. Drag it to move it, press it long to turn it off.
+4. **Floating padlock:** it is on by default, the app asks once for the permission to display over other apps. (If the phone
+   does not let you turn that on: Settings › Apps › Perecix Safe › ⋮ › Allow restricted settings.) The padlock is shown
+   while Perecix Safe is in the background, after a restart of the phone too. A tap opens a small panel above the app in
+   use, with only the entries put on the tab; a locked vault asks for the fingerprint or the master password first. One tap
+   on an entry copies its password and closes the panel. The panel can't be seen in screenshots. Drag the padlock to move
+   it, press it long to turn it off; the switch is under Settings › General.
 5. **Fingerprint unlock:** the app offers it after you have typed the master password; later Settings › Security › Quick
    unlock.
 6. The app tells you about a new version; after "Download" the new APK installs over the old one, and the data is kept.
@@ -185,8 +188,9 @@ On Linux it needs Tauri's dependencies (webkit2gtk-4.1, libsoup-3, ayatana-appin
 After raising the version in `tauri.conf.json`, `Cargo.toml` and `package.json`, pushing a `v<version>` tag (e.g.
 `v0.3.0`) starts the **Release** workflow: signed Windows and macOS installers and an Android APK are made, and come out as
 a GitHub release together with `latest.json`. Secrets: `GOOGLE_CLIENT_JSON`, `TAURI_SIGNING_PRIVATE_KEY`,
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The workflow can be started by hand too, for Windows or macOS alone; the other can be
-added later.
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The release is a draft until every file is there and the signatures are checked
+(`.github/scripts/check-release.py`), then the workflow publishes it. The workflow can be started by hand too, for Windows
+or macOS alone; the other can be added later, and then the draft is published by hand.
 
 ## What kept its old name
 

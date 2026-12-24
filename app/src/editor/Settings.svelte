@@ -51,48 +51,45 @@
     ['about', tr('Névjegy', 'About')],
   ] as const).filter(([k]) => !isMobile || (k !== 'tab' && k !== 'browser'));
 
-  // Floating bubble (only on Android)
-  let bubbleOn = $state(bubble.wanted);
+  // Floating padlock (only on Android)
+  let bubbleOn = $state(false);
   let bubbleNeedsPermission = $state(false);
+  async function loadBubble() {
+    const st = await bubble.status().catch(() => null);
+    if (!st) return;
+    bubbleOn = st.on !== false;
+    // Back from the phone's settings with the permission: it starts at once.
+    if (bubbleOn && st.permission && !st.running) await bubble.show().catch(() => {});
+    if (bubbleNeedsPermission && st.permission) flash(tr('A lebegő lakat bekapcsolva.', 'The floating padlock is on.'));
+    bubbleNeedsPermission = bubbleOn && !st.permission;
+  }
   async function toggleBubble(on: boolean) {
     bubbleOn = on;
-    bubble.wanted = on;
     try {
       if (!on) {
         bubbleNeedsPermission = false;
         await bubble.hide();
         return;
       }
-      const st = await bubble.status();
-      if (!st.permission) {
+      if (!(await bubble.status()).permission) {
         bubbleNeedsPermission = true;
+        await bubble.show().catch(() => {}); // the choice is kept, it starts once it is allowed
         await bubble.permit();
         return;
       }
-      bubbleNeedsPermission = false;
       await bubble.show();
-      flash(tr('A buborék akkor látszik, amikor a Perecix Safe a háttérben van.', 'The bubble is visible while Perecix Safe is in the background.'));
+      flash(tr('A lebegő lakat akkor látszik, amikor a Perecix Safe a háttérben van.', 'The floating padlock is visible while Perecix Safe is in the background.'));
     } catch (e) {
       error = errText(e);
     }
   }
   onMount(() => {
     if (!isMobile) return;
-    const f = async () => {
-      if (document.visibilityState !== 'visible' || !bubbleOn) return;
-      const st = await bubble.status().catch(() => null);
-      if (st?.permission && bubbleNeedsPermission) {
-        bubbleNeedsPermission = false;
-        await bubble.show().catch(() => {});
-        flash(tr('A buborék bekapcsolva.', 'The bubble is on.'));
-      }
-    };
+    loadBubble();
+    // It may have been allowed in the phone's settings, or turned off with a long press.
+    const f = () => document.visibilityState === 'visible' && loadBubble();
     document.addEventListener('visibilitychange', f);
-    const h = bubble.onHidden(() => (bubbleOn = false));
-    return () => {
-      document.removeEventListener('visibilitychange', f);
-      h.then((x) => x.unregister()).catch(() => {});
-    };
+    return () => document.removeEventListener('visibilitychange', f);
   });
 
   onMount(() => {
@@ -383,11 +380,11 @@
       </section>
       {#if isMobile}
         <section>
-          <h3>{tr('Lebegő buborék', 'Floating bubble')}</h3>
+          <h3>{tr('Lebegő lakat', 'Floating padlock')}</h3>
           <label class="check"><input type="checkbox" checked={bubbleOn} onchange={(e) => toggleBubble((e.currentTarget as HTMLInputElement).checked)} />{tr('Lebegő lakat más alkalmazások fölött', 'Floating padlock over other apps')}</label>
-          <p class="muted small">{tr('Koppintásra előjön a Perecix Safe a fülre tett bejegyzésekkel; a jelszó másolása után visszakerülsz az előző alkalmazásba. Húzással áthelyezheted, hosszan nyomva kikapcsol.', 'Tap it to bring up Perecix Safe with the entries on the tab; after copying a password you return to the previous app. Drag it to move it, press and hold to turn it off.')}</p>
+          <p class="muted small">{tr('Koppintásra egy kis ablak nyílik az éppen használt alkalmazás fölött, csak a fülre tett bejegyzésekkel; egy koppintás másolja a jelszót, és az ablak bezárul. Húzással áthelyezheted, hosszan nyomva kikapcsol.', 'Tap it to open a small panel above the app you are using, with only the entries on the tab; one tap copies the password and closes the panel. Drag it to move it, press and hold to turn it off.')}</p>
           {#if bubbleNeedsPermission}
-            <p class="warn">{tr('Engedélyezd a Perecix Safe-nek a „Megjelenítés más alkalmazások fölött” lehetőséget, majd gyere vissza ide.', 'Allow Perecix Safe to “Display over other apps”, then come back here.')}</p>
+            <p class="warn">{tr('A telefon listájában válaszd a Perecix Safe-et, és engedélyezd a „Megjelenítés más alkalmazások fölött” lehetőséget, majd gyere vissza ide. Ha a telefon nem hagyja bekapcsolni: Beállítások › Alkalmazások › Perecix Safe › ⋮ › Korlátozott beállítások engedélyezése.', 'Choose Perecix Safe in the phone\'s list and allow it to “Display over other apps”, then come back here. If the phone does not let you turn it on: Settings › Apps › Perecix Safe › ⋮ › Allow restricted settings.')}</p>
             <div class="btns"><button class="btn" onclick={() => bubble.permit()}>{tr('Engedély megadása', 'Give permission')}</button></div>
           {/if}
         </section>
