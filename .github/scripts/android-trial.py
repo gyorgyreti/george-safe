@@ -308,7 +308,7 @@ def another_app():
 
 
 def other_in_front():
-    return "com.android.chrome" in sh("dumpsys activity activities | grep topResumedActivity")
+    return "com.android.chrome" in sh("dumpsys activity activities | grep topResumedActivity", check=False)
 
 
 def open_panel():
