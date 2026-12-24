@@ -402,7 +402,7 @@ def screen(name):
     time.sleep(0.3)
     for f in set(os.listdir(SHOTS)) - before:
         count += 1
-        os.rename(f"{SHOTS}/{f}", f"{SHOTS}/{count:02}-{name}.png")
+        os.replace(f"{SHOTS}/{f}", f"{SHOTS}/{count:02}-{name}.png")
 
 
 def another_app():
