@@ -188,8 +188,9 @@ On Linux it needs Tauri's dependencies (webkit2gtk-4.1, libsoup-3, ayatana-appin
 After raising the version in `tauri.conf.json`, `Cargo.toml` and `package.json`, pushing a `v<version>` tag (e.g.
 `v0.3.0`) starts the **Release** workflow: signed Windows and macOS installers and an Android APK are made, and come out as
 a GitHub release together with `latest.json`. Secrets: `GOOGLE_CLIENT_JSON`, `TAURI_SIGNING_PRIVATE_KEY`,
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The workflow can be started by hand too, for Windows or macOS alone; the other can be
-added later.
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The release is a draft until every file is there and the signatures are checked
+(`.github/scripts/check-release.py`), then the workflow publishes it. The workflow can be started by hand too, for Windows
+or macOS alone; the other can be added later, and then the draft is published by hand.
 
 ## What kept its old name
 

@@ -1,5 +1,6 @@
 # Release: when a "v*" tag is pushed (e.g. v0.3.0), signed Windows and macOS installers are made,
-# and an Android APK, and they come out as a GitHub release together with latest.json. The updater built into the app
+# and an Android APK, and they come out as a GitHub release together with latest.json. The release is a draft until all
+# of it is there and the signatures are checked, so nobody is offered half of it. The updater built into the app
 # downloads the newer version from here (checking its signature).
 name: Release
 
@@ -60,11 +61,11 @@ jobs:
           tagName: v__VERSION__
           releaseName: Perecix Safe __VERSION__
           releaseBody: "Install: on Windows the *_x64-setup.exe, on macOS the *.dmg (Apple silicon and Intel), on Android the perecix-safe-*.apk (the george-safe-*.apk is the same, for updating old versions: the app used to be called George Safe). An installed app offers the update by itself. The app is available in English and Hungarian.\n\nTelepítés: Windowson a *_x64-setup.exe, macOS-en a *.dmg (Apple Siliconra és Intelre is), Androidon a perecix-safe-*.apk (a george-safe-*.apk ugyanaz, a régi változatok frissítéséhez: a program korábbi neve George Safe volt). A már telepített program magától felajánlja a frissítést."
-          releaseDraft: false
+          releaseDraft: true
           prerelease: false
           args: ${{ matrix.platform == 'macos-15-intel' && '--target universal-apple-darwin --bundles app,dmg' || '--bundles nsis' }}
 
-  # Android: the APK goes to the finished release (the Windows job creates the release).
+  # Android: the APK goes to the draft release (the desktop jobs create it).
   android:
     needs: release
     if: ${{ !cancelled() && inputs.platform != 'macos-15-intel' }}
@@ -87,3 +88,21 @@ jobs:
         run: |
           version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
           gh release upload "v$version" out/*.apk --clobber --repo "$GITHUB_REPOSITORY"
+
+  publish:
+    needs: [release, android-upload]
+    # Started by hand for one system only, the draft stays: it is published once the other files are there too.
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.android-upload.result == 'success' && (inputs.platform || 'all') == 'all' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check, then publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          gh release download "v$version" -D new
+          gh release download -p 'perecix-safe-*.apk' -D last
+          python3 .github/scripts/check-release.py new "$version" last/perecix-safe-*.apk
+          gh release edit "v$version" --draft=false --latest
