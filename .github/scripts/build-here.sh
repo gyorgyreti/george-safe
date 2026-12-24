@@ -127,7 +127,7 @@ phone() {
     sleep 4
     calm=$("$adb" -s emulator-5600 shell cat /proc/pressure/cpu | sed -n 's/^some .*avg60=\([0-9]*\).*/\1/p')
     echo "busy: $calm %"
-    [ "${calm:-100}" -ge 5 ] || break
+    [ "${calm:-100}" -ge 10 ] || break
   done
   "$adb" -s emulator-5600 emu avd snapshot save ready
   "$adb" -s emulator-5600 emu kill; wait $emu || true
