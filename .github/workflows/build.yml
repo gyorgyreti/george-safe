@@ -482,6 +482,17 @@ jobs:
         if: always()
         with: { name: "screenshots-android-${{ matrix.part }}", path: screenshots }
 
+  # Everything has passed but the Mac, which may have to wait long for a machine: a release can come out without it, and gets
+  # the Mac's files later.
+  tested-without-mac:
+    needs: [plan, tests, windows, android, android-trial]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "${{ needs.plan.outputs.depth }}" > depth
+      - uses: actions/upload-artifact@v5
+        with: { name: "tested-${{ needs.plan.outputs.key }}-without-mac", path: depth, overwrite: true }
+
   # Everything has passed: from now on this content can be released.
   tested:
     needs: [plan, tests, windows, macos, android, android-trial]

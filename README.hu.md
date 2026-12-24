@@ -192,7 +192,9 @@ Linuxon a Tauri-függőségek kellenek hozzá (webkit2gtk-4.1, libsoup-3, ayatan
 2. A **Build** munkafolyamat minden rendszer telepítőjét egyszerre építi meg és próbálja ki. Ha zöld, olvaszd be.
 3. Told fel a `v<verzió>` címkét a `main` ágon. A **Release** munkafolyamat pontosan a kipróbált fájlokat adja ki: aláírja a
    frissítőcsomagokat, ellenőriz minden aláírást, és megnézi, hogy a telepített programok megkapják-e a frissítést. Semmi
-   nem épül újra, kivéve, ha közben más is került a `main` ágra.
+   nem épül újra, kivéve, ha közben más is került a `main` ágra. Ha már csak a Mac hiányzik, mert sokáig vár szabad gépre,
+   öt perc múlva a többi kijön, és a Mac fájljai később kerülnek ugyanabba a kiadásba; addig a Maceken nem jelenik meg a
+   frissítés.
 
 Titkos beállítások: `GOOGLE_CLIENT_JSON`, `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`,
 `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`. A kiadás megáll, ha az APK aláíró kulcsa nem a már kiadotté: a telefonok

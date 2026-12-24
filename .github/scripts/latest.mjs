@@ -4,9 +4,11 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 
 const [folder, version, repo, notes] = process.argv.slice(2);
-const windows = `Perecix.Safe_${version}_x64-setup.exe`, mac = 'Perecix.Safe_universal.app.tar.gz';
-const wanted = [windows, `${windows}.sig`, mac, `${mac}.sig`, `Perecix.Safe_${version}_universal.dmg`, `perecix-safe-${version}.apk`, `george-safe-${version}.apk`].sort();
+const windows = `Perecix.Safe_${version}_x64-setup.exe`, mac = 'Perecix.Safe_universal.app.tar.gz', dmg = `Perecix.Safe_${version}_universal.dmg`;
 const there = readdirSync(folder).filter((f) => f !== 'latest.json').sort();
+// The Mac's files may come later, but then none of them may be there yet.
+const macs = there.some((f) => [mac, `${mac}.sig`, dmg].includes(f)) ? [mac, `${mac}.sig`, dmg] : [];
+const wanted = [windows, `${windows}.sig`, `perecix-safe-${version}.apk`, `george-safe-${version}.apk`, ...macs].sort();
 if (wanted.join() !== there.join()) throw new Error(`files: ${there.join(', ')}\nwanted: ${wanted.join(', ')}`);
 
 const { pubkey } = JSON.parse(readFileSync(new URL('../../app/src-tauri/tauri.conf.json', import.meta.url), 'utf8')).plugins.updater;
@@ -25,7 +27,7 @@ function signed(name) {
   return { signature, url: `${repo}/releases/download/v${version}/${name}` };
 }
 
-const w = signed(windows), m = signed(mac);
-const platforms = { 'windows-x86_64': w, 'windows-x86_64-nsis': w, 'darwin-aarch64': m, 'darwin-x86_64': m, 'darwin-aarch64-app': m, 'darwin-x86_64-app': m };
+const w = signed(windows), platforms = { 'windows-x86_64': w, 'windows-x86_64-nsis': w };
+if (macs.length) for (const kind of ['aarch64', 'x86_64']) platforms[`darwin-${kind}`] = platforms[`darwin-${kind}-app`] = signed(mac);
 writeFileSync(`${folder}/latest.json`, JSON.stringify({ version, notes: readFileSync(notes, 'utf8').trim(), pub_date: new Date().toISOString(), platforms }, null, 2));
 console.log(`latest.json: ${version}, ${Object.keys(platforms).join(', ')}`);
