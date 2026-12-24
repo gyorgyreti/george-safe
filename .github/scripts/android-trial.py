@@ -473,7 +473,10 @@ def padlock_stays():
     sh("input keyevent APP_SWITCH")
     time.sleep(3)
     shot("recent-apps")
-    sh("input swipe 540 1200 540 100 150")
+    for _ in range(3):  # the first touch may only close a tip of the phone
+        if f"{PKG}/.MainActivity" in sh("dumpsys activity activities"):
+            sh("input swipe 540 1200 540 100 150")
+            time.sleep(3)
     wait("Safe is swiped away", lambda: f"{PKG}/.MainActivity" not in sh("dumpsys activity activities"), 15)
     another_app()
     open_panel()
