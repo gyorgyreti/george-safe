@@ -87,7 +87,6 @@ mac() {
 }
 # The keychain's test would ask on the screen here: it is only compiled, and runs on GitHub's Mac.
 mac_tests() {
-  renice 19 "$(exec sh -c 'echo $PPID')"  # the emulators go first: on a busy computer the app may not answer in time
   cd "$W/mac"
   cargo test -p vault-core
   cargo test -p george-safe --lib --no-run --target x86_64-apple-darwin --message-format=json > "$W/tests.json"
@@ -123,14 +122,15 @@ mkdir -p "$W/out"; find "$W/out" "$W/trial" "$W/mac/target/universal-apple-darwi
 step mac mac
 step android android
 wait "${pids[1]}" || exit 1
-parts=$(cd "$W/android" && python3 .github/scripts/scope.py $depth 2> /dev/null | sed -n 's/^android=//p')
-port=5600
-for part in $(jq -r '.[]' <<< "$parts"); do step "trial-$part" trial "$part" $port; port=$((port + 2)); done
 wait "${pids[0]}" || exit 1
 step mac-tests mac_tests
 wait "${pids[${#pids[@]}-1]}" || exit 1
 cp "$W"/mac/target/universal-apple-darwin/release/bundle/dmg/*.dmg "$W"/mac/target/*.app.tar.gz "$W/out/"
 [ -z "$hand" ] || step upload upload  # it goes while the trials run
+# The emulators get the computer for themselves: next to a compiler they lose touches, and the trials fail for nothing.
+parts=$(cd "$W/android" && python3 .github/scripts/scope.py $depth 2> /dev/null | sed -n 's/^android=//p')
+port=5600
+for part in $(jq -r '.[]' <<< "$parts"); do step "trial-$part" trial "$part" $port; port=$((port + 2)); done
 all_well
 
 jq -n --arg commit "$commit" --argjson android "$parts" '{commit: $commit, android: $android}' > "$W/out/ready.json"

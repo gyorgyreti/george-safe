@@ -112,6 +112,16 @@ def find(text, seconds=20):
     raise AssertionError(f"not visible: {text}; what is visible: {[s for s in seen if s]}")
 
 
+def tap_first(text, then):
+    """The first touch on a window that has just opened can get lost on a busy phone: then once more."""
+    tap(text)
+    end = time.time() + 6
+    while not visible(then):
+        if time.time() > end:
+            print("tapped again:", text, flush=True)
+            return tap(text)
+
+
 def tap(text, seconds=20, hold=0, later=0):
     """Later: the phone's own windows show their buttons some time before they take a touch."""
     x, y = 0, 0
@@ -231,7 +241,7 @@ def start():
 
 def back_button():
     """The first Back after an unlock is the one that once showed an empty page and closed the app."""
-    tap("^Create a new vault")
+    tap_first("^Create a new vault", "^Create vault$")
     press_back("from the new vault to the choice", "^Existing vault from my", "^Create vault$")
     tap("^Create a new vault")
     tap("^Master password$")
@@ -421,7 +431,7 @@ def no_crash():
 
 
 def new_vault():
-    tap("^Create a new vault")
+    tap_first("^Create a new vault", "^Master password$")
     tap("^Master password$")
     sh("input text 'trial-password'")
     tap("^Master password again$")
@@ -670,7 +680,7 @@ def main():
     shot("first-start")
     if PART == "sign-in":
         if os.environ.get("GOOGLE_CLIENT") == "true":
-            tap("Existing vault from my Google account")
+            tap_first("Existing vault from my Google account", "^Sign in with Google$")
             sign_in("^Sign in with Google$")
             press_back("from the sign-in to the choice", "^Create a new vault", "^Sign in with Google$")
     elif PART == "app":
