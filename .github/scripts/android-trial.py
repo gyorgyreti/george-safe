@@ -285,9 +285,9 @@ def padlock_there(seconds=15):
     """Its place, once it is visible: after the panel has closed it needs a moment."""
     end = time.time() + seconds
     while time.time() < end:
-        r = padlock()
-        if r:
-            return r
+        if padlock():
+            time.sleep(1)  # it is there, but may not take a touch yet
+            return padlock()
         time.sleep(0.5)
     shot("no-padlock")
     raise AssertionError("the padlock is not there")
@@ -487,10 +487,12 @@ def padlock_stays():
     sh("input keyevent APP_SWITCH")
     time.sleep(3)
     shot("recent-apps")
-    for ms in (300, 600, 1000):  # the first touch may only close a tip of the phone
-        if f"{PKG}/.MainActivity" in sh("dumpsys activity activities"):
-            sh(f"input swipe 540 1500 540 60 {ms}")
-            time.sleep(3)
+    sh("input swipe 540 1200 540 100 150")
+    time.sleep(3)
+    task = re.search(rf"{re.escape(PKG)}/\.MainActivity t(\d+)", sh("dumpsys activity activities"))
+    if task:  # the emulator does not always take the swipe; the recent apps make this same call
+        print("the swipe was not taken, the task is removed by its number", flush=True)
+        sh(f"am stack remove {task.group(1)}")
     wait("Safe is swiped away", lambda: f"{PKG}/.MainActivity" not in sh("dumpsys activity activities"), 15)
     another_app()
     open_panel()
