@@ -404,6 +404,17 @@ def allow_padlock():
     find("^Edit$")
 
 
+def switched(name):
+    """Whether the only checkbox on the page is filled: its state is not among what the webview tells about it."""
+    box = next(n for n in nodes() if n.get("class") == "android.widget.CheckBox")
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", box.get("bounds")))
+    shot(name)
+    raw = adb("exec-out", "screencap", binary=True)
+    width = int.from_bytes(raw[:4], "little")
+    at = len(raw) - width * int.from_bytes(raw[4:8], "little") * 4 + (((y1 + y2) // 2) * width + x1 + (x2 - x1) // 5) * 4
+    return raw[at] < 128
+
+
 def floating_panel():
     another_app()
     shot("padlock")
@@ -465,14 +476,13 @@ def floating_panel():
     tap("^Menu$", 60)
     tap("^Settings$")
     find("^Floating padlock over other apps$")
-    switch = lambda: [n.get("checked") for n in nodes() if n.get("checkable") == "true"][:1]
-    wait("the switch in the settings is on", lambda: switch() == ["true"])
+    wait("the switch in the settings is on", lambda: switched("settings-on"))
     another_app()
     x, y = middle(padlock_there())
     sh(f"input swipe {x} {y} {x} {y} 1500")
     wait("a long press turns it off", lambda: not padlock())
     start()
-    wait("the switch in the settings is off", lambda: switch() == ["false"])
+    wait("the switch in the settings is off", lambda: not switched("settings-off"))
     sh("input keyevent HOME")
     time.sleep(3)
     assert not padlock() and "BubbleService" not in sh(f"dumpsys activity services {PKG}"), "it came back although it was turned off"
