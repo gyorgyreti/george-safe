@@ -14,8 +14,13 @@
 
   const reorderable = $derived(view === 'tab' && sort === 'manual' && !query);
   const title = $derived(
-    view === 'keys' ? tr('Kulcsok', 'Keys') : view === 'favorites' ? tr('Kedvencek', 'Favorites') : view === 'tab' ? tr('A fülön', 'On the tab') : view.startsWith('tag:') ? `#${view.slice(4)}` : tr('Minden elem', 'All items'),
+    view === 'keys' ? tr('Kulcsok', 'Keys') : view === 'favorites' ? tr('Kedvencek', 'Favorites') : view === 'tab' ? tr('A fülön', 'On the tab') : view.startsWith('tag:') ? `#${view.slice(4)}` : tr('Jelszavak', 'Passwords'),
   );
+
+  // Searching from the passwords (the start page) goes through the whole vault, the keys too.
+  const searchLabel = $derived(view === 'passwords' ? tr('Keresés a széfben', 'Search the vault') : tr(`Keresés: ${title.toLowerCase()}`, `Search: ${title.toLowerCase()}`));
+  // Where both kinds are listed, the keys come last, under a heading of their own.
+  const firstKey = $derived(view === 'keys' ? -1 : items.findIndex((i) => i.kind === 'keys'));
 
   async function load() {
     try {
@@ -49,7 +54,7 @@
   <div class="top">
     <label class="search">
       <Icon name="search" size={15} />
-      <input bind:value={query} placeholder={tr(`Keresés: ${title.toLowerCase()}`, `Search: ${title.toLowerCase()}`)} aria-label={tr('Keresés', 'Search')} spellcheck="false" />
+      <input bind:value={query} placeholder={searchLabel} aria-label={tr('Keresés', 'Search')} spellcheck="false" />
     </label>
     <button class="add" aria-label={tr('Új bejegyzés', 'New entry')} title={tr('Új bejegyzés', 'New entry')} onclick={onNew}><Icon name="plus" size={18} stroke={2.4} /></button>
   </div>
@@ -58,7 +63,8 @@
   {/if}
   {#if error}<div class="error pad">{error}</div>{/if}
   <div class="items" role="listbox" aria-label={title}>
-    {#each items as it (it.id)}
+    {#each items as it, i (it.id)}
+      {#if i === firstKey}<div class="kind" role="presentation">{tr('Kulcsok', 'Keys')}</div>{/if}
       <div
         class="item"
         class:active={it.id === selected}
@@ -85,11 +91,10 @@
           <div class="t">{it.title}{#if it.favorite}<span class="star"><Icon name="star" size={12} fill /></span>{/if}</div>
           <div class="u">{it.kind === 'keys' ? it.key_names.join(', ') || tr('Kulcsok', 'Keys') : it.username || it.url || ' '}</div>
         </div>
-        {#if it.kind === 'keys' && view !== 'keys'}<span class="tabmark" title={tr('Kulcsok', 'Keys')}><Icon name="key" size={14} /></span>{/if}
         {#if it.on_tab && view !== 'tab'}<span class="tabmark" title={tr('A fülön látszik', 'Shown on the tab')}><Icon name="tab" size={14} /></span>{/if}
       </div>
     {:else}
-      <div class="empty">{query ? tr('Nincs találat.', 'No results.') : view === 'tab' ? tr('Még nincs bejegyzés a fülön.', 'No entries on the tab yet.') : view === 'keys' ? tr('Még nincs kulcs a széfben.', 'No keys in the vault yet.') : tr('Még nincs bejegyzés.', 'No entries yet.')}</div>
+      <div class="empty">{query ? tr('Nincs találat.', 'No results.') : view === 'tab' ? tr('Még nincs bejegyzés a fülön.', 'No entries on the tab yet.') : view === 'keys' ? tr('Még nincs kulcs a széfben.', 'No keys in the vault yet.') : view === 'passwords' ? tr('Még nincs jelszó a széfben.', 'No passwords in the vault yet.') : tr('Még nincs bejegyzés.', 'No entries yet.')}</div>
     {/each}
   </div>
 </section>
@@ -163,6 +168,12 @@
   .items {
     overflow-y: auto;
     flex: 1;
+  }
+  .kind {
+    padding: 14px 16px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
   }
   .item {
     display: flex;

@@ -117,10 +117,12 @@ updated, the extension is updated too.
   matches the page, and the app checks the match too.
 
 **Keys:** for a new entry the *Keys* type can be chosen next to *Password*, for signing keys, tokens and other secrets.
+They have a list of their own; they are not shown among the *Passwords*, but the search there finds them too. The
+favorites and the tags show both types, with the keys at the end under their own heading.
 
 - Key-value pairs; a value can have several lines (64 KB at most), or be a file (256 KB at most, e.g. an Android
   keystore). 3 MB together at most, because the vault is uploaded as a whole at every change.
-- Copying puts the text of a text file, or the base64 form of a binary file, on the clipboard; the button for saving to a
+- The name and the value of a key can be copied separately. Copying the value puts the text of a text file, or the base64 form of a binary file, on the clipboard; the button for saving to a
   file writes out the original bytes, unencrypted.
 - Replaced and deleted values stay among the *Previous values* (20 at most for each entry).
 - They do not go on the tab, into the browser extension or into the CSV export.

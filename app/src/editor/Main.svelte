@@ -45,7 +45,7 @@
     const f = () => {
       if (drawer) drawer = false;
       else if (editing || selected) back();
-      else if (route && route !== 'all') go('all');
+      else if (route && route !== 'passwords') go('passwords');
       else {
         history.back();
         return;
@@ -71,14 +71,13 @@
       drawer = false;
     } else if (route.startsWith('new:')) {
       newUrl = route.slice(4);
-      route = 'all';
+      route = 'passwords';
       selected = null;
       editing = 'new';
     } else if (route.startsWith('entry:')) {
       const id = route.slice(6);
-      route = 'all';
-      selected = id;
-      editing = null;
+      route = 'passwords';
+      showEntry(id);
     }
   });
   let rekeyPw = $state('');
@@ -99,8 +98,8 @@
     }
   }
 
-  const view = $derived(isListRoute(route) ? route || 'all' : '');
-  const isList = $derived(!route || route === 'all' || route === 'keys' || route === 'favorites' || route === 'tab' || route.startsWith('tag:'));
+  const view = $derived(isListRoute(route) ? route || 'passwords' : '');
+  const isList = $derived(!route || route === 'passwords' || route === 'keys' || route === 'favorites' || route === 'tab' || route.startsWith('tag:'));
 
   async function refreshCounts() {
     try {
@@ -117,13 +116,21 @@
     if (!isListRoute(r)) selected = null;
   }
   function isListRoute(r: string) {
-    return !r || r === 'all' || r === 'keys' || r === 'favorites' || r === 'tab' || r.startsWith('tag:');
+    return !r || r === 'passwords' || r === 'keys' || r === 'favorites' || r === 'tab' || r.startsWith('tag:');
   }
 
   function openEntry(id: string) {
-    route = route && isListRoute(route) ? route : 'all';
+    route = route && isListRoute(route) ? route : 'passwords';
     selected = id;
     editing = null;
+  }
+
+  // An entry not picked from the list on screen (just saved, or from elsewhere): the list goes to its kind.
+  async function showEntry(id: string) {
+    openEntry(id);
+    const kind = (await api.get(id).catch(() => null))?.kind;
+    if (kind === undefined || selected !== id || (view !== 'passwords' && view !== 'keys')) return;
+    route = kind === 'keys' ? 'keys' : 'passwords';
   }
 
   onMount(() => {
@@ -154,7 +161,7 @@
                 ? tr('A fülön', 'On the tab')
                 : view.startsWith('tag:')
                   ? `#${view.slice(4)}`
-                  : 'Perecix Safe',
+                  : tr('Jelszavak', 'Passwords'),
   );
 
   const syncText = $derived(
@@ -186,7 +193,7 @@
   {/if}
   <nav aria-label={tr('Nézetek', 'Views')} class:open={drawer}>
     <div class="brand"><Logo /></div>
-    <button class="nav" class:active={view === 'all'} onclick={() => go('all')}><Icon name="grid" />{tr('Minden elem', 'All items')}<span>{counts?.all ?? ''}</span></button>
+    <button class="nav" class:active={view === 'passwords'} onclick={() => go('passwords')}><Icon name="grid" />{tr('Jelszavak', 'Passwords')}<span>{counts?.passwords ?? ''}</span></button>
     <button class="nav" class:active={view === 'keys'} onclick={() => go('keys')}><Icon name="key" />{tr('Kulcsok', 'Keys')}<span>{counts?.keys ?? ''}</span></button>
     <button class="nav" class:active={view === 'favorites'} onclick={() => go('favorites')}><Icon name="star" />{tr('Kedvencek', 'Favorites')}<span>{counts?.favorites ?? ''}</span></button>
     <button class="nav" class:active={view === 'tab'} onclick={() => go('tab')}><Icon name="tab" />{tr('A fülön', 'On the tab')}<span>{counts?.tab ?? ''}</span></button>
@@ -227,7 +234,7 @@
             id={editing === 'new' ? null : editing}
             url={editing === 'new' ? newUrl : ''}
             newKind={view === 'keys' ? 'keys' : ''}
-            onSaved={(id) => ((editing = null), (newUrl = ''), (selected = id))}
+            onSaved={(id) => ((newUrl = ''), showEntry(id))}
             onCancel={() => ((editing = null), (newUrl = ''))}
           />
         {/key}
@@ -243,7 +250,7 @@
       {/if}
     </main>
   {:else if route === 'audit'}
-    <main class="page"><Audit onOpen={openEntry} /></main>
+    <main class="page"><Audit onOpen={showEntry} /></main>
   {:else if route === 'generator'}
     <main class="page"><GeneratorPage /></main>
   {:else}
