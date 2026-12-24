@@ -78,6 +78,10 @@ def wait(what, condition, seconds=20):
         time.sleep(0.7)
     shot("error")
     adb("pull", "/sdcard/ui.xml", f"{SHOTS}/error.xml", check=False)
+    pid = sh(f"pidof {PKG}", check=False).strip()
+    if pid:  # where the app is, in case it hangs
+        with open(f"{SHOTS}/stacks.txt", "w") as f:
+            f.write(sh(f"debuggerd -j {pid}; debuggerd -b {pid}", check=False))
     raise AssertionError(what)
 
 
