@@ -500,10 +500,15 @@ def switched(name):
     box = next(n for n in nodes(1000) if n.get("class") == "android.widget.CheckBox")
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", box.get("bounds")))
     shot(name)
-    raw = adb("exec-out", "screencap", binary=True)
-    width = int.from_bytes(raw[:4], "little")
-    at = len(raw) - width * int.from_bytes(raw[4:8], "little") * 4 + (((y1 + y2) // 2) * width + x1 + (x2 - x1) // 5) * 4
-    assert at < len(raw), f"the box is at {box.get('bounds')}, the picture is {width} wide and has {len(raw)} bytes"
+    for _ in range(5):  # a busy phone now and then sends only a part of the picture
+        raw = adb("exec-out", "screencap", binary=True)
+        width = int.from_bytes(raw[:4], "little")
+        size = width * int.from_bytes(raw[4:8], "little") * 4
+        if len(raw) > size > 0:
+            break
+        print(f"only {len(raw)} bytes of the picture came", flush=True)
+    at = len(raw) - size + (((y1 + y2) // 2) * width + x1 + (x2 - x1) // 5) * 4
+    assert 0 <= at < len(raw), f"the box is at {box.get('bounds')}, the picture is {width} wide and has {len(raw)} bytes"
     return raw[at] < 128
 
 
