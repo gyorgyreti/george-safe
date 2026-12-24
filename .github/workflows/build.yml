@@ -289,8 +289,8 @@ jobs:
         run: |
           jq -e '.installed.client_id // .web.client_id' <<< "$GOOGLE_CLIENT_JSON" > /dev/null || { echo "::error title=Google client::the GOOGLE_CLIENT_JSON secret is missing or not an OAuth client file"; exit 1; }
           (cd app && npm ci && TAURI_ENV_TARGET_TRIPLE=universal-apple-darwin npm run bridge:release && npm run build)
-          # "tauri build" makes the two kinds one after the other. Side by side they take little longer than one: optimising
-          # the whole program at the end of each uses a single processor core.
+          # "tauri build" makes the two kinds one after the other. Side by side they take little longer than one: the last step
+          # of each uses a single processor core.
           export MACOSX_DEPLOYMENT_TARGET=$(jq -r .bundle.macOS.minimumSystemVersion app/src-tauri/tauri.conf.json)
           cargo build --release -p george-safe --bins --features tauri/custom-protocol --target aarch64-apple-darwin --target x86_64-apple-darwin
           both=target/universal-apple-darwin/release; mkdir -p $both
