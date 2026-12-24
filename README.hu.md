@@ -51,7 +51,8 @@ A frissítés aláírt: a program csak a saját aláírókulccsal készült fris
    megadása után a lakat akkor látszik, amikor a Perecix Safe a háttérben van. Koppintásra a fülre tett
    bejegyzések jönnek elő; a jelszó másolása után visszakerülsz az előző alkalmazásba. Húzással
    áthelyezhető, hosszan nyomva kikapcsol.
-5. **Ujjlenyomatos feloldás:** Beállítások › Biztonság › Gyors feloldás.
+5. **Ujjlenyomatos feloldás:** a mesterjelszó beírása után az app magától felajánlja; később Beállítások › Biztonság ›
+   Gyors feloldás.
 6. Új verziónál az app jelez; a „Letöltés” után az új APK a régire települ, az adatok megmaradnak.
 
 ## Nyelv

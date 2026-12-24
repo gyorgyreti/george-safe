@@ -7,7 +7,7 @@
   import Logo from '../lib/Logo.svelte';
 
   // offer: may the Hello / Touch ID / fingerprint prompt come up by itself when this screen appears?
-  let { status, offer, onDone }: { status: Status; offer: boolean; onDone: () => void } = $props();
+  let { status, offer, onDone, onPassword }: { status: Status; offer: boolean; onDone: () => void; onPassword: (password: string) => void } = $props();
 
   let pw = $state('');
   let error = $state('');
@@ -67,8 +67,8 @@
     error = '';
     try {
       await api.unlock(pw);
+      onPassword(pw);
       pw = '';
-      onDone();
     } catch (err) {
       error = errText(err);
       pw = '';
@@ -86,8 +86,8 @@
     busy = true;
     try {
       await api.unlockRecovery(rk, np1);
+      onPassword(np1);
       rk = np1 = np2 = '';
-      onDone();
     } catch (err) {
       error = errText(err);
     } finally {

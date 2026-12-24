@@ -4,9 +4,11 @@
   import Setup from '../editor/Setup.svelte';
   import Unlock from '../editor/Unlock.svelte';
   import Main from '../editor/Main.svelte';
+  import QuickOffer from '../editor/QuickOffer.svelte';
   import { isMobile } from '../lib/api';
   import { handleBack } from '../lib/back';
   import { bubble, startBubbleIfWanted } from '../lib/bubble';
+  import { quickToOffer } from '../lib/quick-offer';
 
   let { route = '' }: { route?: string } = $props();
 
@@ -20,10 +22,20 @@
   let shownAt = 0;
   let unlockView = $state<{ offerQuick: () => void }>();
 
+  // The master password is kept only while quick unlock is being offered with it.
+  let quickOffer = $state<{ password: string; method: string } | null>(null);
+
+  async function onPassword(password: string) {
+    await refresh();
+    const method = await quickToOffer();
+    if (method && status?.unlocked) quickOffer = { password, method };
+  }
+
   function onLocked(p: { auto: boolean } | null) {
     // Android stops the app in the background, so an automatic lock that is due comes only just after the app is opened again.
     offer = isMobile && !!p?.auto && document.visibilityState === 'visible' && Date.now() - shownAt < 3000;
     offerWhenOpened = !offer;
+    quickOffer = null;
     refresh();
   }
 
@@ -88,11 +100,12 @@
 {#if !status}
   <div class="loading">Perecix Safe</div>
 {:else if !status.exists}
-  <Setup {status} onDone={refresh} />
+  <Setup {status} onDone={refresh} {onPassword} />
 {:else if !status.unlocked}
-  <Unlock bind:this={unlockView} {status} {offer} onDone={refresh} />
+  <Unlock bind:this={unlockView} {status} {offer} onDone={refresh} {onPassword} />
 {:else}
   <Main {status} bind:route={nav} />
+  {#if quickOffer}<QuickOffer {...quickOffer} onClose={() => (quickOffer = null)} />{/if}
 {/if}
 
 <style>

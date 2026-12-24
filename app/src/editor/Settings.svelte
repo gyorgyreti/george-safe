@@ -2,6 +2,7 @@
   import { tr, locale } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { bubble } from '../lib/bubble';
+  import { declineQuickOffer } from '../lib/quick-offer';
   import { api, on, isMobile, errText, fmtAgo, applyTheme, type Status, type LocalSettings, type SharedSettings, type SyncStatus, type ImportFile, type ImportPlan, type QuickStatus, type BrowserInfo, type UrlMode } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   import Generator from './Generator.svelte';
@@ -243,6 +244,7 @@
 
   async function quickOff() {
     await api.quickDisable();
+    declineQuickOffer();
     await loadQuick();
   }
 
