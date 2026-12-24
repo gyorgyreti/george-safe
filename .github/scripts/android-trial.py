@@ -369,13 +369,6 @@ def allow_padlock():
 
     tap("^New entry$")
     time.sleep(1)
-    sh("input text 'Private'")
-    tap("^Keys$")
-    tap("^Save$")
-    find("^Edit$")
-    tap("^Back$")
-    tap("^New entry$")
-    time.sleep(1)
     sh("input text 'Bank'")
     for field, text in (("^Username$", "trial-user"), ("^Password$", "bank-password")):
         # The label comes first, then the field itself.
@@ -387,6 +380,13 @@ def allow_padlock():
     sh("input keyevent BACK")  # the keyboard
     time.sleep(1)
     shot("entry")
+    tap("^Save$")
+    find("^Edit$")
+    tap("^Back$")
+    tap("^New entry$")
+    time.sleep(1)
+    sh("input text 'Private'")
+    tap("^Keys$")
     tap("^Save$")
     find("^Edit$")
 
