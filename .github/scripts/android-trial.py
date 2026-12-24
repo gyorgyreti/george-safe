@@ -1,5 +1,7 @@
 """Tries the Android app on an emulator with real touches: its icon among the apps, the way back from the Google
-sign-in, the phone's Back button, unlocking with a fingerprint, and the floating padlock with its panel. Usage: android-trial.py <apk> <folder of the pictures>"""
+sign-in, the phone's Back button, unlocking with a fingerprint, and the floating padlock with its panel. The parts
+don't need each other, so each can have an emulator of its own. Usage: android-trial.py <apk> <folder of the pictures>
+<app | panel | restart>"""
 
 import os
 import re
@@ -11,7 +13,7 @@ import time
 import xml.etree.ElementTree as ET
 from urllib.parse import parse_qs, urlencode, urlparse
 
-APK, SHOTS = sys.argv[1], sys.argv[2]
+APK, SHOTS, PART = sys.argv[1:4]
 PKG = "hu.gyorgyreti.georgesafe"
 ADB = os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb")
 CHROME = "/data/data/com.android.chrome/app_chrome/Default"
@@ -226,7 +228,7 @@ def add_fingerprint():
     time.sleep(3)
     end = time.time() + 90
     while time.time() < end and "\"count\":1" not in sh("dumpsys fingerprint").replace(" ", ""):
-        for text in ("^More$", "(?i)^I agree$", "(?i)^Next$", "(?i)^Start$", "(?i)^Continue$"):
+        for text in ("(?i)^More$", "(?i)^I agree$", "(?i)^Next$", "(?i)^Start$", "(?i)^Continue$"):
             if visible(text):
                 tap(text, 3)
                 break
@@ -317,7 +319,28 @@ def no_crash():
     assert not crash, crash
 
 
-def floating_padlock():
+def new_vault():
+    tap("^Create a new vault")
+    tap("^Master password$")
+    sh("input text 'trial-password'")
+    tap("^Master password again$")
+    sh("input text 'trial-password'")
+    sh("input keyevent ENTER")
+    find("^Menu$", 60)
+
+
+def with_password():
+    if visible("^Unlock the vault$"):
+        tap("^Master password$")
+    find("^Unlock$")
+    time.sleep(2)
+    sh("input text 'trial-password'")
+    sh("input keyevent ENTER")
+    find("^Copy password: Bank$", 60)
+
+
+def allow_padlock():
+    """It is offered by itself, then an entry is put on the tab, and another one is not."""
     find("^The floating padlock brings up")
     shot("padlock-offer")
     tap("^Allow$")
@@ -327,6 +350,12 @@ def floating_padlock():
     wait("the padlock is allowed, the question is gone", lambda: in_front() and visible("^Menu$") and not visible("^The floating padlock brings up"))
     assert not padlock(), "the padlock is above Safe itself"
 
+    tap("^New entry$")
+    time.sleep(1)
+    sh("input text 'Private'")
+    sh("input keyevent ENTER")
+    find("^Edit$")
+    tap("^Back$")
     tap("^New entry$")
     time.sleep(1)
     sh("input text 'Bank'")
@@ -349,12 +378,14 @@ def floating_padlock():
     tap("^Save$")
     find("^Edit$")
 
+
+def floating_panel():
     another_app()
     shot("padlock")
     open_panel()
     find("^Copy password: Bank$")
     screen("panel")
-    assert not visible("Signing"), "an entry that is not on the tab is in the panel"
+    assert not visible("Private"), "an entry that is not on the tab is in the panel"
     assert "SECURE" in "".join(w for w in re.split(r"\n  Window #", sh("dumpsys window windows")) if "PanelActivity" in w.split("\n")[0]), "the panel can be seen in screenshots"
     tap("^Copy password: Bank$")
     closed()
@@ -377,12 +408,7 @@ def floating_padlock():
     tap("^Lock$")
     closed()
     open_panel()
-    tap("^Master password$")
-    time.sleep(2)
-    screen("panel-master-password")
-    sh("input text 'trial-password'")
-    sh("input keyevent ENTER")
-    find("^Copy password: Bank$", 60)
+    with_password()
     print("fine: the locked panel opens with the master password", flush=True)
     sh("input keyevent BACK")
     closed()
@@ -408,6 +434,27 @@ def floating_padlock():
     assert padlock() == left, f"turned back it is at {padlock()}"
     print("fine: dragging and turning", flush=True)
 
+    start()
+    tap("^Menu$", 60)
+    tap("^Settings$")
+    find("^Floating padlock over other apps$")
+    switch = lambda: [n.get("checked") for n in nodes() if n.get("class") == "android.widget.CheckBox"][:1]
+    wait("the switch in the settings is on", lambda: switch() == ["true"])
+    another_app()
+    x, y = middle(padlock())
+    sh(f"input swipe {x} {y} {x} {y} 1500")
+    wait("a long press turns it off", lambda: not padlock())
+    start()
+    wait("the switch in the settings is off", lambda: switch() == ["false"])
+    sh("input keyevent HOME")
+    time.sleep(3)
+    assert not padlock() and "BubbleService" not in sh(f"dumpsys activity services {PKG}"), "it came back although it was turned off"
+    start()
+    assert not visible("^The floating padlock brings up"), "it is offered again although it was turned off"
+
+
+def padlock_stays():
+    """The padlock and its panel outlive the app's screen, the app itself and the phone's restart."""
     # Safe is swiped away from the recent apps, then opened again.
     start()
     sh("input keyevent APP_SWITCH")
@@ -432,7 +479,7 @@ def floating_padlock():
     sh(f"kill -9 {pid}")
     wait("the padlock came back after the app was stopped", lambda: sh(f"pidof {PKG}", check=False).strip() not in ("", pid) and padlock(), 90)
     open_panel()
-    with_finger()
+    with_password()
     tap("^Copy password: Bank$")
     closed()
     start()
@@ -453,28 +500,10 @@ def floating_padlock():
     wait("the padlock is there after a restart", padlock, 120)
     another_app()
     open_panel()
-    with_finger()
+    with_password()
     screen("panel-after-restart")
     sh("input keyevent BACK")
     closed()
-
-    start()
-    tap("^Menu$", 60)
-    tap("^Settings$")
-    find("^Floating padlock over other apps$")
-    switch = lambda: [n.get("checked") for n in nodes() if n.get("class") == "android.widget.CheckBox"][:1]
-    wait("the switch in the settings is on", lambda: switch() == ["true"])
-    another_app()
-    x, y = middle(padlock())
-    sh(f"input swipe {x} {y} {x} {y} 1500")
-    wait("a long press turns it off", lambda: not padlock())
-    start()
-    wait("the switch in the settings is off", lambda: switch() == ["false"])
-    sh("input keyevent HOME")
-    time.sleep(3)
-    assert not padlock() and "BubbleService" not in sh(f"dumpsys activity services {PKG}"), "it came back although it was turned off"
-    start()
-    assert not visible("^The floating padlock brings up"), "it is offered again although it was turned off"
 
 
 def press_back_twice():
@@ -503,13 +532,23 @@ def main():
     start()
     find("Existing vault from my Google account", 60)
     shot("first-start")
-    if os.environ.get("GOOGLE_CLIENT") == "true":
-        tap("Existing vault from my Google account")
-        sign_in("^Sign in with Google$")
-        press_back("from the sign-in to the choice", "^Create a new vault", "^Sign in with Google$")
-    back_button()
-    quick_unlock()
-    floating_padlock()
+    if PART == "app":
+        if os.environ.get("GOOGLE_CLIENT") == "true":
+            tap("Existing vault from my Google account")
+            sign_in("^Sign in with Google$")
+            press_back("from the sign-in to the choice", "^Create a new vault", "^Sign in with Google$")
+        back_button()
+        quick_unlock()
+    elif PART == "panel":
+        new_vault()
+        quick_unlock()
+        allow_padlock()
+        floating_panel()
+    else:
+        sh("locksettings set-pin 1111")
+        new_vault()
+        allow_padlock()
+        padlock_stays()
 
     no_crash()
     print("all is well")

@@ -334,6 +334,11 @@ class PanelActivity : Activity() {
         message.visibility = if (error.isEmpty()) View.GONE else View.VISIBLE
         card.addView(message, block())
 
+        fun type() {
+            field.requestFocus()
+            onceInFront { field.postDelayed({ (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0) }, 100) }
+        }
+
         lateinit var unlock: Button
         fun send() {
             val password = field.text.toString()
@@ -351,14 +356,10 @@ class PanelActivity : Activity() {
             again.gravity = Gravity.CENTER
             again.minimumHeight = dp(44)
             again.background = ripple(null, 10)
-            again.setOnClickListener { askFinger(quick, message) }
+            again.setOnClickListener { askFinger(quick, message, ::type) }
             card.addView(again, block())
         }
-        if (first && canUseFinger && Build.VERSION.SDK_INT >= 28) onceInFront { askFinger(quick, message) }
-        else {
-            field.requestFocus()
-            onceInFront { field.post { (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0) } }
-        }
+        if (first && canUseFinger && Build.VERSION.SDK_INT >= 28) onceInFront { askFinger(quick, message, ::type) } else type()
     }
 
     private fun onceInFront(what: () -> Unit) {
@@ -367,7 +368,7 @@ class PanelActivity : Activity() {
 
     /** `quick` is the vault key encrypted as "data;iv"; the phone's key opens it only after the fingerprint. */
     @RequiresApi(28)
-    private fun askFinger(quick: String, message: TextView) {
+    private fun askFinger(quick: String, message: TextView, usePassword: () -> Unit) {
         fun say(text: String) {
             message.text = text
             message.visibility = View.VISIBLE
@@ -382,6 +383,7 @@ class PanelActivity : Activity() {
                 if (e is KeyPermanentlyInvalidatedException) tr("Megváltoztak az ujjlenyomatok: kapcsold be újra a gyors feloldást.", "The fingerprints have changed. Turn quick unlock on again.")
                 else tr("Az ujjlenyomat most nem használható, add meg a mesterjelszót.", "The fingerprint can't be used now. Enter the master password."),
             )
+            usePassword()
             return
         }
         prompt?.cancel()
@@ -390,7 +392,7 @@ class PanelActivity : Activity() {
         BiometricPrompt.Builder(this)
             .setTitle("Perecix Safe")
             .setSubtitle(tr("A széf feloldása", "Unlock the vault"))
-            .setNegativeButton(tr("Mesterjelszó", "Master password"), mainExecutor) { _, _ -> }
+            .setNegativeButton(tr("Mesterjelszó", "Master password"), mainExecutor) { _, _ -> usePassword() }
             .build()
             .authenticate(BiometricPrompt.CryptoObject(cipher), cancel, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
