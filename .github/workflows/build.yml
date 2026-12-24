@@ -288,7 +288,17 @@ jobs:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
         run: |
           jq -e '.installed.client_id // .web.client_id' <<< "$GOOGLE_CLIENT_JSON" > /dev/null || { echo "::error title=Google client::the GOOGLE_CLIENT_JSON secret is missing or not an OAuth client file"; exit 1; }
-          cd app && npm ci && npx tauri build --target universal-apple-darwin --no-bundle
+          (cd app && npm ci && TAURI_ENV_TARGET_TRIPLE=universal-apple-darwin npm run bridge:release && npm run build)
+          # "tauri build" makes the two kinds one after the other. Side by side they take little longer than one: optimising
+          # the whole program at the end of each uses a single processor core.
+          export MACOSX_DEPLOYMENT_TARGET=$(jq -r .bundle.macOS.minimumSystemVersion app/src-tauri/tauri.conf.json)
+          cargo build --release -p george-safe --bins --features tauri/custom-protocol --target aarch64-apple-darwin --target x86_64-apple-darwin
+          both=target/universal-apple-darwin/release; mkdir -p $both
+          lipo -create -output $both/george-safe target/{aarch64,x86_64}-apple-darwin/release/george-safe
+          for kind in arm64 x86_64; do
+            [ "$(otool -arch $kind -l $both/george-safe | awk '$1 == "minos" || ($1 == "version" && v) {print $2; exit} /LC_VERSION_MIN_MACOSX/ {v=1}')" = "$MACOSX_DEPLOYMENT_TARGET" ] || { echo "::error title=macOS::the $kind part does not start on macOS $MACOSX_DEPLOYMENT_TARGET"; exit 1; }
+          done
+          cd app
           # now and then macOS does not let go of the disk image ("Resource busy"): only the packing is tried again
           for i in 1 2 3; do
             npx tauri bundle --target universal-apple-darwin --bundles app,dmg && exit 0
