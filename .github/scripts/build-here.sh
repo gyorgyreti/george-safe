@@ -137,8 +137,14 @@ trial() {
   local part=$1 port=$2 emu
   emulator "$port" -read-only -snapshot ready -no-snapshot-save > "$W/emulator-$part.log" 2>&1 & emu=$!
   booted "$port" $emu || { tail -20 "$W/emulator-$part.log"; return 1; }
-  # What the saved phone knows of its network is not true any more, so it connects again.
-  "$adb" -s "emulator-$port" shell "cmd connectivity airplane-mode enable; sleep 1; cmd connectivity airplane-mode disable"
+  # What the saved phone knows of its network is not true any more, so it connects again. Now and then neither of its
+  # networks comes up (the radio needs a moment between off and on); then once more.
+  local try
+  for try in 1 2 3 4; do
+    "$adb" -s "emulator-$port" shell "cmd connectivity airplane-mode enable; sleep 2; cmd connectivity airplane-mode disable
+      for i in 1 2 3 4 5 6 7 8 9 10 11 12; do ping -c 1 -W 1 accounts.google.com 2>&1 | grep -q '^PING ' && exit 0; sleep 1; done; exit 1" && break
+    echo "The phone is not online yet ($try)."
+  done
   ANDROID_SERIAL=emulator-$port GOOGLE_CLIENT=true python3 "$W/android/.github/scripts/android-trial.py" "$W/trial/perecix-safe-$version.apk" "$W/screenshots/$part" "$part"
   "$adb" -s "emulator-$port" emu kill
 }
