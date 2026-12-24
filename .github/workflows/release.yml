@@ -65,15 +65,14 @@ jobs:
           prerelease: false
           args: ${{ matrix.platform == 'macos-15-intel' && '--target universal-apple-darwin --bundles app,dmg' || '--bundles nsis' }}
 
-  # Android: the APK goes to the draft release (the desktop jobs create it).
+  # Android is built beside the desktops, then its APK goes to the draft release (the desktop jobs create it).
   android:
-    needs: release
-    if: ${{ !cancelled() && inputs.platform != 'macos-15-intel' }}
+    if: ${{ inputs.platform != 'macos-15-intel' }}
     uses: ./.github/workflows/android.yml
     secrets: inherit
 
   android-upload:
-    needs: android
+    needs: [release, android]
     if: ${{ !cancelled() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
