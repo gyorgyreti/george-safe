@@ -2,6 +2,7 @@
 //! (`drive.appdata`). Sign-in: OAuth desktop client, PKCE, callback to 127.0.0.1.
 //! Google sees only encrypted data; the merge happens on the computer, after decryption.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -185,7 +186,65 @@ fn email_from_id_token(t: &str) -> Option<String> {
     v.get("email")?.as_str().map(String::from)
 }
 
+/// The code is good for one try, so only a request that never got out is sent again: right after the browser, Android
+/// may still keep the app off the network for a moment.
+async fn send_code(form: &[(&str, &str)]) -> Result<reqwest::Response, reqwest::Error> {
+    let until = Instant::now() + Duration::from_secs(if cfg!(mobile) { 60 } else { 0 });
+    loop {
+        match http().post(TOKEN_URL).form(form).send().await {
+            Err(e) if e.is_connect() && Instant::now() < until => tokio::time::sleep(Duration::from_secs(1)).await,
+            r => return r,
+        }
+    }
+}
+
+/// An Android link that opens the app; if the browser does not follow it by itself, it goes on to `fallback`.
+fn return_link(scheme: &str, fallback: Option<&str>) -> String {
+    let fallback = fallback.map(|f| format!("S.browser_fallback_url={};", url::form_urlencoded::byte_serialize(f.as_bytes()).collect::<String>())).unwrap_or_default();
+    format!("intent://signed-in#Intent;scheme={scheme};{fallback}end")
+}
+
+fn html(body: &str) -> String {
+    format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+}
+
+/// Shows the page with the button back to the app, if the browser did not go back to it by itself.
+async fn serve_page(listener: tokio::net::TcpListener, page: String) {
+    let _ = tokio::time::timeout(Duration::from_secs(120), async {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = vec![0u8; 8192];
+            if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_secs(5), sock.read(&mut buf)).await {
+                let _ = sock.write_all(page.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        }
+    })
+    .await;
+}
+
+/// The scheme of the link that brings the app forward from the browser (`ReturnActivity` in the plugin's manifest); on
+/// desktops the window is in sight anyway.
+const RETURN_SCHEME: Option<&str> = if cfg!(target_os = "android") { Some("perecix-safe") } else { None };
+
+/// Android would freeze the app behind the browser: a short service keeps it awake during the sign-in.
+fn signing_in(_app: &AppHandle, _on: bool) {
+    #[cfg(target_os = "android")]
+    tauri_plugin_gs_bubble::signing_in(_app, _on, tr!("Google-bejelentkezés folyamatban", "Signing in with Google"));
+}
+
 pub async fn login(app: AppHandle) -> Result<String, String> {
+    /// A sign-in left behind and started again: the last one to end lets the app sleep.
+    static OPEN: AtomicUsize = AtomicUsize::new(0);
+    OPEN.fetch_add(1, Ordering::SeqCst);
+    signing_in(&app, true);
+    let result = sign_in(app.clone()).await;
+    if OPEN.fetch_sub(1, Ordering::SeqCst) == 1 {
+        signing_in(&app, false);
+    }
+    result
+}
+
+async fn sign_in(app: AppHandle) -> Result<String, String> {
     let c = client(&app).ok_or(tr!("Nincs beállítva Google-kliens (google_client.json).", "No Google client is set up (google_client.json)."))?;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
@@ -211,19 +270,15 @@ pub async fn login(app: AppHandle) -> Result<String, String> {
         .await
         .map_err(|_| tr!("Lejárt az idő: a Google-bejelentkezés 5 percen belül nem fejeződött be.", "Timed out: the Google sign-in was not finished within 5 minutes.").to_string())??;
 
-    let resp = http()
-        .post(TOKEN_URL)
-        .form(&[
-            ("code", code.as_str()),
-            ("client_id", c.client_id.as_str()),
-            ("client_secret", c.client_secret.as_str()),
-            ("redirect_uri", redirect.as_str()),
-            ("grant_type", "authorization_code"),
-            ("code_verifier", verifier.as_str()),
-        ])
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let form = [
+        ("code", code.as_str()),
+        ("client_id", c.client_id.as_str()),
+        ("client_secret", c.client_secret.as_str()),
+        ("redirect_uri", redirect.as_str()),
+        ("grant_type", "authorization_code"),
+        ("code_verifier", verifier.as_str()),
+    ];
+    let resp = send_code(&form).await.map_err(|e| trf!("Nincs kapcsolat a Google-lel: {e}", "Can't reach Google: {e}"))?;
     if !resp.status().is_success() {
         return Err(trf!("A Google elutasította a bejelentkezést ({}).", "Google rejected the sign-in ({}).", resp.status()));
     }
@@ -254,6 +309,7 @@ pub async fn login(app: AppHandle) -> Result<String, String> {
 }
 
 async fn wait_for_code(listener: tokio::net::TcpListener, expected_state: &str) -> Result<String, String> {
+    let here = listener.local_addr().map_err(|e| e.to_string())?;
     loop {
         let (mut sock, _) = listener.accept().await.map_err(|e| e.to_string())?;
         let mut buf = vec![0u8; 8192];
@@ -273,9 +329,18 @@ async fn wait_for_code(listener: tokio::net::TcpListener, expected_state: &str) 
         }
         let ok = err.is_none();
         let msg = if ok { tr!("Sikeres bejelentkezés. Bezárhatod ezt a lapot, és visszatérhetsz a Perecix Safe-be.", "You are signed in. You can close this page and return to Perecix Safe.") } else { tr!("A bejelentkezés nem sikerült. Zárd be ezt a lapot, és próbáld újra a Perecix Safe-ben.", "The sign-in failed. Close this page and try again in Perecix Safe.") };
-        let body = format!("<!doctype html><meta charset=utf-8><title>Perecix Safe</title><body style=\"font-family:system-ui;padding:48px;color:#141414\"><h2>Perecix Safe</h2><p>{msg}</p></body>");
-        let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
-        let _ = sock.write_all(resp.as_bytes()).await;
+        let button = RETURN_SCHEME.map(|s| format!("<p style=\"margin-top:28px\"><a href=\"{}\" style=\"display:inline-block;padding:12px 20px;border-radius:12px;background:#1fa971;color:#fff;text-decoration:none\">{}</a></p>", return_link(s, None), tr!("Vissza a Perecix Safe-be", "Back to Perecix Safe"))).unwrap_or_default();
+        let body = format!("<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>Perecix Safe</title><body style=\"font-family:system-ui;padding:48px;color:#141414\"><h2>Perecix Safe</h2><p>{msg}</p>{button}</body>");
+        let page = html(&body);
+        if let Some(scheme) = RETURN_SCHEME {
+            let link = return_link(scheme, Some(&format!("http://{here}/signed-in")));
+            let _ = sock.write_all(format!("HTTP/1.1 302 Found\r\nLocation: {link}\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;
+            let _ = sock.shutdown().await;
+            tauri::async_runtime::spawn(serve_page(listener, page));
+        } else {
+            let _ = sock.write_all(page.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
         if let Some(e) = err {
             return Err(trf!("A Google-bejelentkezés megszakadt: {e}", "The Google sign-in was interrupted: {e}"));
         }

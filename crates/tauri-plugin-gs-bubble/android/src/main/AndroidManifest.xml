@@ -13,5 +13,27 @@
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
         android:value="Floating bubble of the password manager, shown over other apps" />
     </service>
+
+    <!-- Keeps the app awake while the user signs in to Google in the browser. -->
+    <service
+      android:name=".SignInService"
+      android:exported="false"
+      android:foregroundServiceType="shortService" />
+
+    <!-- perecix-safe://signed-in: the browser gives the user back to the app with this. -->
+    <activity
+      android:name=".ReturnActivity"
+      android:exported="true"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.NoDisplay">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="perecix-safe" android:host="signed-in" />
+      </intent-filter>
+    </activity>
   </application>
 </manifest>

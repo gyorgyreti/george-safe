@@ -1,0 +1,163 @@
+"""Tries the Android app on an emulator with real touches: its icon among the apps and the way back from the Google
+sign-in. Usage: android-trial.py <apk> <folder of the pictures>"""
+
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from urllib.parse import parse_qs, urlencode, urlparse
+
+APK, SHOTS = sys.argv[1], sys.argv[2]
+PKG = "hu.gyorgyreti.georgesafe"
+ADB = os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb")
+CHROME = "/data/data/com.android.chrome/app_chrome/Default"
+os.makedirs(SHOTS, exist_ok=True)
+count = 0
+
+
+def adb(*args, check=True, binary=False):
+    r = subprocess.run([ADB, *args], capture_output=True, timeout=60)
+    if check and r.returncode:
+        raise RuntimeError(f"adb {args}: {r.stderr.decode()}")
+    return r.stdout if binary else r.stdout.decode(errors="replace")
+
+
+def sh(cmd, check=True):
+    return adb("shell", cmd, check=check)
+
+
+def shot(name):
+    global count
+    count += 1
+    with open(f"{SHOTS}/{count:02}-{name}.png", "wb") as f:
+        f.write(adb("exec-out", "screencap", "-p", binary=True))
+
+
+def nodes():
+    sh("uiautomator dump /sdcard/ui.xml", check=False)
+    raw = sh("cat /sdcard/ui.xml", check=False)
+    try:
+        return list(ET.fromstring(raw).iter("node"))
+    except ET.ParseError:
+        return []
+
+
+def find(text, seconds=20):
+    """The first element whose text or description matches the pattern."""
+    end = time.time() + seconds
+    while time.time() < end:
+        for n in nodes():
+            if re.search(text, n.get("text", "")) or re.search(text, n.get("content-desc", "")):
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+                if x2 > x1 and y2 > y1:
+                    return (x1 + x2) // 2, (y1 + y2) // 2
+        time.sleep(0.7)
+    shot("not-found")
+    seen = [n.get("text") or n.get("content-desc") for n in nodes()]
+    raise AssertionError(f"not visible: {text}; what is visible: {[s for s in seen if s]}")
+
+
+def tap(text, seconds=20, hold=0):
+    x, y = find(text, seconds)
+    sh(f"input swipe {x} {y} {x} {y} {hold}" if hold else f"input tap {x} {y}")
+    time.sleep(1.2)
+
+
+def wait(what, condition, seconds=20):
+    end = time.time() + seconds
+    while time.time() < end:
+        if condition():
+            print("fine:", what, flush=True)
+            return
+        time.sleep(0.7)
+    shot("error")
+    raise AssertionError(what)
+
+
+def in_front():
+    return PKG if re.search(rf"topResumedActivity.*{re.escape(PKG)}/", sh("dumpsys activity activities")) else ""
+
+
+def sign_in_address():
+    """The address the app opened in Chrome, from Chrome's own history (the emulator lets root read it)."""
+    with tempfile.TemporaryDirectory() as d:
+        for f in ("History", "History-journal", "History-wal"):
+            data = adb("exec-out", f"cat {CHROME}/{f} 2>/dev/null", check=False, binary=True)
+            if data:
+                with open(f"{d}/{f}", "wb") as out:
+                    out.write(data)
+        if not os.path.exists(f"{d}/History"):
+            return None
+        try:
+            with sqlite3.connect(f"{d}/History") as db:
+                rows = db.execute("select url from urls where url like 'https://accounts.google.com/o/oauth2/v2/auth%' order by id desc").fetchall()
+        except sqlite3.Error:
+            return None
+    return rows[0][0] if rows else None
+
+
+def sign_in(button):
+    """The Google sign-in up to Google's answer: the browser comes back with a made-up code, the app has to come forward
+    by itself, and it has to get Google's refusal. Without a network it would go on trying for a minute."""
+    sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line")
+    sh("am set-debug-app --persistent com.android.chrome")
+    sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS", check=False)  # so that Chrome does not ask
+    wait("the phone is online", lambda: "VALIDATED" in sh("dumpsys connectivity | grep 'NetworkAgentInfo{'", check=False), 60)
+    tap(button)
+    wait("the browser opened for the sign-in", lambda: not in_front())
+    wait("the sign-in's address is known", sign_in_address, 60)
+    q = parse_qs(urlparse(sign_in_address()).query)
+    # A user needs this long for the password and the second step; an app left alone is frozen by then.
+    time.sleep(75)
+    shot("google")
+    assert "SignInService" in sh(f"dumpsys activity services {PKG}"), "nothing keeps the app awake during the sign-in"
+    back = f"{q['redirect_uri'][0]}/?{urlencode({'state': q['state'][0], 'code': 'made-up'})}"
+    sh(f"am start -a android.intent.action.VIEW -d '{back}' com.android.chrome")
+    try:
+        wait("the app came forward by itself", in_front, 15)
+    except AssertionError:
+        # Chrome follows such a link by itself only after a touch on the page before it; then our page has a button.
+        tap("^Back to Perecix")
+        wait("the page's button brought the app forward", in_front, 15)
+    wait("Google answered the app, the sign-in has ended", lambda: "SignInService" not in sh(f"dumpsys activity services {PKG}"), 15)
+    time.sleep(1)
+    shot("back-in-the-app")
+
+
+def main():
+    adb("root", check=False)
+    time.sleep(3)
+    adb("wait-for-device")
+    for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        sh(f"settings put global {s} 0")
+    adb("install", APK)
+
+    # The icon among the apps.
+    sh("input keyevent HOME")
+    time.sleep(3)
+    sh("input swipe 540 1900 540 500 200")
+    time.sleep(3)
+    shot("apps")
+
+    sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+    find("Existing vault from my Google account", 60)
+    shot("first-start")
+    if os.environ.get("GOOGLE_CLIENT") == "true":
+        tap("Existing vault from my Google account")
+        sign_in("^Sign in with Google$")
+
+    crash = [l for l in sh("logcat -d -b crash").splitlines() if PKG in l]
+    assert not crash, crash
+    print("all is well")
+
+
+try:
+    main()
+finally:
+    log = sh("logcat -d", check=False)
+    with open(f"{SHOTS}/logcat.txt", "w") as f:
+        f.write(log)

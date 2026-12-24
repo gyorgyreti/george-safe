@@ -4653,8 +4653,9 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-gs-bubble"
-version = "0.8.1"
+version = "0.9.3"
 dependencies = [
+ "serde_json",
  "tauri",
  "tauri-plugin",
 ]
