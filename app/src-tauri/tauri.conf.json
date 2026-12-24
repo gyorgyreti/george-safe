@@ -63,7 +63,7 @@
     "resources": {
       "../../extension/": "extension/"
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": false
   },
   "plugins": {
     "updater": {

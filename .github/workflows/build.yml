@@ -1,0 +1,481 @@
+# Tests, the installers of every system, and trials on clean machines, all side by side. A release (release.yml) publishes
+# these very files, so nothing is built twice: content that has passed once (a pull request) is not built again when it
+# gets to main or is released. How deep the trials go depends on what changed since the last release (scope.py).
+# The installers are at the run's page, under "Artifacts" (signed in to GitHub).
+name: Build
+
+on:
+  pull_request:
+    paths-ignore: ["**.md"]
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Every trial, whatever changed
+        type: boolean
+        default: false
+  # The compiled libraries are kept on main only, for every branch. GitHub drops them after a week without use, and a new
+  # Rust makes them useless: this keeps them fresh.
+  schedule:
+    - cron: "17 2 * * 1,4"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+      build: ${{ steps.plan.outputs.build }}
+      depth: ${{ steps.plan.outputs.depth }}
+      android: ${{ steps.plan.outputs.android }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - id: plan
+        env:
+          FULL: ${{ (inputs.full || github.event_name == 'schedule') && 'full' || '' }}
+        run: |
+          key=$(.github/scripts/tested.sh key); echo "key=$key" >> "$GITHUB_OUTPUT"
+          python3 .github/scripts/scope.py $FULL >> "$GITHUB_OUTPUT"
+          build=yes
+          case "$GITHUB_EVENT_NAME" in push|pull_request)
+            run=$(.github/scripts/tested.sh find "$key")
+            if [ -n "$run" ]; then
+              build=no
+              echo "::notice title=Already tried::https://github.com/$GITHUB_REPOSITORY/actions/runs/$run"
+              # main keeps the compiled libraries: if those changed, it builds all the same
+              if [ "$GITHUB_REF" = refs/heads/main ] && git diff HEAD^1 HEAD -- Cargo.lock | grep -q '^[+-]checksum'; then build=yes; fi
+            fi ;;
+          esac
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: plan
+    if: needs.plan.outputs.build == 'yes'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - name: Interface
+        shell: bash
+        run: cd app && npm ci && npm run check && npm run bridge && npm run build
+      - name: Core
+        run: cargo test -p vault-core
+      - name: Keychain entries with a new name
+        run: cargo test -p george-safe --lib keystore
+
+  windows:
+    needs: plan
+    if: needs.plan.outputs.build == 'yes'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - name: Installer (NSIS)
+        shell: bash
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          jq -e '.installed.client_id // .web.client_id' <<< "$GOOGLE_CLIENT_JSON" > /dev/null || { echo "::error title=Google client::the GOOGLE_CLIENT_JSON secret is missing or not an OAuth client file"; exit 1; }
+          cd app && npm ci && npx tauri build --bundles nsis
+      - uses: actions/upload-artifact@v5
+        with: { name: Perecix-Safe-windows, path: "target/release/bundle/nsis/*-setup.exe", if-no-files-found: error }
+      - name: Check the Hungarian translation in the installer and the uninstaller
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem target\release\nsis -Recurse -Include *.nsh,*.nsi
+          $hu = $files | Select-String -Pattern 'LANG_HUNGARIAN' -List
+          if (-not $hu) { echo "::error title=Translation::there is no Hungarian language file in the installer"; exit 1 }
+          foreach ($k in "createDesktop", "deleteAppData", "appRunningOkKill", "appRunning") {
+            $m = $files | Select-String -Pattern "LangString $k \$\{LANG_HUNGARIAN\} `"(.+)`"" | Select-Object -First 1
+            if (-not $m) { echo "::error title=Translation::the Hungarian text is missing: $k"; exit 1 }
+          }
+          if ($files | Select-String -Pattern '\{\{product_name\}\}' -List | Where-Object { $_ -match 'LANG_HUNGARIAN' }) { echo "::error title=Translation::unprocessed template mark in the Hungarian text"; exit 1 }
+          echo "::notice title=Translation::the Hungarian texts of the installer and the uninstaller are there"
+
+      - name: Trial install, start, uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1
+          echo "Installer: $($setup.Name) ($([math]::Round($setup.Length/1MB,1)) MB)"
+          $p = Start-Process $setup.FullName -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode) { echo "::error title=Install::exit code $($p.ExitCode)"; exit 1 }
+          $dir = Join-Path $env:LOCALAPPDATA "Perecix Safe"
+          $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notlike "uninstall*" -and $_.Name -notlike "*bridge*" } | Select-Object -First 1
+          if (-not $exe) { echo "::error title=Install::the app is not in the folder $dir"; Get-ChildItem $dir; exit 1 }
+          $bridge = Join-Path $dir "george-safe-bridge.exe"
+          if (-not (Test-Path $bridge)) { echo "::error title=Install::the browser bridge is missing (george-safe-bridge.exe)"; Get-ChildItem $dir; exit 1 }
+          if (-not (Test-Path (Join-Path $dir "extension\manifest.json"))) { echo "::error title=Install::the Chrome extension is missing"; Get-ChildItem $dir -Recurse; exit 1 }
+          # The browser extension starts turned on, so that the bridge can be tried too.
+          # The data folder has kept its old name.
+          $data = Join-Path $env:APPDATA "George Safe"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          [IO.File]::WriteAllText((Join-Path $data "settings.json"), '{"browser_enabled": true}')
+          $proc = Start-Process $exe.FullName -PassThru
+          Start-Sleep 15
+          if ($proc.HasExited) { echo "::error title=Trial start::the app has quit ($($proc.ExitCode))"; exit 1 }
+          echo "::notice title=Trial start (Windows)::Perecix Safe has started and is running (data folder: $data)"
+          $reg = (Get-ItemProperty "HKCU:\Software\Google\Chrome\NativeMessagingHosts\hu.gyorgyreti.georgesafe" -ErrorAction SilentlyContinue)."(default)"
+          if (-not $reg -or -not (Test-Path $reg)) { echo "::error title=Browser bridge::not registered with Chrome"; exit 1 }
+          if (-not (Test-Path (Join-Path $data "chrome-extension\manifest.json"))) { echo "::error title=Browser bridge::the extension was not put into the data folder"; exit 1 }
+          # The bridge gets two introductions one after the other in Chrome's native messaging format
+          # (the second goes over an already open connection), and it has to answer both from the app.
+          $psi = New-Object Diagnostics.ProcessStartInfo $bridge, "chrome-extension://hddmibpmdhgncihjhnadmlcbkfadobni/"
+          $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false
+          $b = [Diagnostics.Process]::Start($psi)
+          $in = $b.StandardInput.BaseStream
+          $out = $b.StandardOutput.BaseStream
+          foreach ($i in 1..2) {
+            $msg = [Text.Encoding]::UTF8.GetBytes("{`"id`":$i,`"type`":`"hello`",`"key`":`"0123456789abcdef0123456789abcdef`",`"pair`":false}")
+            $in.Write([BitConverter]::GetBytes([int]$msg.Length), 0, 4); $in.Write($msg, 0, $msg.Length); $in.Flush()
+            $len = New-Object byte[] 4
+            $rt = $out.ReadAsync($len, 0, 4)
+            if (-not $rt.Wait(10000)) { echo "::error title=Browser bridge::no answer came to request $i"; exit 1 }
+            $n = [BitConverter]::ToInt32($len, 0); $buf = New-Object byte[] $n; $got = 0
+            while ($got -lt $n) { $got += $out.Read($buf, $got, $n - $got) }
+            $resp = [Text.Encoding]::UTF8.GetString($buf)
+            echo "The bridge's answer ($i): $resp"
+            $j = $resp | ConvertFrom-Json
+            if ($j.id -ne $i -or $j.paired -ne $false -or -not $j.state) { echo "::error title=Browser bridge::unexpected answer: $resp"; exit 1 }
+          }
+          $b.StandardInput.Close(); $b.WaitForExit(5000) | Out-Null
+          echo "::notice title=Browser bridge (Windows)::the bridge forwarded two requests one after the other (state: $($j.state))"
+          Stop-Process -Id $proc.Id -Force
+          Start-Sleep 2
+          # Update next to a running bridge. Chrome restarts a stopped bridge at once at the next
+          # request; a restarter in the background imitates this, so stopping it is not enough in itself.
+          $respawn = Join-Path $env:RUNNER_TEMP "respawn.ps1"
+          $stop = Join-Path $env:RUNNER_TEMP "respawn.stop"
+          @"
+          while (-not (Test-Path '$stop')) {
+            if (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue)) {
+              Start-Process cmd -ArgumentList '/c','powershell -NoProfile -Command Start-Sleep 120 | "$bridge"' -WindowStyle Hidden -ErrorAction SilentlyContinue
+            }
+            Start-Sleep -Milliseconds 50
+          }
+          "@ | Set-Content $respawn
+          # The old file is marked, to see whether the installer has overwritten it.
+          (Get-Item $bridge).LastWriteTimeUtc = [datetime]'2000-01-01'
+          $rp = Start-Process powershell -ArgumentList '-NoProfile','-File',$respawn -WindowStyle Hidden -PassThru
+          $t0 = Get-Date
+          while (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 300 }
+          if (-not (Get-Process george-safe-bridge -ErrorAction SilentlyContinue)) { echo "::error title=Update::the trial bridge did not start"; exit 1 }
+          Start-Sleep 2
+          $p2 = Start-Process $setup.FullName -ArgumentList "/S" -PassThru
+          if (-not $p2.WaitForExit(180000)) { echo "::error title=Update::the installer got stuck next to a running bridge"; $p2 | Stop-Process -Force; exit 1 }
+          New-Item $stop -ItemType File | Out-Null
+          Start-Sleep 1
+          Get-Process george-safe-bridge -ErrorAction SilentlyContinue | Stop-Process -Force
+          if ($p2.ExitCode) { echo "::error title=Update::the installer failed next to a running bridge ($($p2.ExitCode))"; exit 1 }
+          if (-not (Test-Path $bridge)) { echo "::error title=Update::the bridge is missing after the reinstall"; exit 1 }
+          if ((Get-Item $bridge).LastWriteTimeUtc.Year -eq 2000) { echo "::error title=Update::the bridge was not overwritten"; exit 1 }
+          Get-ChildItem $dir -Filter "george-safe-bridge*" | ForEach-Object { echo "  $($_.Name)" }
+          echo "::notice title=Update (Windows)::the installer overwrote it even next to a bridge that kept restarting"
+          # The app deletes the old bridges put aside when it starts.
+          $proc2 = Start-Process $exe.FullName -PassThru
+          Start-Sleep 10
+          Stop-Process -Id $proc2.Id -Force
+          Start-Sleep 1
+          $left = Get-ChildItem $dir -Filter "george-safe-bridge.old*.exe"
+          if ($left) { echo "::error title=Update::the app did not delete the bridges put aside: $($left.Name -join ', ')"; exit 1 }
+          echo "::notice title=Cleanup::the app deleted the old bridges put aside"
+          $un = Join-Path $dir "uninstall.exe"
+          if (Test-Path $un) {
+            $u = Start-Process $un -ArgumentList "/S" -Wait -PassThru
+            echo "Exit code of the uninstall: $($u.ExitCode)"
+          }
+
+      # 0.6.7 still installed itself as George Safe. The updater starts the new installer with exactly these
+      # switches (tauri-plugin-updater, passive mode); it has to install into the old folder, as a single copy.
+      - name: Upgrade from George Safe 0.6.7
+        if: needs.plan.outputs.depth != 'texts'
+        shell: pwsh
+        run: |
+          function Fail($m) { echo "::error title=Upgrade::$m"; exit 1 }
+          $old = Join-Path $env:RUNNER_TEMP "george-safe-0.6.7.exe"
+          Invoke-WebRequest "https://github.com/gyorgyreti/perecix-safe/releases/download/v0.6.7/George.Safe_0.6.7_x64-setup.exe" -OutFile $old
+          $new = Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1
+          $dir = Join-Path $env:LOCALAPPDATA "George Safe"
+          $exe = Join-Path $dir "george-safe.exe"
+          $data = Join-Path $env:APPDATA "George Safe"
+          $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+          $uninst = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
+          $menu = [Environment]::GetFolderPath("Programs")
+          Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+          $p = Start-Process $old -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -or -not (Test-Path $exe)) { Fail "0.6.7 was not installed" }
+          if (-not (Test-Path "$menu\George Safe.lnk")) { Fail "0.6.7 did not put a shortcut into the Start menu" }
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Copy-Item crates\vault-core\tests-data\george-safe-0.6.7.json "$data\vault.gsafe"
+          [IO.File]::WriteAllText("$data\settings.json", '{"version": 3, "browser_enabled": true, "autolock_minutes": 7}')
+          $hash = (Get-FileHash "$data\vault.gsafe").Hash
+          if (-not (Test-Path $run)) { New-Item $run | Out-Null }
+          Set-ItemProperty $run "George Safe" "`"$exe`" --autostart"
+          $a = Start-Process $exe -PassThru
+          Start-Sleep 8
+          if ($a.HasExited) { Fail "0.6.7 is not running" }
+          $p = Start-Process $new.FullName -ArgumentList "/P","/UPDATE","/R","/ARGS" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p | Stop-Process -Force; Fail "the new installer got stuck" }
+          if ($p.ExitCode) { Fail "the new installer failed ($($p.ExitCode))" }
+          Start-Sleep 12
+          $version = (Get-Content app\src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
+          $info = (Get-Item $exe).VersionInfo
+          if ($info.ProductName -ne "Perecix Safe" -or $info.ProductVersion -notlike "$version*") { Fail "the old folder does not hold the new app: $($info.ProductName) $($info.ProductVersion)" }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA "Perecix Safe")) { Fail "a second copy was installed" }
+          $running = Get-Process george-safe -ErrorAction SilentlyContinue
+          if (-not $running) { Fail "the new app did not start again after the update" }
+          if ($running.Path -ne $exe) { Fail "it is not the updated app that is running: $($running.Path)" }
+          if (Test-Path "$uninst\George Safe") { Fail "the old name was left among the installed programs" }
+          if ((Get-ItemProperty "$uninst\Perecix Safe").InstallLocation.Trim('"') -ne $dir) { Fail "wrong install location in the registry" }
+          if ((Test-Path "$menu\George Safe.lnk") -or -not (Test-Path "$menu\Perecix Safe.lnk")) { Fail "the Start menu shortcut did not get the new name" }
+          if ((Get-ItemProperty $run)."George Safe" -ne "`"$exe`" --autostart") { Fail "the automatic start has changed" }
+          if ((Get-FileHash "$data\vault.gsafe").Hash -ne $hash) { Fail "the vault file has changed" }
+          $s = Get-Content "$data\settings.json" -Raw | ConvertFrom-Json
+          if ($s.autolock_minutes -ne 7 -or -not $s.browser_enabled) { Fail "the settings were not kept" }
+          if ((Get-Content "$data\chrome-extension\manifest.json" -Raw | ConvertFrom-Json).version -ne $version) { Fail "the extension was not updated" }
+          echo "::notice title=Upgrade::Perecix Safe $version was installed in the place of George Safe 0.6.7; the vault, the settings and the automatic start were kept"
+          # Uninstall: the app and its entries disappear, the vault stays.
+          $running | Stop-Process -Force
+          Start-Process (Join-Path $dir "uninstall.exe") -ArgumentList "/S" -Wait
+          Start-Sleep 8
+          if (Test-Path $exe) { Fail "the uninstaller left the app there" }
+          if ((Get-ItemProperty $run)."George Safe") { Fail "the uninstaller left the automatic start there" }
+          if (-not (Test-Path "$data\vault.gsafe")) { Fail "the uninstaller deleted the vault" }
+
+  # One installer for both kinds of Mac. It is made on an Intel one: the Apple silicon machines may keep us waiting for hours.
+  macos:
+    needs: plan
+    if: needs.plan.outputs.build == 'yes'
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-apple-darwin }
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - name: Installer (.dmg)
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          jq -e '.installed.client_id // .web.client_id' <<< "$GOOGLE_CLIENT_JSON" > /dev/null || { echo "::error title=Google client::the GOOGLE_CLIENT_JSON secret is missing or not an OAuth client file"; exit 1; }
+          cd app && npm ci && npx tauri build --target universal-apple-darwin --no-bundle
+          # now and then macOS does not let go of the disk image ("Resource busy"): only the packing is tried again
+          for i in 1 2 3; do
+            npx tauri bundle --target universal-apple-darwin --bundles app,dmg && exit 0
+            hdiutil info | awk '/^\/dev\/disk[0-9]+[ \t]/ {print $1}' | xargs -n1 hdiutil detach -force || true
+            rm -f ../target/universal-apple-darwin/release/bundle/macos/rw.*.dmg; sleep 10
+          done
+          exit 1
+      - name: The package installed copies update from
+        run: COPYFILE_DISABLE=1 tar -czf "target/Perecix Safe_universal.app.tar.gz" -C target/universal-apple-darwin/release/bundle/macos "Perecix Safe.app"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Perecix-Safe-mac
+          path: |
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            target/*.app.tar.gz
+          if-no-files-found: error
+
+      - name: Trial start
+        run: |
+          APP=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          for f in george-safe george-safe-bridge; do
+            lipo -archs "$APP/Contents/MacOS/$f" | grep arm64 | grep x86_64 || { echo "::error title=Trial start::$f was not built for both processor types"; exit 1; }
+            codesign -dv --arch arm64 "$APP/Contents/MacOS/$f" || { echo "::error title=Trial start::the arm64 part of $f is not signed, it would not start on Apple silicon"; exit 1; }
+          done
+          "$APP/Contents/MacOS/george-safe" &
+          PID=$!
+          sleep 15
+          if ! kill -0 $PID 2>/dev/null; then echo "::error title=Trial start::the app has quit"; exit 1; fi
+          echo "::notice title=Trial start (macOS)::Perecix Safe has started and is running"
+          kill $PID || true
+
+      # The updater puts the new content in the place of the bundle with the old name (George Safe.app), then
+      # starts it again with the open command.
+      - name: Upgrade from George Safe 0.6.7
+        if: needs.plan.outputs.depth != 'texts'
+        run: |
+          fail() { echo "::error title=Upgrade::$1"; exit 1; }
+          D="$RUNNER_TEMP/upgrade"; mkdir -p "$D"
+          curl -sfL -o "$D/old.tar.gz" https://github.com/gyorgyreti/perecix-safe/releases/download/v0.6.7/George.Safe_aarch64.app.tar.gz
+          tar -xzf "$D/old.tar.gz" -C "$D"
+          APP="$D/George Safe.app"
+          [ -d "$APP" ] || fail "0.6.7 is not there"
+          DATA="$HOME/Library/Application Support/George Safe"; mkdir -p "$DATA"
+          cp crates/vault-core/tests-data/george-safe-0.6.7.json "$DATA/vault.gsafe"
+          rm -rf "$APP"; mkdir "$APP"
+          tar -xzf target/*.app.tar.gz -C "$APP" --strip-components 1
+          open -n -g "$APP"; sleep 12
+          pgrep -f "$APP/Contents/MacOS/george-safe" || fail "the new app does not start from the bundle with the old name"
+          cmp crates/vault-core/tests-data/george-safe-0.6.7.json "$DATA/vault.gsafe" || fail "the vault file has changed"
+          [ "$(plutil -extract CFBundleDisplayName raw "$APP/Contents/Info.plist")" = "Perecix Safe" ] || fail "not the new name"
+          [ "$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" = "hu.gyorgyreti.georgesafe" ] || fail "the identifier has changed"
+          echo "::notice title=Upgrade (macOS)::the new app starts from the bundle with the old name too, the vault stayed in its place"
+          pkill -f "$APP/Contents/MacOS/george-safe" || true
+
+  # Signed with the ANDROID_KEYSTORE secret if it is set, so it installs over the old version on the phone; without it, with
+  # a new throwaway key for each run, only good for trying out: release.yml does not let that out.
+  android:
+    needs: plan
+    if: needs.plan.outputs.build == 'yes'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The emulator is x86, phones are ARM: the same release build in separate packages.
+          - { name: phone, targets: "aarch64-linux-android,armv7-linux-androideabi", args: "--target aarch64 --target armv7" }
+          - { name: emulator, targets: x86_64-linux-android, args: "--target x86_64" }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ matrix.targets }}" }
+      - uses: Swatinem/rust-cache@v2
+        with: { key: "${{ matrix.name }}", save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      # The package stores refuse GitHub's machines from time to time (429) if every run downloads everything again.
+      - uses: actions/cache/restore@v4
+        id: gradle
+        with:
+          path: &gradle |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('app/package-lock.json', 'crates/tauri-plugin-gs-bubble/android/build.gradle.kts') }}
+          restore-keys: gradle-
+      - name: APK
+        working-directory: app
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          mkdir -p ~/.gradle/init.d && cp ../.github/scripts/maven-mirror.init.gradle ~/.gradle/init.d/
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npm ci
+          npx tauri android init --ci
+          cp -r src-tauri/icons/android/* src-tauri/gen/android/app/src/main/res/
+          rm -f src-tauri/gen/android/app/src/main/res/drawable*/ic_launcher_*.xml
+          npx tauri android build --apk ${{ matrix.args }} --ci
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main' && matrix.name == 'phone' && steps.gradle.outputs.cache-hit != 'true'
+        with:
+          path: *gradle
+          key: ${{ steps.gradle.outputs.cache-primary-key }}
+
+      - name: Signing
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=$(find app/src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' | head -1)
+          [ -n "$apk" ] || { echo "::error title=APK::there is no unsigned APK"; find app/src-tauri/gen/android/app/build/outputs; exit 1; }
+          if [ -n "$ANDROID_KEYSTORE" ]; then
+            echo "$ANDROID_KEYSTORE" | base64 -d > ks.jks
+            pass="$ANDROID_KEYSTORE_PASSWORD"
+          else
+            echo "::warning title=Signing::no ANDROID_KEYSTORE - signed with a throwaway key, the old version has to be removed before an update"
+            pass=throwaway-key
+            keytool -genkeypair -keystore ks.jks -storepass "$pass" -keypass "$pass" -alias george-safe \
+              -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Perecix Safe"
+          fi
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          mkdir -p out
+          # The signing key keeps its old name (alias): this is its name in the keystore.
+          "$bt/zipalign" -f -p 4 "$apk" aligned.apk
+          "$bt/apksigner" sign --ks ks.jks --ks-pass "pass:$pass" --ks-key-alias george-safe \
+            --out "out/perecix-safe-$version.apk" aligned.apk
+          "$bt/apksigner" verify "out/perecix-safe-$version.apk"
+          # The 0.6.x on phones looks for the update under this old name.
+          cp "out/perecix-safe-$version.apk" "out/george-safe-$version.apk"
+          rm -f ks.jks
+
+      - uses: actions/upload-artifact@v5
+        with: { name: "Perecix-Safe-android-${{ matrix.name }}", path: "out/*.apk", if-no-files-found: error }
+
+  android-trial:
+    needs: [plan, android]
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.android) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: Perecix-Safe-android-emulator, path: out }
+
+      - name: Emulator
+        env:
+          # Without this the two programs may look for the emulator in different folders.
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;google_apis;x86_64"
+          (yes || true) | "$sdk/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          echo no | "$sdk/avdmanager" create avd -n trial -k "$image" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd trial -no-window -no-audio -no-boot-anim -no-snapshot -dns-server 8.8.8.8,1.1.1.1 -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          emu=$!
+          for i in $(seq 100); do
+            [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && exit 0
+            kill -0 $emu 2> /dev/null || break
+            sleep 3
+          done
+          echo "::error title=Emulator::it did not start"
+          tail -50 emulator.log
+          exit 1
+
+      - name: Trial
+        env:
+          GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT_JSON != '' }}
+        run: python3 .github/scripts/android-trial.py out/perecix-safe-*.apk screenshots ${{ matrix.part }}
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: "screenshots-android-${{ matrix.part }}", path: screenshots }
+
+  # Everything has passed: from now on this content can be released.
+  tested:
+    needs: [plan, tests, windows, macos, android, android-trial]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "${{ needs.plan.outputs.depth }}" > depth
+      - uses: actions/upload-artifact@v5
+        with: { name: "tested-${{ needs.plan.outputs.key }}", path: depth, overwrite: true }

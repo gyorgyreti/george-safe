@@ -185,11 +185,27 @@ On Linux it needs Tauri's dependencies (webkit2gtk-4.1, libsoup-3, ayatana-appin
 
 ## Releasing
 
-After raising the version in `tauri.conf.json`, `Cargo.toml` and `package.json`, pushing a `v<version>` tag (e.g.
-`v0.3.0`) starts the **Release** workflow: signed Windows and macOS installers and an Android APK are made, and come out as
-a GitHub release together with `latest.json`. Secrets: `GOOGLE_CLIENT_JSON`, `TAURI_SIGNING_PRIVATE_KEY`,
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The workflow can be started by hand too, for Windows or macOS alone; the other can be
-added later.
+1. In the pull request, raise the version in `tauri.conf.json`, `Cargo.toml`, `package.json` and `extension/manifest.json`
+   (and in the two lock files).
+2. The **Build** workflow makes and tries the installers of every system, side by side. Once it is green, merge.
+3. Push the tag `v<version>` on `main`. The **Release** workflow publishes the very files that Build has tried: it signs the
+   update packages, checks every signature, and looks whether installed copies are offered the update. Nothing is built
+   again, unless something else got to `main` in the meantime.
+
+Secrets: `GOOGLE_CLIENT_JSON`, `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `ANDROID_KEYSTORE`,
+`ANDROID_KEYSTORE_PASSWORD`. The release stops if the APK is not signed with the key of the released one: phones would not
+install it as an update.
+
+**Which number goes up** (X.Y.Z): X if something people are used to stops working or the version before can no longer open
+their vault; Y for a new feature; Z for fixes and for changes of texts.
+
+**How deep the trials go** depends on the files changed since the last release (`.github/scripts/scope.py`), as a Z version
+may be a corrected word and a corrected sync too:
+
+- only texts and translations: the installers are made and checked, and the app has to start on every system;
+- only a part of the interface or the floating padlock: the trials of that part too;
+- anything else (encryption, storage, unlocking, sync, sign-in, the updater), a new X or Y, or if it cannot be told: every
+  trial.
 
 ## What kept its old name
 

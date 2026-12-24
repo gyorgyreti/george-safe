@@ -1,0 +1,14 @@
+// Maven Central refuses GitHub's machines from time to time (429). We ask Google's official mirror first,
+// and what is not there comes from the original places.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+beforeSettings { s ->
+    s.pluginManagement.repositories {
+        maven { url = uri(mirror) }
+        gradlePluginPortal()
+    }
+}
+allprojects {
+    buildscript.repositories { maven { url = uri(mirror) } }
+    repositories { maven { url = uri(mirror) } }
+}

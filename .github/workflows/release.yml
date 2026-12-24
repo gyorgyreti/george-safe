@@ -1,89 +1,81 @@
-# Release: when a "v*" tag is pushed (e.g. v0.3.0), signed Windows and macOS installers are made,
-# and an Android APK, and they come out as a GitHub release together with latest.json. The updater built into the app
-# downloads the newer version from here (checking its signature).
+# Release: pushing a "v*" tag publishes the installers that Build made and tried from the very same content, usually while
+# it was still a pull request. Nothing is compiled again. The update packages are signed here, every signature is checked
+# against the one installed copies know, and everything appears at once on a GitHub release, with the latest.json where
+# installed copies look for their update.
+# Started by hand it is a rehearsal: it does all of this but publishes nothing.
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
-  workflow_dispatch:
-    inputs:
-      platform:
-        # If one of the machine types has to be waited for, the other can be released first; the missing one is added later
-        # to the same release and latest.json.
-        description: Which desktop system
-        type: choice
-        options: [all, windows-latest, macos-15-intel]
-        default: all
 
 permissions:
   contents: write
+  actions: write   # to start Build, if this content has not been tried yet
 
-# The macOS version is built on an Intel machine for both processor types: Apple silicon machines often take hours to come.
+concurrency: release
+
 jobs:
   release:
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: ${{ fromJSON((inputs.platform || 'all') == 'all' && '["windows-latest","macos-15-intel"]' || format('["{0}"]', inputs.platform)) }}
-    runs-on: ${{ matrix.platform }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
-
       - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-15-intel' && 'aarch64-apple-darwin' || '' }}
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Core tests
-        run: cargo test -p vault-core
-
-      - name: Interface packages
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - name: The tag is the program's version
+        run: |
+          v=$(node -p "require('./app/src-tauri/tauri.conf.json').version"); echo "VERSION=$v" >> "$GITHUB_ENV"
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$v" ]
+      - name: The files that passed the trials
+        run: |
+          key=$(.github/scripts/tested.sh key)
+          build() { gh run list --workflow build.yml --commit "$GITHUB_SHA" --limit 1 --json databaseId,status,conclusion --jq '.[0] // empty | "\(.databaseId) \(.status) \(.conclusion)"' || true; }
+          started=
+          while run=$(.github/scripts/tested.sh find "$key"); [ -z "$run" ]; do
+            read -r id status conclusion <<< "$(build)" || true
+            if [ -z "$id" ] || [ "$status" = completed ]; then
+              # not tried yet: once it is done here, a second failure is final
+              [ -z "$started" ] || { echo "::error::Build $id ended with: $conclusion"; exit 1; }
+              gh workflow run build.yml --ref "$GITHUB_REF_NAME"; started=yes; sleep 30
+            fi
+            sleep 10
+          done
+          echo "::notice title=Tried by::https://github.com/$GITHUB_REPOSITORY/actions/runs/$run"
+          for part in windows mac android-phone; do gh run download "$run" --name "Perecix-Safe-$part" --dir "raw/$part" & done; wait
+          mkdir out
+          find raw -type f | while read -r f; do mv "$f" "out/$(basename "$f" | tr ' ' .)"; done
+          ls -l out
+      - name: The APK installs over the released one
+        run: |
+          signer() { "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs "$1" | grep 'certificate SHA-256 digest'; }
+          gh release download --pattern 'perecix-safe-*.apk' --dir released
+          new=$(signer "out/perecix-safe-$VERSION.apk"); old=$(signer released/perecix-safe-*.apk)
+          [ -n "$new" ] && [ "$new" = "$old" ] || { echo "::error::the APK is signed with another key: $new, the released one: $old"; exit 1; }
+      - run: npm ci --ignore-scripts
         working-directory: app
-        run: npm ci
-
-      - uses: tauri-apps/tauri-action@v0
+      - name: Sign and check
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: app
-          tagName: v__VERSION__
-          releaseName: Perecix Safe __VERSION__
-          releaseBody: "Install: on Windows the *_x64-setup.exe, on macOS the *.dmg (Apple silicon and Intel), on Android the perecix-safe-*.apk (the george-safe-*.apk is the same, for updating old versions: the app used to be called George Safe). An installed app offers the update by itself. The app is available in English and Hungarian.\n\nTelepítés: Windowson a *_x64-setup.exe, macOS-en a *.dmg (Apple Siliconra és Intelre is), Androidon a perecix-safe-*.apk (a george-safe-*.apk ugyanaz, a régi változatok frissítéséhez: a program korábbi neve George Safe volt). A már telepített program magától felajánlja a frissítést."
-          releaseDraft: false
-          prerelease: false
-          args: ${{ matrix.platform == 'macos-15-intel' && '--target universal-apple-darwin --bundles app,dmg' || '--bundles nsis' }}
-
-  # Android: the APK goes to the finished release (the Windows job creates the release).
-  android:
-    needs: release
-    if: ${{ !cancelled() && inputs.platform != 'macos-15-intel' }}
-    uses: ./.github/workflows/android.yml
-    secrets: inherit
-
-  android-upload:
-    needs: android
-    if: ${{ !cancelled() && needs.android.result == 'success' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
-        with:
-          name: perecix-safe-android
-          path: out
-      - name: Upload to the release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
-          gh release upload "v$version" out/*.apk --clobber --repo "$GITHUB_REPOSITORY"
+          for f in "out/Perecix.Safe_${VERSION}_x64-setup.exe" out/Perecix.Safe_universal.app.tar.gz; do
+            app/node_modules/.bin/tauri signer sign --app-version "$VERSION" "$f" > /dev/null
+          done
+          node .github/scripts/latest.mjs out "$VERSION" "https://github.com/$GITHUB_REPOSITORY" .github/release-notes.md
+          ls -l out
+      - name: Publish
+        if: github.ref_type == 'tag'
+        run: gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "Perecix Safe $VERSION" --notes-file .github/release-notes.md
+      # What installed copies see from now on: the new version, and the very files that were tried.
+      - name: The update is offered
+        if: github.ref_type == 'tag'
+        run: |
+          at="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest.json"
+          for i in $(seq 12); do curl -sfL "$at" -o offered.json && [ "$(jq -r .version offered.json)" = "$VERSION" ] && break; sleep 5; done
+          [ "$(jq -r .version offered.json)" = "$VERSION" ] || { echo "::error::$at does not offer $VERSION"; exit 1; }
+          for url in $(jq -r '.platforms[].url' offered.json | sort -u); do curl -sfL "$url" | cmp - "out/${url##*/}"; done

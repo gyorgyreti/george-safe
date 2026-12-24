@@ -8,8 +8,7 @@ edition = "2021"
 license = "MIT"
 
 [profile.release]
-codegen-units = 1
-lto = true
+lto = "thin"   # "fat" makes the build many times longer for a few hundred KB
 opt-level = "s"
 panic = "abort"
 strip = true

@@ -1,7 +1,7 @@
 """Tries the Android app on an emulator with real touches: its icon among the apps, the way back from the Google
 sign-in, the phone's Back button, unlocking with a fingerprint, and the floating padlock with its panel. The parts
 don't need each other, so each can have an emulator of its own. Usage: android-trial.py <apk> <folder of the pictures>
-<app | panel | restart>"""
+<start | sign-in | app | panel | restart>"""
 
 import os
 import re
@@ -544,11 +544,12 @@ def main():
     start()
     find("Existing vault from my Google account", 60)
     shot("first-start")
-    if PART == "app":
+    if PART == "sign-in":
         if os.environ.get("GOOGLE_CLIENT") == "true":
             tap("Existing vault from my Google account")
             sign_in("^Sign in with Google$")
             press_back("from the sign-in to the choice", "^Create a new vault", "^Sign in with Google$")
+    elif PART == "app":
         back_button()
         quick_unlock()
     elif PART == "panel":
@@ -556,7 +557,7 @@ def main():
         quick_unlock()
         allow_padlock()
         floating_panel()
-    else:
+    elif PART == "restart":
         sh("locksettings set-pin 1111")
         new_vault()
         allow_padlock()
