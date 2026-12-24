@@ -3,7 +3,7 @@
   "name": "Perecix Safe",
   "description": "__MSG_description__",
   "default_locale": "en",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxcCfMYiloHIHXnteWSj9I3XPSq/frESvfZkFjuZf/H+nsgxTsboZRCFRG1uvb/TaSNlPr+sCGCfysQaxD1HUrz2cYDJDLckyoov96Q5/ljAo7EN+so1PxyZmsbPkTgJKiKFG7UyskUiEMwF9tMNaURaOK63kj0qVm0bR4TcErwa+GAIPMm51TR3Xro+U2OUjrDuwbyNlTNpfjJhDa8zZTcl1oGJd6nKqPmeU7RUx5TDTCRxXGKtnmBkXvOHNFP5S2Rgux5yugxfxBhG9gUhs2yKh73eoBLOVO4Ss2JiajERLgUihfYFpCfuhBk2E224nJ/jUC7InmupVuKgL1O8VfQIDAQAB",
   "minimum_chrome_version": "116",
   "permissions": ["nativeMessaging", "storage", "tabs", "webNavigation"],

@@ -5,6 +5,7 @@
   import Unlock from '../editor/Unlock.svelte';
   import Main from '../editor/Main.svelte';
   import { isMobile } from '../lib/api';
+  import { handleBack } from '../lib/back';
   import { bubble, startBubbleIfWanted } from '../lib/bubble';
 
   let { route = '' }: { route?: string } = $props();
@@ -47,6 +48,7 @@
   }
   onMount(() => {
     if (!isMobile) return;
+    handleBack();
     startBubbleIfWanted();
     bubble.status().then((s) => s.tapped && fromBubble()).catch(() => {});
     const l = bubble.onTap(() => bubble.status().then(fromBubble).catch(fromBubble));

@@ -2,6 +2,7 @@
   import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, errText, colorFor, initial, fileInfo, fmtSize, type Entry, type Kind, type UrlMode } from '../lib/api';
+  import { onBack } from '../lib/back';
   import Icon from '../lib/Icon.svelte';
   import Strength from './Strength.svelte';
   import Generator from './Generator.svelte';
@@ -60,6 +61,27 @@
   // The strength meter is shown only for a new password (just typed or generated).
   let originalPw = $state('');
 
+  const written = () => JSON.stringify([e, tagText]);
+  let opened = ''; // what was in the form when it opened
+
+  // Back closes the generator first; what was written here is thrown away only if the user says so.
+  onBack(() => {
+    if (showGen) showGen = false;
+    else if (opened && written() !== opened) leave();
+    else return false;
+    return true;
+  });
+  async function leave() {
+    const { ask } = await import('@tauri-apps/plugin-dialog');
+    const ok = await ask(tr('Amit itt módosítottál, még nincs elmentve.', 'Your changes here are not saved yet.'), {
+      title: tr('Elveted a módosításokat?', 'Discard changes?'),
+      kind: 'warning',
+      okLabel: tr('Elvetés', 'Discard'),
+      cancelLabel: tr('Szerkesztés folytatása', 'Keep editing'),
+    });
+    if (ok) onCancel();
+  }
+
   const COLORS = ['', '#0F766E', '#1D4ED8', '#B45309', '#334155', '#B91C1C', '#4338CA', '#047857', '#6D28D9', '#BE185D'];
 
   onMount(async () => {
@@ -83,6 +105,7 @@
         error = errText(err);
       }
     }
+    opened = written();
     titleEl?.focus();
   });
 

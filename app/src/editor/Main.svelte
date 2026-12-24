@@ -2,6 +2,7 @@
   import { tr } from '../lib/i18n';
   import { onMount } from 'svelte';
   import { api, on, fmtAgo, isMobile, type Status, type Counts } from '../lib/api';
+  import { onBack, stepBack } from '../lib/back';
   import Icon from '../lib/Icon.svelte';
   import Logo from '../lib/Logo.svelte';
   import EntryList from './EntryList.svelte';
@@ -34,30 +35,25 @@
   });
   function back() {
     if (editing) editing = null;
-    else selected = null;
+    else {
+      selected = null;
+      if (fromAudit) route = 'audit';
+      fromAudit = false;
+    }
     newUrl = '';
   }
-  // Android's back button: closes the drawer first, then the details.
-  onMount(() => {
-    if (!isMobile) return;
-    history.replaceState({ gs: 'root' }, '');
-    history.pushState({ gs: 'in' }, '');
-    const f = () => {
-      if (drawer) drawer = false;
-      else if (editing || selected) back();
-      else if (route && route !== 'passwords') go('passwords');
-      else {
-        history.back();
-        return;
-      }
-      history.pushState({ gs: 'in' }, '');
-    };
-    addEventListener('popstate', f);
-    return () => removeEventListener('popstate', f);
+  // The phone's Back: one step at a time, to the list of passwords.
+  onBack(() => {
+    if (drawer) drawer = false;
+    else if (isList && (editing || selected)) back();
+    else if (route && route !== 'passwords') go('passwords');
+    else return false;
+    return true;
   });
 
   let counts = $state<Counts | null>(null);
   let selected = $state<string | null>(null);
+  let fromAudit = false; // the open entry was opened from the security check, so Back leads there
   let editing = $state<string | null>(null); // entry identifier or 'new'
   let listKey = $state(0);
   // From the browser extension: "new:<address>" a new entry for the page, "entry:<id>" an entry.
@@ -111,6 +107,7 @@
 
   function go(r: string) {
     drawer = false;
+    fromAudit = false;
     route = r;
     editing = null;
     if (!isListRoute(r)) selected = null;
@@ -123,6 +120,7 @@
     route = route && isListRoute(route) ? route : 'passwords';
     selected = id;
     editing = null;
+    fromAudit = false;
   }
 
   // An entry not picked from the list on screen (just saved, or from elsewhere): the list goes to its kind.
@@ -182,7 +180,7 @@
   {#if narrow}
     <header class="topbar">
       {#if isList && (editing || selected)}
-        <button class="ib" aria-label={tr('Vissza', 'Back')} onclick={back}><Icon name="back" size={20} /></button>
+        <button class="ib" aria-label={tr('Vissza', 'Back')} onclick={stepBack}><Icon name="back" size={20} /></button>
       {:else}
         <button class="ib" aria-label={tr('Menü', 'Menu')} onclick={() => (drawer = true)}><Icon name="menu" size={20} /></button>
       {/if}
@@ -250,7 +248,7 @@
       {/if}
     </main>
   {:else if route === 'audit'}
-    <main class="page"><Audit onOpen={showEntry} /></main>
+    <main class="page"><Audit onOpen={(id) => (showEntry(id), (fromAudit = true))} /></main>
   {:else if route === 'generator'}
     <main class="page"><GeneratorPage /></main>
   {:else}
@@ -263,7 +261,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 52px;
+    height: calc(52px + env(safe-area-inset-top));
     flex: none;
     padding: 0 6px;
     background: var(--nav-bg);
@@ -306,6 +304,8 @@
     bottom: 0;
     left: 0;
     z-index: 31;
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
     width: min(290px, 84vw);
     transform: translateX(-105%);
     transition: transform 0.18s ease;
