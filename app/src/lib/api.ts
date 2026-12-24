@@ -144,7 +144,7 @@ export interface BrowserInfo {
 }
 
 export interface Counts {
-  all: number;
+  passwords: number;
   keys: number;
   favorites: number;
   tab: number;
