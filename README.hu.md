@@ -117,11 +117,12 @@ párosítást az appban. Az app frissítésekor a bővítmény is frissül.
   illő bejegyzésre, és az egyezést az app is ellenőrzi.
 
 **Kulcsok:** új bejegyzésnél a *Jelszó* mellett a *Kulcsok* típus is választható, aláíró kulcsokhoz, tokenekhez
-és más titkokhoz.
+és más titkokhoz. Saját listájuk van; a *Jelszavak* között nem látszanak, de az ottani keresés a kulcsokat is
+megtalálja. A kedvencek és a címkék mindkét típust mutatják, a kulcsokat a végén, külön cím alatt.
 
 - Kulcs-érték párok; az érték több soros is lehet (legfeljebb 64 KB), vagy egy fájl (legfeljebb 256 KB, például
   Android keystore). Együtt legfeljebb 3 MB, mert a széf minden változáskor egyben töltődik fel.
-- Másoláskor a szöveges fájl szövege, a bináris fájl base64 alakja kerül a vágólapra; a **Fájlba…** gomb az eredeti
+- A kulcs neve és értéke külön-külön másolható. Az érték másolásakor a szöveges fájl szövege, a bináris fájl base64 alakja kerül a vágólapra; a **Fájlba…** gomb az eredeti
   bájtokat menti ki, titkosítatlanul.
 - A lecserélt és törölt értékek a *Korábbi értékek* között maradnak (bejegyzésenként legfeljebb 20).
 - Nem kerül a fülre, a böngészőbővítménybe és a CSV-exportba.

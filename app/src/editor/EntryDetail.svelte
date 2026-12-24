@@ -101,7 +101,7 @@
 
 {#snippet keyRow(f: DetailField, field: string, when: number)}
   <div class="f keyrow" class:open={shown[field] !== undefined}>
-    <div class="l"><span class="mono kn">{f.name || tr('Mező', 'Field')}</span>{#if when}<br />{fmtDate(when)}{/if}</div>
+    <div class="l"><div class="knrow"><span class="mono kn">{f.name || tr('Mező', 'Field')}</span>{#if f.name}<button class="icon-btn" title={flash === `name:${field}` ? tr('Név másolva', 'Name copied') : tr('Név másolása', 'Copy name')} aria-label={tr(`Név másolása: ${f.name}`, `Copy name: ${f.name}`)} onclick={() => copy(`name:${field}`)}><Icon name={flash === `name:${field}` ? 'check' : 'copy'} size={14} /></button>{/if}</div>{#if when}{fmtDate(when)}{/if}</div>
     <div class="v">
       {#if f.file}<div class="small">{f.file} <span class="muted" style="white-space: nowrap">{fmtSize(f.size)}</span></div>{/if}
       {#if shown[field] !== undefined}<pre class="mono selectable">{shown[field]}</pre>{:else if !f.file}<span class="mono">••••••••</span>{/if}
@@ -109,7 +109,7 @@
     <div class="b">
       <button class="btn small" onclick={() => toggle(field)}>{shown[field] !== undefined ? tr('Elrejt', 'Hide') : tr('Mutat', 'Show')}</button>
       <button class="btn small" title={tr('Mentés fájlba, titkosítatlanul', 'Save to a file, unencrypted')} onclick={() => saveFile(field)}>{flash === `file:${field}` ? tr('Mentve', 'Saved') : tr('Fájlba…', 'To file…')}</button>
-      <button class="btn small primary" onclick={() => copy(field)}>{flash === field ? tr('Másolva', 'Copied') : tr('Másolás', 'Copy')}</button>
+      <button class="btn small primary" title={tr('Érték másolása', 'Copy value')} onclick={() => copy(field)}>{flash === field ? tr('Másolva', 'Copied') : tr('Másolás', 'Copy')}</button>
     </div>
   </div>
 {/snippet}
@@ -304,6 +304,14 @@
   }
   .url {
     color: var(--accent-ink);
+  }
+  .knrow {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .knrow .icon-btn {
+    flex: none;
   }
   .kn {
     word-break: break-all;
