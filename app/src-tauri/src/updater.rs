@@ -27,7 +27,11 @@ fn info(u: &Update) -> UpdateInfo {
 
 pub async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
     let updater = app.updater().map_err(|e| e.to_string())?;
-    let found = updater.check().await.map_err(|e| trf!("A frissítés nem ellenőrizhető: {e}", "Can't check for updates: {e}"))?;
+    let found = match updater.check().await {
+        // The Mac's files may join a release later than the others: until then there is nothing new for a Mac.
+        Err(tauri_plugin_updater::Error::TargetsNotFound(_)) => None,
+        r => r.map_err(|e| trf!("A frissítés nem ellenőrizhető: {e}", "Can't check for updates: {e}"))?,
+    };
     let st = app.state::<UpdateState>();
     let out = found.as_ref().map(info);
     *st.pending.lock() = found;

@@ -187,13 +187,29 @@ Linuxon a Tauri-függőségek kellenek hozzá (webkit2gtk-4.1, libsoup-3, ayatan
 
 ## Kiadás
 
-A `tauri.conf.json`, a `Cargo.toml` és a `package.json` verziószámának emelése után egy `v<verzió>` címke
-(pl. `v0.3.0`) feltöltése indítja a **Release** munkafolyamatot: aláírt Windows- és macOS-telepítő készül,
-és GitHub-kiadásként jelenik meg a `latest.json`-nal együtt. Titkos beállítások: `GOOGLE_CLIENT_JSON`,
-`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-A kiadás addig piszkozat, amíg minden fájl a helyére nem kerül, és az aláírások ellenőrzése
-(`.github/scripts/check-release.py`) le nem fut; utána a munkafolyamat közzéteszi. Kézzel is indítható, csak Windowsra
-vagy csak macOS-re is; a másik később hozzáadható, ilyenkor a piszkozatot kézzel kell közzétenni.
+1. A pull requestben emeld a verziószámot a `tauri.conf.json`-ban, a `Cargo.toml`-ban, a `package.json`-ban és az
+   `extension/manifest.json`-ban (és a két lock fájlban).
+2. A **Build** munkafolyamat minden rendszer telepítőjét egyszerre építi meg és próbálja ki. Ha zöld, olvaszd be.
+3. Told fel a `v<verzió>` címkét a `main` ágon. A **Release** munkafolyamat pontosan a kipróbált fájlokat adja ki: aláírja a
+   frissítőcsomagokat, ellenőriz minden aláírást, és megnézi, hogy a telepített programok megkapják-e a frissítést. Semmi
+   nem épül újra, kivéve, ha közben más is került a `main` ágra. Ha már csak a Mac hiányzik, mert sokáig vár szabad gépre,
+   öt perc múlva a többi kijön, és a Mac fájljai később kerülnek ugyanabba a kiadásba; addig a Maceken nem jelenik meg a
+   frissítés.
+
+Titkos beállítások: `GOOGLE_CLIENT_JSON`, `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`,
+`ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`. A kiadás megáll, ha az APK aláíró kulcsa nem a már kiadotté: a telefonok
+nem telepítenék frissítésként.
+
+**Melyik szám nő** (X.Y.Z): az X, ha valami megszokott dolog megszűnik, vagy a széfet az előző verzió már nem tudja
+megnyitni; az Y új funkciónál; a Z javításnál és szövegváltozásnál.
+
+**Milyen mély a próba:** az utolsó kiadás óta változott fájlok döntik el (`.github/scripts/scope.py`), mert egy Z verzió
+lehet egy kijavított szó, de egy kijavított szinkron is:
+
+- csak szöveg és fordítás: elkészülnek és ellenőrzöttek a telepítők, és a programnak minden rendszeren el kell indulnia;
+- csak a felület egy része vagy a lebegő lakat: ezek próbái is;
+- minden más (titkosítás, tárolás, feloldás, szinkron, bejelentkezés, frissítő), új X vagy Y, vagy ha nem dönthető el:
+  minden próba.
 
 ## Ami a régi nevén maradt
 

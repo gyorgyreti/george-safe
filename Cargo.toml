@@ -8,8 +8,7 @@ edition = "2021"
 license = "MIT"
 
 [profile.release]
-codegen-units = 1
-lto = true
+codegen-units = 1   # with "lto = true" the last step takes twice as long, for a program 10% smaller
 opt-level = "s"
 panic = "abort"
 strip = true

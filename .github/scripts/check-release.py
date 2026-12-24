@@ -1,4 +1,4 @@
-"""Checks a finished draft release before it goes public: every file is there, the updater's signatures are good for the
+"""Checks a finished release's files before they go public: every file is there, the updater's signatures are good for the
 key built into the installed apps, latest.json points to the files of this version, and the APK is signed with the same
 key as the one before it. Usage: check-release.py <folder of the files> <version> [<APK of the last release>]"""
 
@@ -15,7 +15,9 @@ DIR, VERSION = sys.argv[1:3]
 OLD_APK = sys.argv[3] if len(sys.argv) > 3 else None
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 SITE = f"https://github.com/gyorgyreti/perecix-safe/releases/download/v{VERSION}/"
-PLATFORMS = ("windows-x86_64", "darwin-aarch64", "darwin-x86_64")
+# The Mac's files may be added to the release later; until then nothing may offer them.
+MAC = any("universal" in n for n in os.listdir(DIR))
+PLATFORMS = ("windows-x86_64", "darwin-aarch64", "darwin-x86_64") if MAC else ("windows-x86_64",)
 
 
 def path(name):
@@ -62,11 +64,12 @@ with open(path("latest.json"), encoding="utf-8") as f:
 assert latest["version"] == VERSION, f"latest.json is for {latest['version']}"
 for p in PLATFORMS:
     assert p in latest["platforms"], f"latest.json has no {p}"
+assert MAC or not any(p.startswith("darwin") for p in latest["platforms"]), "latest.json offers a Mac file that is not there"
 for p, entry in latest["platforms"].items():
     assert entry["url"].startswith(SITE), f"{p}: {entry['url']}"
 for url, signature in {(e["url"], e["signature"]) for e in latest["platforms"].values()}:
     check_signature(url.removeprefix(SITE), signature)
-assert any(n.endswith(".dmg") and VERSION in n for n in os.listdir(DIR)), "there is no .dmg"
+assert not MAC or any(n.endswith(".dmg") and VERSION in n for n in os.listdir(DIR)), "there is no .dmg"
 apks = [path(f"{n}-safe-{VERSION}.apk") for n in ("perecix", "george")]
 if OLD_APK:
     was = signer(OLD_APK)
