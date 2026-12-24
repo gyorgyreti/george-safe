@@ -28,6 +28,7 @@ for f in rustup cargo/bin/cargo jdk/bin/java sdk/ndk sdk/emulator google_client.
 commit=$(git rev-parse HEAD); key=$(.github/scripts/tested.sh key); draft=local-$key
 version=$(jq -r .version app/src-tauri/tauri.conf.json)
 if [ -n "$hand" ]; then
+  if gh release view "local-windows-$key" > /dev/null 2>&1; then echo "Our PC is already working on this."; exit 1; fi
   gh release view "$draft" > /dev/null 2>&1 || gh release create "$draft" --draft --title "Being built on our own Mac" --notes "Build takes the files from here, then deletes it." > /dev/null
   say "GitHub knows about it: push now"
 fi
