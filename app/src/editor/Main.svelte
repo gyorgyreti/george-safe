@@ -251,7 +251,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 52px;
+    height: calc(52px + env(safe-area-inset-top));
     flex: none;
     padding: 0 6px;
     background: var(--nav-bg);
