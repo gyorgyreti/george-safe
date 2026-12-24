@@ -209,6 +209,27 @@ may be a corrected word and a corrected sync too:
 - anything else (encryption, storage, unlocking, sync, sign-in, the updater), a new X or Y, or if it cannot be told: every
   trial.
 
+### Building on our own Mac
+
+GitHub's free Macs are slow, and sometimes there is none. `.github/scripts/build-here.sh` makes the Mac's installer and the
+APK on our own Mac, side by side, runs the core's tests and the Android trials in emulators, and hands the files over to
+Build:
+
+1. Commit, then start `.github/scripts/build-here.sh`. In a few seconds it says "push now".
+2. Push and open the pull request. Build sees that the Mac is at work, makes only the Windows installer itself, and waits.
+3. Build tries the Mac's installer on a clean Mac of GitHub, and signs the APK. Merging and releasing are the same as above.
+
+If the computer is off, there is nothing to do: Build makes everything itself, only slower. If the script fails, *Re-run all
+jobs* at Build does the same. Twice a week Build makes everything itself anyway.
+
+The computer has no signing key, and nothing runs on it that GitHub could start: only what is started there by hand. **Never
+start it on someone else's pull request.**
+
+It needs, once, all in `~/.perecix-build` (nothing goes to the system or to the shell's settings): `rustup` and `cargo` with
+the Mac's and Android's targets, a JDK 17 in `jdk`, the Android tools in `sdk` (command line tools, platform tools, platform
+and build tools, NDK, emulator, the `android-35;google_apis;arm64-v8a` image), and `google_client.json`. Without
+`--no-hand` it also needs a signed in `gh`.
+
 ## What kept its old name
 
 Before 0.7.0 the app was called George Safe. The following **must not be renamed**, because the users' existing vault,

@@ -211,6 +211,29 @@ lehet egy kijavított szó, de egy kijavított szinkron is:
 - minden más (titkosítás, tárolás, feloldás, szinkron, bejelentkezés, frissítő), új X vagy Y, vagy ha nem dönthető el:
   minden próba.
 
+### Építés a saját Macünkön
+
+A GitHub ingyenes Mac gépei lassúak, és néha egy sincs szabad. A `.github/scripts/build-here.sh` a saját Macünkön, egyszerre
+készíti el a Mac telepítőjét és az APK-t, lefuttatja a mag tesztjeit és emulátorokban az androidos próbákat, majd a fájlokat
+átadja a Buildnek:
+
+1. Commitolj, majd indítsd el a `.github/scripts/build-here.sh`-t. Néhány másodperc múlva kiírja, hogy „push now”.
+2. Told fel az ágat, és nyisd meg a pull requestet. A Build látja, hogy a Mac dolgozik, maga csak a windowsos telepítőt
+   készíti el, és vár.
+3. A Build a GitHub egy tiszta Macjén kipróbálja a Mac telepítőjét, és aláírja az APK-t. A beolvasztás és a kiadás ugyanaz,
+   mint fent.
+
+Ha a gép ki van kapcsolva, nincs teendő: a Build mindent maga készít el, csak lassabban. Ha a script hibázik, a Buildnél a
+*Re-run all jobs* ugyanezt teszi. Hetente kétszer a Build amúgy is mindent maga készít el.
+
+A gépen nincs aláíró kulcs, és semmi olyan nem fut rajta, amit a GitHub indíthatna: csak az, amit ott kézzel indítanak.
+**Másvalaki pull requestjén soha ne indítsd el.**
+
+Egyszer kell hozzá, minden a `~/.perecix-build` mappában (a rendszerbe és a parancssor beállításaiba nem kerül semmi):
+`rustup` és `cargo` a Mac és az Android célrendszereivel, egy JDK 17 a `jdk`-ban, az androidos eszközök az `sdk`-ban
+(parancssori eszközök, platform tools, platform és build tools, NDK, emulátor, az `android-35;google_apis;arm64-v8a`
+rendszerkép), és a `google_client.json`. `--no-hand` nélkül egy bejelentkezett `gh` is.
+
 ## Ami a régi nevén maradt
 
 A 0.7.0 előtt a program neve George Safe volt. Az alábbiakat **nem szabad átnevezni**, mert a felhasználók

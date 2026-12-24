@@ -27,7 +27,10 @@ cat > "$together/cargo" <<EOF
 #!/usr/bin/env bash
 if [ "\$1" = build ] && [ ! -e "$together/done" ]; then
   touch "$together/done"
-  for t in ${targets[*]}; do [[ " \$* " == *" --target \$t "* ]] || set -- "\$@" --target "\$t"; done
+  more=()
+  for t in ${targets[*]}; do [[ " \$* " == *" --target \$t "* ]] || more+=(--target "\$t"); done
+  # From empty, two of Tauri's plugins may write the same file at the same time and fail: then one after the other after all.
+  if [ \${#more[@]} != 0 ]; then "$real" "\$@" "\${more[@]}" && exit 0; fi
 fi
 exec "$real" "\$@"
 EOF

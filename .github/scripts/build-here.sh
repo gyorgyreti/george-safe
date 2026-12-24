@@ -34,9 +34,10 @@ if [ -n "$hand" ]; then
   say "GitHub knows about it: push now"
 fi
 pids=()
+stop() { local c; for c in $(pgrep -P "$1"); do stop "$c"; done; kill "$1" 2> /dev/null || true; }
 finish() {
   code=$?
-  for p in ${pids[@]+"${pids[@]}"}; do kill "$p" 2> /dev/null || true; done
+  for p in ${pids[@]+"${pids[@]}"}; do stop "$p"; done
   for port in $(seq 5600 2 5606); do "$ANDROID_HOME/platform-tools/adb" -s emulator-$port emu kill > /dev/null 2>&1 || true; done
   "$ANDROID_HOME/platform-tools/adb" kill-server 2> /dev/null || true
   if [ $code != 0 ] && [ -n "$hand" ]; then
