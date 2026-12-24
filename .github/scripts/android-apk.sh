@@ -8,6 +8,10 @@ android=app/src-tauri/gen/android/app
 (cd app && npx tauri android init --ci)
 cp -r app/src-tauri/icons/android/* $android/src/main/res/
 rm -f $android/src/main/res/drawable*/ic_launcher_*.xml
+# The app's window stays when the phone's font size, theme or network changes too. Android would make a new one otherwise, and
+# Tauri does not follow it: the page would slide under the clock and Back would leave the app.
+perl -pi -e 's/(android:configChanges=")/$1mcc|mnc|touchscreen|navigation|fontScale|density|layoutDirection|colorMode|fontWeightAdjustment|grammaticalGender|assetsPaths|/' $android/src/main/AndroidManifest.xml
+grep -q 'configChanges="mcc.*|uiMode' $android/src/main/AndroidManifest.xml
 
 # Tauri compiles for one processor after the other. When it asks for the first one, this cargo makes them all side by side;
 # the later calls find theirs ready. The C compilers are named for each, as Tauri names only that of the one it asks for.
