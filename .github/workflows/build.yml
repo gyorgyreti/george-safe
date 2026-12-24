@@ -444,16 +444,21 @@ jobs:
         with: { name: Perecix-Safe-android-phone, path: "out/*.apk", if-no-files-found: error }
       - run: gh release delete "$DRAFT" --yes
 
+  # It asks for a machine at once, as few Macs are free at a time, and waits on that for the files.
   macos-trial:
-    needs: [plan, from-our-mac]
+    needs: plan
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == 'yes'
     runs-on: macos-15-intel
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
-        with: { name: Perecix-Safe-mac, path: package }
-      - uses: actions/download-artifact@v5
-        with: { name: keychain-test, path: tests }
+      - name: Wait for the files
+        run: |
+          until gh run download "$GITHUB_RUN_ID" --name keychain-test --dir tests 2> /dev/null; do
+            [ "$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[] | select(.name == "from-our-mac") | .conclusion')" != failure ] || { echo "::error::the files have not come"; exit 1; }
+            sleep 5
+          done
+          gh run download "$GITHUB_RUN_ID" --name Perecix-Safe-mac --dir package
       - name: Keychain entries with a new name
         run: |
           chmod +x tests/keychain-test
