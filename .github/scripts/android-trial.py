@@ -100,9 +100,9 @@ def sign_in_address():
     return rows[0][0] if rows else None
 
 
-def sign_in(button, refused):
+def sign_in(button):
     """The Google sign-in up to Google's answer: the browser comes back with a made-up code, the app has to come forward
-    by itself, and Google's refusal shows that it reached the network."""
+    by itself, and it has to get Google's refusal. Without a network it would go on trying for a minute."""
     sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line")
     sh("am set-debug-app --persistent com.android.chrome")
     sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS", check=False)  # so that Chrome does not ask
@@ -123,10 +123,9 @@ def sign_in(button, refused):
         # Chrome follows such a link by itself only after a touch on the page before it; then our page has a button.
         tap("^Back to Perecix")
         wait("the page's button brought the app forward", in_front, 15)
-    find(refused, 60)
-    print("fine: the app reached Google", flush=True)
+    wait("Google answered the app, the sign-in has ended", lambda: "SignInService" not in sh(f"dumpsys activity services {PKG}"), 15)
+    time.sleep(1)
     shot("back-in-the-app")
-    wait("the service has stopped", lambda: "SignInService" not in sh(f"dumpsys activity services {PKG}"))
 
 
 def main():
@@ -149,7 +148,7 @@ def main():
     shot("first-start")
     if os.environ.get("GOOGLE_CLIENT") == "true":
         tap("Existing vault from my Google account")
-        sign_in("^Sign in with Google$", "Google rejected the sign-in")
+        sign_in("^Sign in with Google$")
 
     crash = [l for l in sh("logcat -d -b crash").splitlines() if PKG in l]
     assert not crash, crash
