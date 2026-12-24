@@ -96,6 +96,9 @@ android() {
   .github/scripts/android-apk.sh "$W/out/unsigned.apk" aarch64 armv7
   ANDROID_KEYSTORE='' .github/scripts/sign-apk.sh "$W/out/unsigned.apk" "$W/trial"
 }
+upload() {
+  cd "$W/out"; HOME=$user gh release upload "$draft" --clobber ./*.dmg ./*.app.tar.gz unsigned.apk keychain-test
+}
 trial() {
   local part=$1 port=$2 adb=$ANDROID_HOME/platform-tools/adb emu
   [ -d "$ANDROID_AVD_HOME/$part.avd" ] || echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n "$part" -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_6
@@ -122,13 +125,15 @@ port=5600
 for part in $(jq -r '.[]' <<< "$parts"); do step "trial-$part" trial "$part" $port; port=$((port + 2)); done
 wait "${pids[0]}" || exit 1
 step mac-tests mac_tests
+wait "${pids[${#pids[@]}-1]}" || exit 1
+cp "$W"/mac/target/universal-apple-darwin/release/bundle/dmg/*.dmg "$W"/mac/target/*.app.tar.gz "$W/out/"
+[ -z "$hand" ] || step upload upload  # it goes while the trials run
 all_well
 
-cp "$W"/mac/target/universal-apple-darwin/release/bundle/dmg/*.dmg "$W"/mac/target/*.app.tar.gz "$W/out/"
 jq -n --arg commit "$commit" --argjson android "$parts" '{commit: $commit, android: $android}' > "$W/out/ready.json"
 say "made and tried: $(cd "$W/out" && ls | tr '\n' ' ')"
 if [ -n "$hand" ]; then
-  # ready.json goes last: Build takes the files when it sees it
-  (cd "$W/out" && HOME=$user gh release upload "$draft" --clobber ./*.dmg ./*.app.tar.gz unsigned.apk keychain-test && HOME=$user gh release upload "$draft" --clobber ready.json)
+  # Build takes the files when it sees this one
+  HOME=$user gh release upload "$draft" --clobber "$W/out/ready.json"
   say "handed over to Build"
 fi
