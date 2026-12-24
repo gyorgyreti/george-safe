@@ -563,6 +563,26 @@ def floating_panel():
     assert not visible("^The floating padlock brings up"), "it is offered again although it was turned off"
 
 
+def unlock():
+    """The restarted phone's PIN, touched on its number pad: the lock screen does not always hand typed keys to it."""
+    end = time.time() + 120
+    while "KeyguardShowing=true" in sh("dumpsys window"):
+        assert time.time() < end, "the phone can't be unlocked"
+        sh("wm dismiss-keyguard")
+        settle()
+        if not visible("(?i)PIN"):
+            continue
+        x, y = find("^1$")
+        for _ in range(4):
+            sh(f"input tap {x} {y}")
+        tap("^Enter$")
+        until = time.time() + 6
+        while "KeyguardShowing=true" in sh("dumpsys window") and time.time() < until:
+            time.sleep(0.3)
+        if time.time() >= until:
+            shot("pin-not-taken")
+
+
 def padlock_stays():
     """The padlock and its panel outlive the app's screen, the app itself and the phone's restart."""
     # Safe is swiped away from the recent apps, then opened again.
@@ -609,19 +629,7 @@ def padlock_stays():
     sh("input keyevent WAKEUP")
     wait("the phone is locked", lambda: "KeyguardShowing=true" in sh("dumpsys window", check=False), 60)
     settle()
-    # Just started, the phone may not take the wish to unlock it, nor the PIN: then once more.
-    end = time.time() + 120
-    while (locked := "KeyguardShowing=true" in sh("dumpsys window")) and time.time() < end:
-        sh("wm dismiss-keyguard")
-        settle()
-        if not visible("(?i)PIN"):
-            continue
-        sh("input text 1111")
-        sh("input keyevent ENTER")
-        until = time.time() + 6
-        while "KeyguardShowing=true" in sh("dumpsys window") and time.time() < until:
-            time.sleep(0.3)
-    assert not locked, "the phone can't be unlocked"
+    unlock()
     wait("the padlock is there after a restart", padlock, 120)
     another_app()
     open_panel()
