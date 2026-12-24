@@ -602,18 +602,19 @@ def padlock_stays():
     sh("input keyevent WAKEUP")
     wait("the phone is locked", lambda: "KeyguardShowing=true" in sh("dumpsys window", check=False), 60)
     settle()
-    for _ in range(5):  # it shows its lock some time before it takes the PIN
+    # Just started, the phone may not take the wish to unlock it, nor the PIN: then once more.
+    end = time.time() + 120
+    while (locked := "KeyguardShowing=true" in sh("dumpsys window")) and time.time() < end:
         sh("wm dismiss-keyguard")
-        wait("the phone asks for its PIN", lambda: visible("(?i)PIN"), 30)
-        time.sleep(1)
+        settle()
+        if not visible("(?i)PIN"):
+            continue
         sh("input text 1111")
         sh("input keyevent ENTER")
         until = time.time() + 6
-        while (locked := "KeyguardShowing=true" in sh("dumpsys window")) and time.time() < until:
+        while "KeyguardShowing=true" in sh("dumpsys window") and time.time() < until:
             time.sleep(0.3)
-        if not locked:
-            break
-        shot("pin-not-taken")
+    assert not locked, "the phone can't be unlocked"
     wait("the padlock is there after a restart", padlock, 120)
     another_app()
     open_panel()
