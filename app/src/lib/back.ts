@@ -24,7 +24,13 @@ export function stepBack(): boolean {
 /** From the first screen the app goes to the background as it is. */
 export function handleBack() {
   if (!isMobile) return;
-  onBackButtonPress(() => {
+  const back = () => {
     if (!stepBack()) bubble.back().catch(() => {});
-  }).catch(() => {});
+  };
+  onBackButtonPress(back).catch(() => {});
+  // From a screen that was opened again after the app had been swiped away (Back.kt in the gs-bubble plugin).
+  window.addEventListener('phone-back', (e) => {
+    e.preventDefault();
+    back();
+  });
 }

@@ -13,7 +13,7 @@ import androidx.core.content.ContextCompat
 /** Whether the floating padlock is on, and when it may be seen. */
 internal object Padlock {
     private const val ON = "on"
-    /** Written by versions before 0.9.5 when the padlock was turned off with a long press. */
+    /** Written by versions before 0.9.7 when the padlock was turned off with a long press. */
     private const val OLD_OFF = "off_by_user"
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -55,7 +55,9 @@ internal object Padlock {
             override fun onActivityStarted(a: Activity) = screenShown(a)
             override fun onActivityStopped(a: Activity) = screenGone(a)
             override fun onActivityDestroyed(a: Activity) = screenGone(a)
-            override fun onActivityCreated(a: Activity, state: Bundle?) {}
+            override fun onActivityCreated(a: Activity, state: Bundle?) {
+                if (a.javaClass.name == a.packageManager.getLaunchIntentForPackage(a.packageName)?.component?.className) Back.follow(a)
+            }
             override fun onActivityResumed(a: Activity) {}
             override fun onActivityPaused(a: Activity) {}
             override fun onActivitySaveInstanceState(a: Activity, out: Bundle) {}

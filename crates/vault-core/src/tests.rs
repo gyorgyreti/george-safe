@@ -578,6 +578,23 @@ fn keys_survive_save_and_open() {
 }
 
 #[test]
+fn keys_are_not_among_the_passwords() {
+    let mut key = keys_entry(&[("TOKEN", "x")]);
+    key.favorite = true;
+    key.tags = vec!["work".into()];
+    let mut password = Entry::new("Mail");
+    password.tags = vec!["work".into()];
+    assert!(password.listed("passwords", "") && !password.listed("keys", ""));
+    assert!(key.listed("keys", "") && !key.listed("passwords", "") && !key.listed("passwords", "  "));
+    // Searching from the passwords finds the keys too.
+    assert!(key.listed("passwords", "token") && !key.listed("passwords", "mail"));
+    assert!(!password.listed("keys", "mail"));
+    // The favorites and the tags hold both kinds.
+    assert!(key.listed("favorites", "") && !password.listed("favorites", ""));
+    assert!(key.listed("tag:work", "") && password.listed("tag:work", "") && !key.listed("tag:home", ""));
+}
+
+#[test]
 fn key_display_and_export() {
     assert_eq!(keys::display(PEM), PEM);
     assert_eq!(keys::display(&keys::encode_file("a.pem", PEM.as_bytes())), PEM);

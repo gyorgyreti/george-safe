@@ -54,7 +54,8 @@ A frissítés aláírt: a program csak a saját aláírókulccsal készült fris
    széf előbb az ujjlenyomatot vagy a mesterjelszót kéri. Egy bejegyzésre koppintva a jelszava a vágólapra kerül, és az
    ablak bezárul. Az ablak képernyőképen nem látszik. A lakat húzással áthelyezhető, hosszan nyomva kikapcsol; a kapcsolója
    a Beállítások › Általános alatt van.
-5. **Ujjlenyomatos feloldás:** Beállítások › Biztonság › Gyors feloldás.
+5. **Ujjlenyomatos feloldás:** a mesterjelszó beírása után az app magától felajánlja; később Beállítások › Biztonság ›
+   Gyors feloldás.
 6. Új verziónál az app jelez; a „Letöltés” után az új APK a régire települ, az adatok megmaradnak.
 
 ## Nyelv
@@ -120,11 +121,12 @@ párosítást az appban. Az app frissítésekor a bővítmény is frissül.
   illő bejegyzésre, és az egyezést az app is ellenőrzi.
 
 **Kulcsok:** új bejegyzésnél a *Jelszó* mellett a *Kulcsok* típus is választható, aláíró kulcsokhoz, tokenekhez
-és más titkokhoz.
+és más titkokhoz. Saját listájuk van; a *Jelszavak* között nem látszanak, de az ottani keresés a kulcsokat is
+megtalálja. A kedvencek és a címkék mindkét típust mutatják, a kulcsokat a végén, külön cím alatt.
 
 - Kulcs-érték párok; az érték több soros is lehet (legfeljebb 64 KB), vagy egy fájl (legfeljebb 256 KB, például
   Android keystore). Együtt legfeljebb 3 MB, mert a széf minden változáskor egyben töltődik fel.
-- Másoláskor a szöveges fájl szövege, a bináris fájl base64 alakja kerül a vágólapra; a **Fájlba…** gomb az eredeti
+- A kulcs neve és értéke külön-külön másolható. Az érték másolásakor a szöveges fájl szövege, a bináris fájl base64 alakja kerül a vágólapra; a **Fájlba…** gomb az eredeti
   bájtokat menti ki, titkosítatlanul.
 - A lecserélt és törölt értékek a *Korábbi értékek* között maradnak (bejegyzésenként legfeljebb 20).
 - Nem kerül a fülre, a böngészőbővítménybe és a CSV-exportba.

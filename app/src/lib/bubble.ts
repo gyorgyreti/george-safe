@@ -10,7 +10,7 @@ export interface BubbleStatus {
   on?: boolean;
 }
 
-/** Before 0.9.5 the choice was kept here. */
+/** Before 0.9.7 the choice was kept here. */
 const OLD_KEY = 'gs-bubble';
 
 export const bubble = {

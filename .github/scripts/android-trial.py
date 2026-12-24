@@ -102,12 +102,17 @@ def sign_in_address():
     return rows[0][0] if rows else None
 
 
-def sign_in(button):
-    """The Google sign-in up to Google's answer: the browser comes back with a made-up code, the app has to come forward
-    by itself, and it has to get Google's refusal. Without a network it would go on trying for a minute."""
+def quiet_chrome():
+    """Chrome without its first questions."""
     sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line")
     sh("am set-debug-app --persistent com.android.chrome")
     sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS", check=False)  # so that Chrome does not ask
+
+
+def sign_in(button):
+    """The Google sign-in up to Google's answer: the browser comes back with a made-up code, the app has to come forward
+    by itself, and it has to get Google's refusal. Without a network it would go on trying for a minute."""
+    quiet_chrome()
     wait("the phone is online", lambda: "VALIDATED" in sh("dumpsys connectivity | grep 'NetworkAgentInfo{'", check=False), 60)
     tap(button)
     wait("the browser opened for the sign-in", lambda: not in_front())
@@ -171,6 +176,7 @@ def back_button():
     find("^Menu$", 60)
 
     tap("^Menu$")
+    shot("menu")
     press_back("the menu closes", "^Menu$", "^Close menu$")
     tap("^Menu$")
     tap("^Keys")
@@ -180,7 +186,7 @@ def back_button():
     sh("input keyevent ENTER")
     find("^Edit$")
     shot("a-key")
-    press_back("from a key to the list of keys", "^Signing", "^Edit$")
+    press_back("from a key to the list of keys", "Signing", "^Edit$")
     find("^Keys$")
 
     tap("^Lock$")
@@ -188,10 +194,10 @@ def back_button():
     sh("input text 'trial-password'")
     sh("input keyevent ENTER")
     # Right after the unlock, with a single touch on the page.
-    tap("^Signing", 60)
+    tap("Signing", 60)
     find("^Edit$")
-    press_back("from a key to the list, right after an unlock", "^Signing", "^Edit$")
-    tap("^Signing")
+    press_back("from a key to the list, right after an unlock", "Signing", "^Edit$")
+    tap("Signing")
     tap("^Edit$")
     press_back("from editing to the key", "^Edit$", "^Save$")
     tap("^Edit$")
@@ -199,15 +205,15 @@ def back_button():
     sh("input text 'X'")
     press_back("it asks before throwing away what was written", "(?i)^Keep editing$")
     tap("(?i)^Keep editing$")
-    find("^Save$")
+    assert visible("^Save$"), "the form is gone"
     press_back("it asks again", "(?i)^Discard$")
     tap("(?i)^Discard$")
     find("^Edit$")
     assert not visible("SigningX|XSigning"), "the discarded change was saved"
-    press_back("from the key to the list", "^Signing", "^Edit$")
-    press_back("from the keys to all items", "^Perecix Safe$")
+    press_back("from the key to the list", "Signing", "^Edit$")
+    press_back("from the keys to the passwords", "^New entry$", "Signing")
     leave()
-    find("^Signing")
+    find("^New entry$")
     shot("opened-again")
 
 
@@ -294,8 +300,15 @@ def screen(name):
 
 
 def another_app():
-    sh("am start -a android.settings.SETTINGS")
-    wait("another app is in front with the padlock above it", lambda: not in_front() and padlock(), 20)
+    """Chrome, as the phone's own settings hide every such padlock."""
+    quiet_chrome()
+    sh("am start -a android.intent.action.VIEW -d about:blank com.android.chrome")
+    wait("another app is in front with the padlock above it", lambda: other_in_front() and padlock(), 30)
+    time.sleep(2)
+
+
+def other_in_front():
+    return "com.android.chrome" in sh("dumpsys activity activities | grep topResumedActivity")
 
 
 def open_panel():
@@ -311,7 +324,7 @@ def with_finger():
 
 
 def closed():
-    wait("the panel is closed, the other app is in front again", lambda: not panel_open() and "com.android.settings" in sh("dumpsys activity activities | grep topResumedActivity"), 10)
+    wait("the panel is closed, the other app is in front again", lambda: not panel_open() and other_in_front(), 10)
 
 
 def no_crash():
@@ -388,12 +401,13 @@ def floating_panel():
     assert "SECURE" in "".join(w for w in re.split(r"\n  Window #", sh("dumpsys window windows")) if "PanelActivity" in w.split("\n")[0]), "the panel can be seen in screenshots"
     tap("^Copy password: Bank$")
     closed()
-    tap("(?i)^Search settings$")
+    x1, y1, x2, y2 = next(map(int, re.findall(r"\d+", n.get("bounds"))) for n in nodes() if n.get("resource-id", "").endswith("id/url_bar"))
+    sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     time.sleep(2)
     sh("input keyevent PASTE")
     find("^bank-password$")
     print("fine: the password can be pasted in the other app", flush=True)
-    sh("am force-stop com.android.settings")
+    sh("am force-stop com.android.chrome")
 
     another_app()
     open_panel()
@@ -461,7 +475,6 @@ def padlock_stays():
     shot("recent-apps")
     sh("input swipe 540 1200 540 100 150")
     wait("Safe is swiped away", lambda: f"{PKG}/.MainActivity" not in sh("dumpsys activity activities"), 15)
-    sh("input keyevent HOME")
     another_app()
     open_panel()
     find("^Copy password: Bank$")

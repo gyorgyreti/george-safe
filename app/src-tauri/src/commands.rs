@@ -320,7 +320,7 @@ pub(crate) fn with_vault<T>(st: &AppState, f: impl FnOnce(&mut Vault) -> Res<T>)
     f(v)
 }
 
-/// view: all | keys | favorites | tab | trash | tag:<name>
+/// view: passwords | keys | favorites | tab | trash | tag:<name>
 #[tauri::command]
 pub fn list_entries(st: State<AppState>, view: String, query: String) -> Res<Vec<Summary>> {
     with_vault(&st, |v| {
@@ -331,18 +331,13 @@ pub fn list_entries(st: State<AppState>, view: String, query: String) -> Res<Vec
             d.entries
                 .iter()
                 .filter(|e| if view == "trash" { e.in_trash() } else { !e.in_trash() })
-                .filter(|e| match view.as_str() {
-                    "favorites" => e.favorite,
-                    "keys" => e.is_keys(),
-                    v if v.starts_with("tag:") => e.tags.iter().any(|t| t == &v[4..]),
-                    _ => true,
-                })
-                .filter(|e| e.matches(&query))
+                .filter(|e| if view == "trash" { e.matches(&query) } else { e.listed(&view, &query) })
                 .map(summary)
                 .collect()
         };
         if view != "tab" {
-            out.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+            // Where both kinds are listed, the keys come after the passwords (under a heading of their own).
+            out.sort_by_key(|s| (s.kind == keys::KIND, s.title.to_lowercase()));
         }
         Ok(out)
     })
@@ -350,7 +345,7 @@ pub fn list_entries(st: State<AppState>, view: String, query: String) -> Res<Vec
 
 #[derive(Serialize)]
 pub struct Counts {
-    pub all: usize,
+    pub passwords: usize,
     pub keys: usize,
     pub favorites: usize,
     pub tab: usize,
@@ -365,7 +360,7 @@ pub fn counts(st: State<AppState>) -> Res<Counts> {
         let d = &v.data;
         let now = vault_core::now_ms();
         Ok(Counts {
-            all: d.active().count(),
+            passwords: d.active().filter(|e| !e.is_keys()).count(),
             keys: d.active().filter(|e| e.is_keys()).count(),
             favorites: d.active().filter(|e| e.favorite).count(),
             tab: d.active().filter(|e| e.on_tab).count(),
@@ -657,6 +652,13 @@ pub fn set_tab_order(app: AppHandle, ids: Vec<String>) -> Res<()> {
 /// The text of a field and whether it is a secret; the entry counts as used.
 pub(crate) fn field_to_copy(v: &mut Vault, id: &str, field: &str) -> Res<(String, bool)> {
     let e = v.data.get(id).ok_or(tr!("A bejegyzés nem található.", "Entry not found."))?;
+    if let Some(of) = field.strip_prefix("name:") {
+        let name = stored_field(e, of)?.0.to_string();
+        if name.is_empty() {
+            return Err(tr!("Ez a mező üres.", "This field is empty.").into());
+        }
+        return Ok((name, false));
+    }
     let secret = !matches!(field, "username" | "url") && !(field.starts_with("custom:") && !e.custom_fields.get(field[7..].parse::<usize>().unwrap_or(usize::MAX)).map(|f| f.hidden).unwrap_or(true));
     let text = secret_field(e, field)?;
     if text.is_empty() {
@@ -668,7 +670,8 @@ pub(crate) fn field_to_copy(v: &mut Vault, id: &str, field: &str) -> Res<(String
     Ok((text, secret))
 }
 
-/// Copies to the clipboard. field: password | username | totp | url | custom:<i> | history:<i> | fhistory:<i>
+/// Copies to the clipboard. field: password | username | totp | url | custom:<i> | history:<i> | fhistory:<i>;
+/// name:custom:<i> | name:fhistory:<i>: the name of the field, which is not a secret
 #[tauri::command]
 pub fn copy(app: AppHandle, id: String, field: String) -> Res<u32> {
     let st = app.state::<AppState>();
