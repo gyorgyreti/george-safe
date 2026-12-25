@@ -590,7 +590,7 @@ def floating_panel():
     drag = threading.Thread(target=sh, args=(f"input swipe {x} {y} 540 2390 5000",))
     drag.start()
     wait("the cross is there while the padlock is dragged", lambda: "Padlock target" in shown_overlays(), 5)
-    time.sleep(2.5)
+    time.sleep(3.2)
     shot("padlock-over-the-cross")
     drag.join()
     wait("dropped on the cross the padlock is gone", lambda: not padlock() and "Padlock target" not in shown_overlays())
