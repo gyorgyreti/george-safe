@@ -47,6 +47,8 @@ pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
+        // On a Mac the first press would only wake the window: the tab could be dragged only after a click.
+        .accept_first_mouse(true)
         .visible_on_all_workspaces(true)
         .content_protected(protect)
         .visible(false)
@@ -62,6 +64,7 @@ pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
+        .accept_first_mouse(true)
         .visible_on_all_workspaces(true)
         .content_protected(protect)
         .visible(false)
