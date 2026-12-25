@@ -28,16 +28,28 @@ internal object Padlock {
 
     fun allowed(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 
-    fun start(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, BubbleService::class.java))
+    val shown get() = BubbleService.instance?.shown == true
 
-    fun stop(ctx: Context) = ctx.stopService(Intent(ctx, BubbleService::class.java))
+    fun start(ctx: Context) {
+        BubbleService.instance?.comeBack() ?: ContextCompat.startForegroundService(ctx, Intent(ctx, BubbleService::class.java))
+    }
+
+    fun stop(ctx: Context) {
+        BubbleService.instance?.leave() ?: ctx.stopService(Intent(ctx, BubbleService::class.java))
+    }
 
     /** The screens of Safe that can be seen now, the panel among them: the padlock is hidden above these. */
     private val screens = HashSet<Activity>()
     val hidden get() = screens.isNotEmpty()
 
+    private fun isMain(a: Activity) = a.javaClass.name == a.packageManager.getLaunchIntentForPackage(a.packageName)?.component?.className
+
     fun screenShown(a: Activity) {
         screens.add(a)
+        // Thrown away it was gone only until now.
+        if (!shown && isMain(a) && wanted(a) == true && allowed(a)) {
+            runCatching { start(a) }.onFailure { Log.w("Padlock", "it did not start", it) }
+        }
         BubbleService.instance?.update()
     }
 
@@ -56,7 +68,7 @@ internal object Padlock {
             override fun onActivityStopped(a: Activity) = screenGone(a)
             override fun onActivityDestroyed(a: Activity) = screenGone(a)
             override fun onActivityCreated(a: Activity, state: Bundle?) {
-                if (a.javaClass.name == a.packageManager.getLaunchIntentForPackage(a.packageName)?.component?.className) Back.follow(a)
+                if (isMain(a)) Back.follow(a)
             }
             override fun onActivityResumed(a: Activity) {}
             override fun onActivityPaused(a: Activity) {}

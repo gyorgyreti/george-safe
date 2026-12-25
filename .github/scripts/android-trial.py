@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import xml.etree.ElementTree as ET
 from contextlib import closing
@@ -375,6 +376,12 @@ def padlock():
     return None
 
 
+def shown_overlays():
+    """The titles of the windows that are shown above the apps."""
+    windows = re.split(r"\n  Window #", sh("dumpsys window windows"))
+    return " ".join(w.split("\n")[0] for w in windows if "APPLICATION_OVERLAY" in w and "isVisible=true" in w)
+
+
 def padlock_there(seconds=15):
     """Its place, once it is visible: after the panel has closed it needs a moment."""
     end = time.time() + seconds
@@ -572,6 +579,27 @@ def floating_panel():
     sh("settings put system user_rotation 0")
     wait("turned back, it is where it was", lambda: padlock() == left, 10)
     print("fine: dragging and turning", flush=True)
+
+    open_panel()
+    tap("^Open Perecix Safe$")
+    wait("the button of the panel opens Safe itself", lambda: in_front() and visible("^Menu$"), 20)
+
+    # Dropped on the cross at the bottom: it is gone, but only until Safe is opened again.
+    another_app()
+    x, y = middle(padlock_there())
+    drag = threading.Thread(target=sh, args=(f"input swipe {x} {y} 540 2390 5000",))
+    drag.start()
+    wait("the cross is there while the padlock is dragged", lambda: "Padlock target" in shown_overlays(), 5)
+    time.sleep(2.5)
+    shot("padlock-over-the-cross")
+    drag.join()
+    wait("dropped on the cross the padlock is gone", lambda: not padlock() and "Padlock target" not in shown_overlays())
+    time.sleep(3)
+    assert not padlock() and "BubbleService" not in sh(f"dumpsys activity services {PKG}"), "it came back by itself"
+    start()
+    another_app()
+    assert padlock_there() == left, "it did not come back to its place"
+    print("fine: the padlock can be thrown away", flush=True)
 
     start()
     tap("^Menu$", 60)

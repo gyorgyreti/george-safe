@@ -190,7 +190,7 @@ class PanelActivity : Activity() {
         when {
             state.optBoolean("unlocked") -> entries(state)
             !state.optBoolean("exists") -> {
-                header(null)
+                header()
                 note(error.ifEmpty { tr("Ezen a telefonon még nincs széf.", "There is no vault on this phone yet.") })
                 card.addView(button(tr("A Perecix Safe megnyitása", "Open Perecix Safe")) { openSafe() }, block())
             }
@@ -201,10 +201,10 @@ class PanelActivity : Activity() {
     // The entries
 
     private fun entries(state: JSONObject) {
-        header(iconButton(R.drawable.gs_lock, tr("Zárolás", "Lock"), colors.muted) {
+        val items = state.getJSONArray("items")
+        header(if (items.length() == 0) null else openButton(), iconButton(R.drawable.gs_lock, tr("Zárolás", "Lock"), colors.muted) {
             work({ Safe.ask(this, "lock") }) { finish() }
         })
-        val items = state.getJSONArray("items")
         if (items.length() == 0) {
             note(tr("Még nincs bejegyzés a fülön. A Perecix Safe-ben jelöld be egy bejegyzésnél: „A fülön látszik”.", "No entries on the tab yet. In Perecix Safe turn on “Shown on the tab” for an entry."))
             card.addView(button(tr("A Perecix Safe megnyitása", "Open Perecix Safe")) { openSafe() }, block())
@@ -316,7 +316,7 @@ class PanelActivity : Activity() {
     // Unlocking
 
     private fun locked(quick: String, error: String, first: Boolean) {
-        header(null)
+        header(openButton())
         val canUseFinger = quick.isNotEmpty() && Build.VERSION.SDK_INT >= 28
         val field = EditText(this)
         field.hint = tr("Mesterjelszó", "Master password")
@@ -414,13 +414,15 @@ class PanelActivity : Activity() {
 
     // The look
 
-    private fun header(action: View?) {
+    private fun openButton() = iconButton(R.drawable.gs_open, tr("A Perecix Safe megnyitása", "Open Perecix Safe"), colors.muted) { openSafe() }
+
+    private fun header(vararg actions: View?) {
         val h = LinearLayout(this)
         h.gravity = Gravity.CENTER_VERTICAL
         h.minimumHeight = dp(52)
         h.setPadding(dp(16), dp(4), dp(8), 0)
         h.addView(label("Perecix Safe", 16f, colors.text, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        action?.let { h.addView(it) }
+        actions.forEach { a -> a?.let { h.addView(it) } }
         card.addView(h, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
