@@ -51,8 +51,9 @@ hand.
    does not let you turn that on: Settings › Apps › Perecix Safe › ⋮ › Allow restricted settings.) The padlock is shown
    while Perecix Safe is in the background, after a restart of the phone too. A tap opens a small panel above the app in
    use, with only the entries put on the tab; a locked vault asks for the fingerprint or the master password first. One tap
-   on an entry copies its password and closes the panel. The panel can't be seen in screenshots. Drag the padlock to move
-   it, press it long to turn it off; the switch is under Settings › General.
+   on an entry copies its password and closes the panel; the arrow at the top opens Perecix Safe itself. The panel can't be
+   seen in screenshots. Drag the padlock to move it, or onto the X at the bottom to hide it until Perecix Safe is opened
+   again. Press it long to turn it off; the switch is under Settings › General.
 5. **Fingerprint unlock:** the app offers it after you have typed the master password; later Settings › Security › Quick
    unlock.
 6. The app tells you about a new version; after "Download" the new APK installs over the old one, and the data is kept.

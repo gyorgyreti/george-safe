@@ -52,8 +52,9 @@ A frissítés aláírt: a program csak a saját aláírókulccsal készült fris
    beállítások engedélyezése.) A lakat akkor látszik, amikor a Perecix Safe a háttérben van, a telefon újraindítása után
    is. Koppintásra egy kis ablak nyílik az éppen használt alkalmazás fölött, csak a fülre tett bejegyzésekkel; a zárolt
    széf előbb az ujjlenyomatot vagy a mesterjelszót kéri. Egy bejegyzésre koppintva a jelszava a vágólapra kerül, és az
-   ablak bezárul. Az ablak képernyőképen nem látszik. A lakat húzással áthelyezhető, hosszan nyomva kikapcsol; a kapcsolója
-   a Beállítások › Általános alatt van.
+   ablak bezárul; a felső nyíl magát a Perecix Safe-et nyitja meg. Az ablak képernyőképen nem látszik. A lakat húzással
+   áthelyezhető; az alul megjelenő X-re húzva eltűnik a Perecix Safe következő megnyitásáig. Hosszan nyomva kikapcsol; a
+   kapcsolója a Beállítások › Általános alatt van.
 5. **Ujjlenyomatos feloldás:** a mesterjelszó beírása után az app magától felajánlja; később Beállítások › Biztonság ›
    Gyors feloldás.
 6. Új verziónál az app jelez; a „Letöltés” után az új APK a régire települ, az adatok megmaradnak.

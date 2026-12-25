@@ -30,7 +30,7 @@ class BubblePlugin(private val first: Activity) : Plugin(first) {
         saveLang(activity, invoke.getArgs().optString("lang"))
         val r = JSObject()
         r.put("permission", Padlock.allowed(activity))
-        r.put("running", BubbleService.instance != null)
+        r.put("running", Padlock.shown)
         Padlock.wanted(activity)?.let { r.put("on", it) }
         invoke.resolve(r)
     }
