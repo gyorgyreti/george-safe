@@ -119,8 +119,8 @@ fn keyring_entry() -> Result<crate::keystore::Entry, String> {
     crate::keystore::Entry::new(KEYRING_SERVICE, KEYRING_USER).map_err(|e| e.to_string())
 }
 
-fn refresh_token() -> Option<String> {
-    keyring_entry().ok()?.get_password().ok()
+fn refresh_token() -> Result<Option<zeroize::Zeroizing<String>>, String> {
+    crate::keystore::read(&keyring_entry()?)
 }
 
 fn http() -> reqwest::Client {
@@ -385,7 +385,7 @@ async fn access_token(app: &AppHandle) -> Result<String, String> {
         }
     }
     let c = client(app).ok_or(tr!("Nincs beállítva Google-kliens.", "No Google client is set up."))?;
-    let rt = refresh_token().ok_or(tr!("A Google-bejelentkezés lejárt vagy hiányzik: jelentkezz be újra.", "The Google sign-in has expired or is missing. Sign in again."))?;
+    let rt = refresh_token()?.ok_or(tr!("A Google-bejelentkezés lejárt vagy hiányzik: jelentkezz be újra.", "The Google sign-in has expired or is missing. Sign in again."))?;
     let resp = http()
         .post(TOKEN_URL)
         .form(&[("client_id", c.client_id.as_str()), ("client_secret", c.client_secret.as_str()), ("refresh_token", rt.as_str()), ("grant_type", "refresh_token")])
