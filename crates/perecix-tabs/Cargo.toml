@@ -1,0 +1,23 @@
+[package]
+name = "perecix-tabs"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "The tabs of the Perecix apps at the edge of the screen: they keep beside each other. The same crate is in perecix-capture, perecix-notes and perecix-safe; change it in all three."
+
+[features]
+# Where the screens, the windows and the pointer are.
+screen = ["dep:tauri"]
+# The tab's and its panel's windows too (perecix-safe has its own).
+window = ["screen", "dep:parking_lot", "dep:windows-sys"]
+# For tests only: they can move a pointer that is not the real one.
+pointer = ["window"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+parking_lot = { version = "0.12", optional = true }
+tauri = { version = "2", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"], optional = true }

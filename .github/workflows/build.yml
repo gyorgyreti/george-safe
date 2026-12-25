@@ -95,7 +95,7 @@ jobs:
         shell: bash
         run: cd app && npm ci && npm run check && npm run bridge && npm run build
       - name: Core
-        run: cargo test -p vault-core
+        run: cargo test -p vault-core -p perecix-tabs
       - name: Keychain entries with a new name
         run: cargo test -p george-safe --lib keystore
 
