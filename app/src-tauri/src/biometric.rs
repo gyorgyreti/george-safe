@@ -338,12 +338,12 @@ mod platform {
 
     pub fn store(f: &mut QuickUnlockFile, key: &[u8]) -> Result<(), String> {
         confirm(reason("bekapcsolja a gyors feloldást", "turn on quick unlock"))?;
-        entry(SERVICE, &f.vault_id)?.set_password(&STANDARD.encode(key)).map_err(|e| trf!("A kulcskarika nem írható: {e}", "Can't write to the keychain: {e}"))
+        entry(SERVICE, &f.vault_id)?.set_password(&STANDARD.encode(key)).map_err(|e| crate::keystore::refused(&e))
     }
 
     pub fn load(f: &QuickUnlockFile) -> Result<Zeroizing<Vec<u8>>, String> {
         confirm(reason("feloldja a széfet", "unlock the vault"))?;
-        let s = crate::keystore::read_renamed(&entry(SERVICE, &f.vault_id)?, &entry(OLD_SERVICE, &f.vault_id)?)
+        let s = crate::keystore::read_renamed(&entry(SERVICE, &f.vault_id)?, &entry(OLD_SERVICE, &f.vault_id)?)?
             .ok_or_else(|| tr!("A kulcs nincs a kulcskarikában: kapcsold be újra a gyors feloldást.", "The key is not in the keychain. Turn quick unlock on again.").to_string())?;
         STANDARD.decode(s.as_bytes()).map(Zeroizing::new).map_err(|e| e.to_string())
     }
