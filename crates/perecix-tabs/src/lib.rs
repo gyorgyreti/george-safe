@@ -151,8 +151,10 @@ impl Settled {
     }
 }
 
-/// While my tab is dragged with the pointer at `at`: it jumps to the nearest edge, beside the tabs that are there. `mine`
-/// becomes what it would be when let go; the rectangle is larger than that, so that it is seen under the pointer.
+/// While my tab is dragged with the pointer at `at`: it goes along the nearest edge with the pointer. Past the tabs that are
+/// there it goes on their inner side, so it covers none of them and does not get stuck in front of them either. `mine`
+/// becomes what it will be when let go: the nearest free place. The rectangle is larger than that, so that it is seen
+/// under the pointer.
 pub fn drag(mine: &mut Wish, others: &[Wish], at: (f64, f64), scale: f64) -> Rect {
     let [x, y, w, h] = mine.area;
     let (cx, cy) = (at.0.clamp(x, x + w), at.1.clamp(y, y + h));
@@ -163,18 +165,29 @@ pub fn drag(mine: &mut Wish, others: &[Wish], at: (f64, f64), scale: f64) -> Rec
     mine.ratio = ratio(if mine.vertical() { cy - y } else { cx - x } - mine.long / 2.0, room);
     let others: Vec<Wish> = others.iter().filter(|o| o.app != mine.app).cloned().collect();
     let taken: Vec<Rect> = arrange(&others).into_iter().map(|p| p.1).collect();
-    let start = mine.free(&taken);
-    mine.ratio = ratio(start, room);
     let (short, more) = ((DRAG_SHORT * scale).round(), (DRAG_MORE * scale).round());
-    let fits = |r: &Rect| !taken.iter().any(|t| t.covers(r));
-    let (mut a, mut b) = (start, start + mine.long);
-    if a >= more && fits(&mine.rect(a - more, more, short)) {
-        a -= more;
+    let (a, b) = ((mine.start() - more).max(0.0), (mine.start() + mine.long + more).min(room + mine.long));
+    let mut r = mine.rect(a, b - a, short);
+    let inside = |t: &Rect| match mine.edge.as_str() {
+        "left" => Rect { x: t.x + t.w, ..r },
+        "top" => Rect { y: t.y + t.h, ..r },
+        "bottom" => Rect { y: t.y - r.h, ..r },
+        _ => Rect { x: t.x - r.w, ..r },
+    };
+    let same = |t: &&Rect| t.covers(&r) && (t.h > t.w) == mine.vertical();
+    if let Some(t) = taken.iter().filter(same).max_by(|a, b| a.w.min(a.h).total_cmp(&b.w.min(b.h))) {
+        r = inside(t);
     }
-    if b + more <= room + mine.long && fits(&mine.rect(b, more, short)) {
-        b += more;
+    // One around the corner is long that way: here it stops before it.
+    for t in taken.iter().filter(|t| (t.h > t.w) != mine.vertical()) {
+        if t.covers(&r) && mine.vertical() {
+            r.y = if t.y < y + h / 2.0 { t.y + t.h } else { t.y - r.h };
+        } else if t.covers(&r) {
+            r.x = if t.x < x + w / 2.0 { t.x + t.w } else { t.x - r.w };
+        }
     }
-    mine.rect(a, b - a, short)
+    mine.ratio = ratio(mine.free(&taken), room);
+    r
 }
 
 #[cfg(test)]
@@ -218,12 +231,14 @@ mod tests {
         let mut mine = wish("capture", "left", 0.1, 0);
         // The pointer is over the other tab, a little above its middle: then a little under it.
         let r = drag(&mut mine, std::slice::from_ref(&safe), (990.0, 25.0 + 430.0), 1.0);
-        assert_eq!((mine.edge.as_str(), y(r) + r.h, r.w), ("right", 400.0, 26.0));
+        assert_eq!((mine.edge.as_str(), y(r) + r.h / 2.0, r.x + r.w), ("right", 430.0, 982.0), "it goes with the pointer, on the inner side");
         mine.moved = 10;
         assert_eq!(y(place(&mine, std::slice::from_ref(&safe))), 316.0);
         assert_eq!(y(place(&safe, std::slice::from_ref(&mine))), 400.0, "the other does not move");
-        let r = drag(&mut mine, std::slice::from_ref(&safe), (990.0, 25.0 + 460.0), 1.0);
-        assert_eq!((y(r), r.h), (484.0, 102.0), "it grows only where it covers nothing");
+        drag(&mut mine, std::slice::from_ref(&safe), (990.0, 25.0 + 460.0), 1.0);
+        assert_eq!(y(place(&mine, std::slice::from_ref(&safe))), 484.0);
+        let r = drag(&mut mine, std::slice::from_ref(&safe), (990.0, 25.0 + 700.0), 1.0);
+        assert_eq!((r.x + r.w, r.w, r.h), (1000.0, 26.0, 120.0), "where it is alone it is at the edge");
     }
 
     #[test]
@@ -261,6 +276,26 @@ mod tests {
         assert_eq!(y(place(&mine, &[low])), 0.0, "there is no room: better over another than nowhere");
         let far = Wish { area: [1000.0, 0.0, 800.0, 600.0], ..wish("safe", "right", 0.25, 9) };
         assert_eq!(y(place(&wish("notes", "right", 0.25, 0), &[far])), 200.0, "another screen does not matter");
+    }
+
+    /// Every point of the way: the tab goes with the pointer, also past the others, and covers none of them.
+    #[test]
+    fn dragged_past_the_others_it_does_not_get_stuck() {
+        let others = [wish("notes", "right", 0.34, 2), wish("capture", "right", 0.445, 3)];
+        let taken: Vec<Rect> = arrange(&others).into_iter().map(|p| p.1).collect();
+        let (mut still, mut longest, mut before) = (0, 0, f64::NAN);
+        for p in 80..780 {
+            let mut mine = wish("safe", "right", 0.25, 1);
+            let r = drag(&mut mine, &others, (995.0, 25.0 + f64::from(p)), 1.0);
+            let middle = y(r) + r.h / 2.0;
+            still = if middle == before { still + 1 } else { 0 };
+            (longest, before) = (longest.max(still), middle);
+            assert!(!taken.iter().any(|t| t.covers(&r)), "{p}: {r:?}");
+        }
+        let (corner, mut mine) = (wish("notes", "top", 1.0, 2), wish("safe", "right", 0.5, 1));
+        let r = drag(&mut mine, std::slice::from_ref(&corner), (999.0, 60.0), 1.0);
+        assert_eq!((y(r), y(place(&mine, std::slice::from_ref(&corner)))), (18.0, 18.0), "around the corner");
+        assert!(longest <= 1, "the pointer moved {longest} points, and the tab did not");
     }
 
     #[test]
