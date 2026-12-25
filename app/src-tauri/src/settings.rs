@@ -13,6 +13,8 @@ pub struct LocalSettings {
     pub tab_monitor: String,
     /// Place along the edge (0..1, the middle of the tab)
     pub tab_ratio: f64,
+    /// When the user put it there (ms since 1970): the other Perecix apps' tabs make room for the one moved last
+    pub tab_moved: u64,
     pub tab_visible: bool,
     /// hover | click
     pub open_mode: String,
@@ -56,6 +58,7 @@ impl Default for LocalSettings {
             tab_edge: "right".into(),
             tab_monitor: String::new(),
             tab_ratio: 0.25,
+            tab_moved: 0,
             tab_visible: true,
             open_mode: "hover".into(),
             open_delay_ms: 0,

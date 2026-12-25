@@ -3,7 +3,10 @@
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use parking_lot::Mutex;
+use perecix_tabs::screen::{area, cursor, find, monitor_at, put, rect, wish, zoom};
+use perecix_tabs::{Rect, Settled, Shared, Wish, LONG as TAB_LONG, SHORT as TAB_SHORT};
+use tauri::{AppHandle, Emitter, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 use crate::state::AppState;
 
@@ -12,38 +15,16 @@ pub const PANEL: &str = "panel";
 pub const EDITOR: &str = "editor";
 pub const HINT: &str = "hint";
 
-const TAB_LONG: f64 = 84.0;
-const TAB_SHORT: f64 = 18.0;
-// While dragged, the tab is larger and highlighted, and a marker strip is shown on the target edge.
-const DRAG_LONG: f64 = 120.0;
-const DRAG_SHORT: f64 = 26.0;
+/// The marker strip along the edge the tab is being dragged to
 const HINT_THICK: f64 = 6.0;
 /// The room left for the shadow at the edge of the panel window (logical px)
 pub const PANEL_MARGIN: f64 = 10.0;
 
-#[derive(Clone, Copy, Debug)]
-pub struct Rect {
-    pub x: f64,
-    pub y: f64,
-    pub w: f64,
-    pub h: f64,
-}
-
-impl Rect {
-    fn contains(&self, x: f64, y: f64, pad: f64) -> bool {
-        x >= self.x - pad && x <= self.x + self.w + pad && y >= self.y - pad && y <= self.y + self.h + pad
-    }
-}
-
-fn work_rect(m: &Monitor) -> Rect {
-    let wa = m.work_area();
-    Rect { x: wa.position.x as f64, y: wa.position.y as f64, w: wa.size.width as f64, h: wa.size.height as f64 }
-}
-
-fn window_rect(w: &WebviewWindow) -> Option<Rect> {
-    let p = w.outer_position().ok()?;
-    let s = w.outer_size().ok()?;
-    Some(Rect { x: p.x as f64, y: p.y as f64, w: s.width as f64, h: s.height as f64 })
+/// The other Perecix apps' tabs: ours stays beside them. They learn only the place of ours.
+struct Neighbours {
+    shared: Shared,
+    others: Mutex<Vec<Wish>>,
+    settled: Mutex<Settled>,
 }
 
 pub fn tab_title() -> &'static str {
@@ -51,6 +32,10 @@ pub fn tab_title() -> &'static str {
 }
 
 pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
+    let folder = perecix_tabs::folder().unwrap_or_else(|| app.state::<AppState>().data_dir.join("tabs"));
+    let shared = Shared::open(folder, "safe");
+    let others = Mutex::new(shared.others());
+    app.manage(Neighbours { shared, others, settled: Mutex::default() });
     let protect = app.state::<AppState>().settings.lock().hide_from_capture;
     let tab = WebviewWindowBuilder::new(app, TAB, WebviewUrl::App("index.html#tab".into()))
         .title(tab_title())
@@ -165,41 +150,21 @@ fn to_front(w: &WebviewWindow) {
     }
 }
 
-fn find_monitor(app: &AppHandle, name: &str) -> Option<Monitor> {
-    let mons = app.available_monitors().ok()?;
-    if !name.is_empty() {
-        if let Some(m) = mons.iter().find(|m| m.name().map(|n| n == name).unwrap_or(false)) {
-            return Some(m.clone());
-        }
-    }
-    app.primary_monitor().ok().flatten().or_else(|| mons.into_iter().next())
-}
-
-/// Places the tab by the saved edge and ratio.
+/// Places the tab by the saved edge and ratio, beside the other apps' tabs.
 pub fn place_tab(app: &AppHandle) {
-    let Some(tab) = app.get_webview_window(TAB) else { return };
+    let (Some(tab), Some(near)) = (app.get_webview_window(TAB), app.try_state::<Neighbours>()) else { return };
     let st = app.state::<AppState>();
+    if st.ui.lock().dragging {
+        return;
+    }
     let s = st.settings.lock().clone();
-    let Some(m) = find_monitor(app, &s.tab_monitor) else { return };
-    let scale = m.scale_factor();
-    let wa = work_rect(&m);
-    let vertical = s.tab_edge == "left" || s.tab_edge == "right";
-    let dragging = st.ui.lock().dragging;
-    let (long, short) = if dragging { (DRAG_LONG, DRAG_SHORT) } else { (TAB_LONG, TAB_SHORT) };
-    let (lw, lh) = if vertical { (short, long) } else { (long, short) };
-    let (pw, ph) = (lw * scale, lh * scale);
-    let (x, y) = match s.tab_edge.as_str() {
-        "left" => (wa.x, wa.y + (wa.h - ph) * s.tab_ratio),
-        "top" => (wa.x + (wa.w - pw) * s.tab_ratio, wa.y),
-        "bottom" => (wa.x + (wa.w - pw) * s.tab_ratio, wa.y + wa.h - ph),
-        _ => (wa.x + wa.w - pw, wa.y + (wa.h - ph) * s.tab_ratio),
-    };
-    let _ = tab.set_size(LogicalSize::new(lw, lh));
-    let _ = tab.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
+    let Some(m) = find(app, &s.tab_monitor) else { return };
+    let mine = wish("safe", 0, &m, &s.tab_edge, s.tab_ratio, s.tab_moved);
+    let (told, r) = near.settled.lock().settle(&mine, &near.others.lock());
+    near.shared.publish(s.tab_visible.then_some(&told));
+    put(&tab, &r, zoom(&m));
     let _ = tab.emit("tab-edge", s.tab_edge.clone());
-    if dragging {
-        place_hint(app, &m, &s.tab_edge);
-    } else if st.panel_open.load(Ordering::Relaxed) {
+    if st.panel_open.load(Ordering::Relaxed) {
         position_panel(app);
     }
 }
@@ -207,47 +172,39 @@ pub fn place_tab(app: &AppHandle) {
 /// The marker strip along the whole target edge.
 fn place_hint(app: &AppHandle, m: &Monitor, edge: &str) {
     let Some(h) = app.get_webview_window(HINT) else { return };
-    let scale = m.scale_factor();
-    let wa = work_rect(m);
-    let t = HINT_THICK * scale;
-    let (x, y, w, hh) = match edge {
-        "left" => (wa.x, wa.y, t, wa.h),
-        "top" => (wa.x, wa.y, wa.w, t),
-        "bottom" => (wa.x, wa.y + wa.h - t, wa.w, t),
-        _ => (wa.x + wa.w - t, wa.y, t, wa.h),
+    let ([x, y, w, hh], t) = (area(m), HINT_THICK * zoom(m));
+    let r = match edge {
+        "left" => Rect { x, y, w: t, h: hh },
+        "top" => Rect { x, y, w, h: t },
+        "bottom" => Rect { x, y: y + hh - t, w, h: t },
+        _ => Rect { x: x + w - t, y, w: t, h: hh },
     };
-    let _ = h.set_size(PhysicalSize::new(w.round() as u32, hh.round() as u32));
-    let _ = h.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
+    put(&h, &r, zoom(m));
     let _ = h.show();
     // The marker strip lets clicks through (set after showing it, because some systems allow it only then).
     let _ = h.set_ignore_cursor_events(true);
     let _ = h.emit("hint-edge", edge.to_string());
 }
 
-/// While dragging: the tab always goes where it would snap when let go.
-fn drag_follow(app: &AppHandle, cx: f64, cy: f64) {
-    let m = app.monitor_from_point(cx, cy).ok().flatten().or_else(|| find_monitor(app, ""));
-    let Some(m) = m else { return };
-    let wa = work_rect(&m);
-    let cx = cx.clamp(wa.x, wa.x + wa.w);
-    let cy = cy.clamp(wa.y, wa.y + wa.h);
-    let d = [("left", cx - wa.x), ("right", wa.x + wa.w - cx), ("top", cy - wa.y), ("bottom", wa.y + wa.h - cy)];
-    let edge = d.iter().min_by(|a, b| a.1.partial_cmp(&b.1).unwrap()).map(|x| x.0).unwrap_or("right");
-    let ratio = if edge == "left" || edge == "right" { (cy - wa.y) / wa.h } else { (cx - wa.x) / wa.w };
+/// While dragging: the tab always goes where it would snap when let go: to the nearest edge, beside the other tabs there.
+fn drag_follow(app: &AppHandle, x: f64, y: f64) {
+    let (Some(tab), Some(near)) = (app.get_webview_window(TAB), app.try_state::<Neighbours>()) else { return };
+    let Some(m) = monitor_at(app, x, y).or_else(|| find(app, "")) else { return };
     let st = app.state::<AppState>();
-    let name = m.name().cloned().unwrap_or_default();
-    let changed = {
-        let mut s = st.settings.lock();
-        let ratio = ratio.clamp(0.0, 1.0);
-        let changed = s.tab_edge != edge || (s.tab_ratio - ratio).abs() > 0.0005 || s.tab_monitor != name;
-        s.tab_edge = edge.to_string();
-        s.tab_ratio = ratio;
-        s.tab_monitor = name;
-        changed
-    };
-    if changed {
-        place_tab(app);
+    if !st.ui.lock().dragging {
+        return;
     }
+    let mut mine = wish("safe", 0, &m, "right", 0.0, 0);
+    let r = perecix_tabs::drag(&mut mine, &near.others.lock(), (x, y), zoom(&m));
+    {
+        let mut s = st.settings.lock();
+        s.tab_edge = mine.edge.clone();
+        s.tab_ratio = mine.ratio;
+        s.tab_monitor = m.name().cloned().unwrap_or_default();
+    }
+    put(&tab, &r, zoom(&m));
+    let _ = tab.emit("tab-edge", mine.edge.clone());
+    place_hint(app, &m, &mine.edge);
 }
 
 pub fn start_drag(app: &AppHandle) {
@@ -261,8 +218,18 @@ pub fn start_drag(app: &AppHandle) {
         ui.dragging = true;
         ui.drag_started = Some(Instant::now());
     }
+    look_around(app);
     let _ = app.emit("tab-dragging", true);
-    place_tab(app);
+}
+
+/// Reads the other apps' tabs; whether they have changed.
+fn look_around(app: &AppHandle) -> bool {
+    let Some(near) = app.try_state::<Neighbours>() else { return false };
+    let now = near.shared.others();
+    let mut old = near.others.lock();
+    let changed = *old != now;
+    *old = now;
+    changed
 }
 
 pub fn end_drag(app: &AppHandle) {
@@ -280,6 +247,7 @@ pub fn end_drag(app: &AppHandle) {
     if let Some(h) = app.get_webview_window(HINT) {
         let _ = h.hide();
     }
+    st.settings.lock().tab_moved = vault_core::now_ms() as u64;
     st.save_settings();
     place_tab(app);
     let _ = app.emit("tab-dragging", false);
@@ -313,7 +281,7 @@ pub fn locate_tab(app: &AppHandle) -> String {
     }
     let s = st.settings.lock().clone();
     let mons = app.available_monitors().unwrap_or_default();
-    let m = find_monitor(app, &s.tab_monitor);
+    let m = find(app, &s.tab_monitor);
     if let Some(m) = &m {
         place_hint(app, m, &s.tab_edge);
         let app2 = app.clone();
@@ -350,6 +318,7 @@ pub fn reset_tab(app: &AppHandle) {
         s.tab_edge = "right".into();
         s.tab_ratio = 0.25;
         s.tab_monitor = String::new();
+        s.tab_moved = vault_core::now_ms() as u64;
         s.tab_visible = true;
     }
     st.save_settings();
@@ -361,13 +330,13 @@ pub fn reset_tab(app: &AppHandle) {
 
 fn position_panel(app: &AppHandle) {
     let (Some(tab), Some(panel)) = (app.get_webview_window(TAB), app.get_webview_window(PANEL)) else { return };
-    let Some(t) = window_rect(&tab) else { return };
+    let Some(t) = rect(&tab) else { return };
     let st = app.state::<AppState>();
     let s = st.settings.lock().clone();
-    let m = app.monitor_from_point(t.x + t.w / 2.0, t.y + t.h / 2.0).ok().flatten().or_else(|| find_monitor(app, &s.tab_monitor));
+    let m = monitor_at(app, t.x + t.w / 2.0, t.y + t.h / 2.0).or_else(|| find(app, &s.tab_monitor));
     let Some(m) = m else { return };
-    let scale = m.scale_factor();
-    let wa = work_rect(&m);
+    let (scale, [x, y, w, h]) = (zoom(&m), area(&m));
+    let wa = Rect { x, y, w, h };
     let lw = s.panel_width as f64 + 2.0 * PANEL_MARGIN;
     let lh = (*st.panel_height.lock() + 2.0 * PANEL_MARGIN).min(wa.h / scale);
     let (pw, ph) = (lw * scale, lh * scale);
@@ -382,8 +351,7 @@ fn position_panel(app: &AppHandle) {
     };
     x = x.clamp(wa.x - PANEL_MARGIN * scale, wa.x + wa.w - pw + PANEL_MARGIN * scale);
     y = y.clamp(wa.y - PANEL_MARGIN * scale, wa.y + wa.h - ph + PANEL_MARGIN * scale);
-    let _ = panel.set_size(PhysicalSize::new(pw.round() as u32, ph.round() as u32));
-    let _ = panel.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
+    put(&panel, &Rect { x, y, w: pw, h: ph }, scale);
 }
 
 pub fn show_panel(app: &AppHandle, focus: bool) {
@@ -437,12 +405,13 @@ pub fn toggle_panel_focused(app: &AppHandle) {
 
 /// Watches the mouse over the tab and leaving the panel, and follows the dragging.
 pub fn spawn_hover_watcher(app: AppHandle) {
+    let (mut looked, mut screens) = (Instant::now(), Vec::new());
     std::thread::spawn(move || loop {
         let st = app.state::<AppState>();
         let dragging = st.ui.lock().dragging;
         std::thread::sleep(Duration::from_millis(if dragging { 16 } else { 60 }));
         let s = st.settings.lock().clone();
-        let Ok(c) = app.cursor_position() else { continue };
+        let Some((x, y)) = cursor(&app) else { continue };
 
         if dragging {
             let released = match crate::idle::mouse_left_down() {
@@ -454,15 +423,25 @@ pub fn spawn_hover_watcher(app: AppHandle) {
             if released {
                 let _ = app.run_on_main_thread(move || end_drag(&a));
             } else {
-                let (x, y) = (c.x, c.y);
                 let _ = app.run_on_main_thread(move || drag_follow(&a, x, y));
             }
             continue;
         }
 
-        let tab_r = app.get_webview_window(TAB).filter(|t| t.is_visible().unwrap_or(false)).and_then(|t| window_rect(&t));
+        // Another app's tab may have come, gone or moved, or the screens may be others.
+        if looked.elapsed() > Duration::from_millis(400) {
+            looked = Instant::now();
+            let areas: Vec<_> = app.available_monitors().unwrap_or_default().iter().map(area).collect();
+            if look_around(&app) || areas != screens {
+                screens = areas;
+                let a = app.clone();
+                let _ = app.run_on_main_thread(move || place_tab(&a));
+            }
+        }
+
+        let tab_r = app.get_webview_window(TAB).filter(|t| t.is_visible().unwrap_or(false)).and_then(|t| rect(&t));
         let panel_open = st.panel_open.load(Ordering::Relaxed);
-        let on_tab = tab_r.map(|r| r.contains(c.x, c.y, 1.0)).unwrap_or(false);
+        let on_tab = tab_r.map(|r| r.contains(x, y, 1.0)).unwrap_or(false);
         if !on_tab {
             st.ui.lock().suppress_hover = false;
         }
@@ -487,11 +466,10 @@ pub fn spawn_hover_watcher(app: AppHandle) {
         if st.is_pinned() || s.open_mode == "click" {
             continue;
         }
-        let panel_r = app.get_webview_window(PANEL).and_then(|p| window_rect(&p));
-        let scale = app.primary_monitor().ok().flatten().map(|m| m.scale_factor()).unwrap_or(1.0);
+        let panel_r = app.get_webview_window(PANEL).and_then(|p| rect(&p));
         // The whole panel window counts (with the narrow shadow margin), so there is no dead strip between the tab and the panel.
-        let inside_panel = panel_r.map(|r| r.contains(c.x, c.y, 0.0)).unwrap_or(false);
-        let near_tab = tab_r.map(|r| r.contains(c.x, c.y, 6.0 * scale)).unwrap_or(false);
+        let inside_panel = panel_r.map(|r| r.contains(x, y, 0.0)).unwrap_or(false);
+        let near_tab = tab_r.map(|r| r.contains(x, y, 6.0)).unwrap_or(false);
         let inside = near_tab || inside_panel;
         let mut ui = st.ui.lock();
         if inside {

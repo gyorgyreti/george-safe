@@ -179,6 +179,7 @@ export interface LocalSettings {
   tab_edge: 'left' | 'right' | 'top' | 'bottom';
   tab_monitor: string;
   tab_ratio: number;
+  tab_moved: number;
   tab_visible: boolean;
   open_mode: 'hover' | 'click';
   open_delay_ms: number;

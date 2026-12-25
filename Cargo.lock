@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "george-safe"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -1568,6 +1568,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-local-authentication",
  "parking_lot",
+ "perecix-tabs",
  "rand 0.8.8",
  "reqwest 0.12.28",
  "serde",
@@ -1597,7 +1598,7 @@ dependencies = [
 
 [[package]]
 name = "george-safe-bridge"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "serde_json",
  "tokio",
@@ -3145,6 +3146,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
+name = "perecix-tabs"
+version = "1.0.0"
+dependencies = [
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tauri",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "petgraph"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4655,7 +4667,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-gs-bubble"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "serde_json",
  "tauri",
@@ -5301,7 +5313,7 @@ dependencies = [
 
 [[package]]
 name = "vault-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
