@@ -47,6 +47,8 @@ pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
+        // On a Mac the first press would only wake the window: the tab could be dragged only after a click.
+        .accept_first_mouse(true)
         .visible_on_all_workspaces(true)
         .content_protected(protect)
         .visible(false)
@@ -62,6 +64,7 @@ pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
+        .accept_first_mouse(true)
         .visible_on_all_workspaces(true)
         .content_protected(protect)
         .visible(false)
@@ -186,7 +189,7 @@ fn place_hint(app: &AppHandle, m: &Monitor, edge: &str) {
     let _ = h.emit("hint-edge", edge.to_string());
 }
 
-/// While dragging: the tab always goes where it would snap when let go: to the nearest edge, beside the other tabs there.
+/// While dragging: the tab goes along the nearest edge with the pointer, past the other tabs too, without covering them.
 fn drag_follow(app: &AppHandle, x: f64, y: f64) {
     let (Some(tab), Some(near)) = (app.get_webview_window(TAB), app.try_state::<Neighbours>()) else { return };
     let Some(m) = monitor_at(app, x, y).or_else(|| find(app, "")) else { return };
@@ -196,15 +199,20 @@ fn drag_follow(app: &AppHandle, x: f64, y: f64) {
     }
     let mut mine = wish("safe", 0, &m, "right", 0.0, 0);
     let r = perecix_tabs::drag(&mut mine, &near.others.lock(), (x, y), zoom(&m));
-    {
-        let mut s = st.settings.lock();
+    let turned = {
+        let (mut s, name) = (st.settings.lock(), m.name().cloned().unwrap_or_default());
+        let turned = s.tab_edge != mine.edge || s.tab_monitor != name;
         s.tab_edge = mine.edge.clone();
         s.tab_ratio = mine.ratio;
-        s.tab_monitor = m.name().cloned().unwrap_or_default();
-    }
+        s.tab_monitor = name;
+        turned
+    };
     put(&tab, &r, zoom(&m));
-    let _ = tab.emit("tab-edge", mine.edge.clone());
-    place_hint(app, &m, &mine.edge);
+    // Only when it changes: it is not for every little movement.
+    if turned || !app.get_webview_window(HINT).is_some_and(|h| h.is_visible().unwrap_or(false)) {
+        let _ = tab.emit("tab-edge", mine.edge.clone());
+        place_hint(app, &m, &mine.edge);
+    }
 }
 
 pub fn start_drag(app: &AppHandle) {
@@ -409,7 +417,7 @@ pub fn spawn_hover_watcher(app: AppHandle) {
     std::thread::spawn(move || loop {
         let st = app.state::<AppState>();
         let dragging = st.ui.lock().dragging;
-        std::thread::sleep(Duration::from_millis(if dragging { 16 } else { 60 }));
+        std::thread::sleep(Duration::from_millis(if dragging { 8 } else { 60 }));
         let s = st.settings.lock().clone();
         let Some((x, y)) = cursor(&app) else { continue };
 
@@ -448,7 +456,8 @@ pub fn spawn_hover_watcher(app: AppHandle) {
 
         if !panel_open {
             let suppressed = st.ui.lock().suppress_hover;
-            if s.open_mode == "hover" && on_tab && !suppressed {
+            // Not while another app's tab is dragged over it.
+            if s.open_mode == "hover" && on_tab && !suppressed && crate::idle::mouse_left_down() != Some(true) {
                 let mut ui = st.ui.lock();
                 let since = *ui.hover_since.get_or_insert_with(Instant::now);
                 if since.elapsed() >= Duration::from_millis(s.open_delay_ms as u64) {

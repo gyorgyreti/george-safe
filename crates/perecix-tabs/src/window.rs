@@ -255,6 +255,7 @@ fn drag_follow(app: &AppHandle, x: f64, y: f64) {
     let Some(m) = monitor_at(app, x, y).or_else(|| find(app, "")) else { return };
     let mut wish = t.wish(&spot, &m);
     let r = crate::drag(&mut wish, &t.others.lock(), (x, y), zoom(&m));
+    let turned = spot.edge != wish.edge || Some(&spot.monitor) != m.name() || !app.get_webview_window(STRIP).is_some_and(|s| s.is_visible().unwrap_or(false));
     (spot.edge, spot.ratio, spot.monitor) = (wish.edge, wish.ratio, m.name().cloned().unwrap_or_default());
     {
         let mut ui = t.ui.lock();
@@ -265,8 +266,10 @@ fn drag_follow(app: &AppHandle, x: f64, y: f64) {
         ui.drag = Some(spot);
     }
     put(&w, &r, zoom(&m));
-    let _ = app.emit("tab", look(app));
-    strip(app, &m, &wish.area, &look(app).edge);
+    if turned {
+        let _ = app.emit("tab", look(app));
+        strip(app, &m, &wish.area, &look(app).edge);
+    }
 }
 
 fn strip(app: &AppHandle, m: &Monitor, &[x, y, w, h]: &[f64; 4], edge: &str) {
@@ -384,7 +387,7 @@ fn watch(app: &AppHandle) {
     let (mut looked, mut screens) = (Instant::now(), Vec::new());
     loop {
         let dragging = t.ui.lock().drag.is_some();
-        std::thread::sleep(Duration::from_millis(if dragging { 16 } else { 60 }));
+        std::thread::sleep(Duration::from_millis(if dragging { 8 } else { 60 }));
         let Some((x, y)) = cursor(app) else { continue };
         if dragging {
             // Where the system does not tell it, the page reports the release.
