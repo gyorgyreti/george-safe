@@ -1,7 +1,7 @@
 {
   "name": "george-safe",
   "private": true,
-  "version": "0.11.3",
+  "version": "0.11.4",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,7 +18,7 @@
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
-    "perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v2.0.0/perecix-common-2.0.0.tgz"
+    "perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v2.1.0/perecix-common-2.1.0.tgz"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",

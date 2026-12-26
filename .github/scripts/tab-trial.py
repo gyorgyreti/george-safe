@@ -1,5 +1,5 @@
-"""Drags the tab of the running app with the machine's own mouse, over the tab of another Perecix app: it has to land where it is
-seen, and the other one has to be told to make room. Only for GitHub's machines: it moves the mouse, and pretends to be Notes.
+"""Drags the tab of the running app with the machine's own mouse, over the tab of another Perecix app. If it has only pushed that
+aside, that has to be told to spring back; if it has passed it, it has to land where it is seen. Only for GitHub's machines: it moves the mouse, and pretends to be Notes.
 
 tab-trial.py [folder for pictures of the screen]"""
 
@@ -96,23 +96,44 @@ other = {**me, "app": "notes", "rank": 1, "moved": 5, "ratio": 0.6}
 (TABS / "notes.json").write_text(json.dumps(other))
 time.sleep(1)
 start, its = at(me["ratio"]), at(0.6)
-x, y = left + wide - short / 2, top + start + long * 0.7
+x = left + wide - short / 2
+
+
+def drag(start, to):
+    """Takes hold of it under its middle where it begins at `start`, and drags it to `to`; returns where the mouse is."""
+    y = top + start + long * 0.7
+    mouse(x, y), time.sleep(0.05), mouse(x, y, "down"), time.sleep(0.1)
+    for i in range(1, 41):
+        mouse(x, y + (to - start) * i / 40, "drag")
+        time.sleep(0.016)
+    time.sleep(0.5)
+    return y + to - start
+
+
 picture("tab-1-before")
-# The first press already has to take hold of it.
-mouse(x, y), time.sleep(0.05), mouse(x, y, "down"), time.sleep(0.1)
-goal = y + its - start + long / 4
-for i in range(1, 41):
-    mouse(x, y + (goal - y) * i / 40, "drag")
-    time.sleep(0.016)
-time.sleep(0.5)
+# The first press already has to take hold of it. It gets only a little over the other one.
+goal = drag(start, its - long * 0.7)
+moving = read("now.moving")
+picture("tab-2-pushing")
+check(at(dict(moving["places"]).get("notes", 0.6)) - its > long * 0.2, f"the other one is not told to make room: {moving}")
+mouse(x, goal, "up")
+time.sleep(0.1)
+check(not read("now.moving")["places"], "the other one is not told to spring back")
+time.sleep(1)
+start = at(read("safe.json")["ratio"])
+picture("tab-3-beside")
+check(abs(start - its + long) <= 1, f"it did not settle beside the other one: {start}, {its}")
+
+# Past the middle of the other one.
+goal = drag(start, its + long / 4)
 moving = read("now.moving")
 seen, aside = at(moving["wish"]["ratio"]), at(dict(moving["places"]).get("notes", 0.6))
-picture("tab-2-held")
+picture("tab-4-held")
 check(abs(seen - its - long / 4) < 14 * short / 18, f"it is not under the mouse: at {seen} instead of {its + long / 4}")
 check(abs(seen - aside) >= long - 1, f"the other one is not told to make room: {seen}, {aside}")
 mouse(x, goal, "up")
 time.sleep(0.1)
-picture("tab-3-let-go")
+picture("tab-5-let-go")
 (TABS / "notes.json").write_text(json.dumps({**other, "ratio": aside / room}))
 time.sleep(1.5)
 me = read("safe.json")
@@ -123,11 +144,11 @@ mouse(left + wide / 2, top + tall / 2)
 away = (seen + long) / room
 (TABS / "now.moving").write_text(json.dumps({"wish": {**other, "ratio": seen / room, "moved": 9999999999999}, "places": [["safe", away]]}))
 time.sleep(1)
-picture("tab-4-made-room")
+picture("tab-6-made-room")
 (TABS / "notes.json").write_text(json.dumps({**other, "ratio": seen / room, "moved": 9999999999999}))
 (TABS / "now.moving").unlink()
 time.sleep(1.5)
 check(at(read("safe.json")["ratio"]) == round(seen + long), "it did not stay where it made room")
 lock.close()
 (TABS / "notes.json").unlink()
-print("::notice title=Tab::dragged with the mouse it lands where it is seen, and it makes room for another one")
+print("::notice title=Tab::dragged with the mouse the pushed one springs back, the passed one gives its place, and it makes room for another one")

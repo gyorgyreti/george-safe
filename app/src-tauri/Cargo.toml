@@ -33,7 +33,7 @@ zeroize = "1"
 log = "0.4"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-perecix-tabs = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v2.0.0", features = ["screen"] }
+perecix-tabs = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v2.1.0", features = ["screen"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
