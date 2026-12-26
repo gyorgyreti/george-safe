@@ -77,10 +77,10 @@ existing vault from your Google account. After unlocking it is worth making a **
 you forget the master password, only this can unlock the vault.
 
 **The tab:** mouse over it → the panel opens at once; mouse off the tab and the panel → it closes after 100 ms. A click on
-the tab opens or closes it. The panel's pin button keeps it open. Grab it and drag: while dragging, the tab always jumps
-to the edge where it would land (the left, right, top or bottom edge of any monitor), and the target edge is highlighted;
-its place is saved separately on each computer. Right-click on the tab: editor, lock, settings, hide the tab. It never covers the tab of another Perecix
-app, but stays beside it (they share only where their tabs are). If you lost
+the tab opens or closes it. The panel's pin button keeps it open. Grab it and drag: it can go to the
+left, right, top or bottom edge of any monitor, and it lands exactly where you see it while dragging;
+its place is saved separately on each computer. Right-click on the tab: editor, lock, settings, hide the tab. The tabs of the other Perecix
+apps make room for it on the way, and it makes room for them (they share only where their tabs are). If you lost
 it, the editor's **Where is the tab?** button (or the tray icon's menu) shows it and makes it flash. Opening by a click can
 be chosen in the Settings.
 

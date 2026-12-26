@@ -160,6 +160,9 @@ jobs:
 
       - name: Trial start, upgrade from George Safe 0.6.7
         run: .github/scripts/mac-trial.sh target/*.app.tar.gz ${{ needs.plan.outputs.depth }}
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: Pictures-of-the-tab, path: "${{ runner.temp }}/trial/tab-*.png", if-no-files-found: ignore }
 
   android:
     needs: plan
@@ -336,6 +339,9 @@ jobs:
         run: |
           hdiutil verify -quiet package/*.dmg
           .github/scripts/mac-trial.sh package/*.app.tar.gz ${{ needs.plan.outputs.depth }}
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: Pictures-of-the-tab, path: "${{ runner.temp }}/trial/tab-*.png", if-no-files-found: ignore }
 
   # Everything has passed but the Mac, which may have to wait long for a machine: a release can come out without it, and gets
   # the Mac's files later.

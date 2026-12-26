@@ -16,10 +16,12 @@
   let drag = $state(false);
   let flash = $state(false);
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
-  let edge = $derived(settings?.tab_edge ?? 'right');
+  // While it is dragged it is not yet the one in the settings.
+  let edge = $state('right');
 
   async function refresh() {
     settings = await api.getSettings();
+    if (!drag) edge = settings.tab_edge;
     unlocked = (await api.status()).unlocked;
   }
 
@@ -29,7 +31,7 @@
     refresh();
     const subs = [
       on('settings-changed', refresh),
-      on('tab-edge', refresh),
+      on('tab-edge', (v: string) => (edge = v)),
       on('locked', () => (unlocked = false)),
       on('unlocked', () => (unlocked = true)),
       on('panel-state', (v: boolean) => (open = v)),

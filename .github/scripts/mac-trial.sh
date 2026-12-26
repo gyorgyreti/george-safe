@@ -17,6 +17,7 @@ PID=$!
 sleep 15
 kill -0 $PID 2>/dev/null || fail "Trial start" "the app has quit"
 echo "::notice title=Trial start (macOS)::Perecix Safe has started and is running"
+python3 .github/scripts/tab-trial.py "$D" || fail Tab "it can't be dragged as it should"
 kill $PID || true
 [ "$depth" != texts ] || exit 0
 
