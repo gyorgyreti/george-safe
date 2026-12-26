@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "george-safe"
-version = "0.11.3"
+version = "0.11.4"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -1598,7 +1598,7 @@ dependencies = [
 
 [[package]]
 name = "george-safe-bridge"
-version = "0.11.3"
+version = "0.11.4"
 dependencies = [
  "serde_json",
  "tokio",
@@ -3147,8 +3147,8 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "perecix-tabs"
-version = "2.0.0"
-source = "git+https://github.com/gyorgyreti/perecix-common?tag=v2.0.0#83a769b41b77b43cc5e49f4369df759d2d94b559"
+version = "2.1.0"
+source = "git+https://github.com/gyorgyreti/perecix-common?tag=v2.1.0#87fe12c997842f84fa86ad9eab3c7de6981a8622"
 dependencies = [
  "serde",
  "serde_json",
@@ -4666,7 +4666,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-gs-bubble"
-version = "0.11.3"
+version = "0.11.4"
 dependencies = [
  "serde_json",
  "tauri",
@@ -5312,7 +5312,7 @@ dependencies = [
 
 [[package]]
 name = "vault-core"
-version = "0.11.3"
+version = "0.11.4"
 dependencies = [
  "argon2",
  "base64 0.22.1",
