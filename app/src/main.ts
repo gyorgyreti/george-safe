@@ -1,5 +1,6 @@
 import { mount } from 'svelte';
 import { listen } from '@tauri-apps/api/event';
+import 'perecix-common/base.css';
 import './lib/base.css';
 import { initLang } from './lib/i18n';
 import Tab from './views/Tab.svelte';

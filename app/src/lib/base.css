@@ -1,159 +1,4 @@
-:root {
-  --bg: #f7f7f6;
-  --surface: #ffffff;
-  --surface-2: #f4f4f2;
-  --border: #e6e6e3;
-  --border-strong: #d5d5d1;
-  --text: #26282b;
-  --muted: #5b5f64;
-  --faint: #696964;
-  --accent: #4e7364;
-  --accent-hover: #436557;
-  /* Line, border, focus: lighter than the button in the dark theme, to be visible. */
-  --accent-line: #4e7364;
-  --logo-dot: #1fa971;
-  --on-accent: #ffffff;
-  --accent-soft: #dfeae4;
-  --accent-softer: #eff5f2;
-  --accent-ink: #3a5a4d;
-  --ok-bg: #ebf8f2;
-  --ok-ink: #0f6b46;
-  --ok-border: #8bd6b4;
-  --warn-bg: #fef3c7;
-  --warn-ink: #92400e;
-  --danger: #b91c1c;
-  --danger-bg: #fef2f2;
-  --nav-bg: #f6f6f4;
-  --nav-text: #26282b;
-  --nav-muted: #666a6e;
-  --nav-active: var(--accent-soft);
-  --nav-hover: #ecece9;
-  --nav-border: #e6e6e3;
-  --shadow: 0 12px 32px rgba(20, 20, 20, 0.18);
-  --radius: 10px;
-  font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
-  font-size: 14px;
-  color: var(--text);
-  -webkit-font-smoothing: antialiased;
-}
-
-:root[data-theme='dark'] {
-  --bg: #17191c;
-  --surface: #1d2024;
-  --surface-2: #282c32;
-  --border: #33373d;
-  --border-strong: #474c54;
-  --text: #f2f2ef;
-  --muted: #b4b6b4;
-  --faint: #9a9c9a;
-  --accent: #3f5e52;
-  --accent-hover: #4a6d5f;
-  --accent-line: #7fa997;
-  --logo-dot: #3ccb8b;
-  --on-accent: #e8f2ed;
-  --accent-soft: #2b3d36;
-  --accent-softer: #232e2a;
-  --accent-ink: #a9cdbe;
-  --ok-bg: #16301f;
-  --ok-ink: #8fe6be;
-  --ok-border: #2a7a55;
-  --warn-bg: #3b2a0a;
-  --warn-ink: #fcd34d;
-  --danger: #f87171;
-  --danger-bg: #2a1215;
-  --nav-bg: #17191c;
-  --nav-text: #f2f2ef;
-  --nav-muted: #a6a8a6;
-  --nav-hover: #22262b;
-  --nav-border: #2c3036;
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-}
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  margin: 0;
-  height: 100%;
-}
-
-body {
-  background: var(--bg);
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
-button {
-  cursor: pointer;
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent-line);
-  outline-offset: 1px;
-}
-
-.btn {
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  background: var(--surface);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-.btn:hover {
-  background: var(--surface-2);
-}
-.btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-.btn.primary:hover {
-  background: var(--accent-hover);
-}
-.btn.danger {
-  color: var(--danger);
-}
-.btn.small {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 13px;
-}
-.btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.icon-btn {
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-  flex: none;
-}
-.icon-btn:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
+/* What Safe has beyond the common base.css of the Perecix apps (perecix-common). */
 .field {
   display: flex;
   flex-direction: column;
@@ -163,7 +8,6 @@ button {
   font-size: 13px;
   font-weight: 600;
 }
-.input,
 .field input,
 .field select,
 .field textarea {
@@ -189,14 +33,6 @@ button {
   align-items: center;
   justify-content: center;
   flex: none;
-}
-
-.muted {
-  color: var(--muted);
-}
-.error {
-  color: var(--danger);
-  font-size: 13px;
 }
 .chip {
   font-size: 12.5px;

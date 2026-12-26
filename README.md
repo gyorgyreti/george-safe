@@ -13,6 +13,8 @@ name*).
 - `crates/vault-core`: the core: encryption, data model, merging, generator, TOTP, checks (Rust, with tests)
 - `app/src-tauri`: the desktop app (Tauri 2): tab, panel, editor window, tray icon, sync
 - `app/src`: the interface (Svelte + TypeScript), the same one runs in the Android app
+- [perecix-common](https://github.com/gyorgyreti/perecix-common): what the Perecix apps have in common (the tabs keeping beside
+  each other, the look of the tab, the logo, the colours) is in a repository of its own
 - `.github/workflows`: GitHub builds the installers with these
 
 ## Installing

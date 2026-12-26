@@ -14,6 +14,8 @@ A program korábbi neve George Safe volt; a meglévő telepítések a beépítet
 - `crates/vault-core` – a mag: titkosítás, adatmodell, összefésülés, generátor, TOTP, ellenőrzés (Rust, tesztekkel)
 - `app/src-tauri` – az asztali alkalmazás (Tauri 2): fül, panel, szerkesztő ablak, tálcaikon, szinkron
 - `app/src` – a felület (Svelte + TypeScript), ugyanez fut az androidos appban is
+- [perecix-common](https://github.com/gyorgyreti/perecix-common) – ami a Perecix appokban közös (a fülek egymás mellé állása, a
+  fül kinézete, a logó, a színek), az külön tárhelyen van
 - `.github/workflows` – a GitHub ezekkel építi a telepítőket
 
 ## Telepítés

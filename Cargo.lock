@@ -3148,12 +3148,11 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 [[package]]
 name = "perecix-tabs"
 version = "1.0.0"
+source = "git+https://github.com/gyorgyreti/perecix-common?tag=v1.0.0#00c5d4ad766420c13ded7fd83389fffa1fda4f63"
 dependencies = [
- "parking_lot",
  "serde",
  "serde_json",
  "tauri",
- "windows-sys 0.59.0",
 ]
 
 [[package]]
