@@ -54,8 +54,7 @@ pub struct UiTimers {
     pub outside_since: Option<Instant>,
     /// After closing by a click, hovering does not open it again until the mouse leaves the tab.
     pub suppress_hover: bool,
-    /// Whether the tab is being dragged
-    pub dragging: bool,
+    /// When dragging the tab began
     pub drag_started: Option<Instant>,
 }
 

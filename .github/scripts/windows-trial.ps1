@@ -24,6 +24,8 @@ $proc = Start-Process $exe.FullName -PassThru
 Start-Sleep 15
 if ($proc.HasExited) { echo "::error title=Trial start::the app has quit ($($proc.ExitCode))"; exit 1 }
 echo "::notice title=Trial start (Windows)::Perecix Safe has started and is running (data folder: $data)"
+python .github\scripts\tab-trial.py
+if ($LASTEXITCODE) { exit 1 }
 $reg = (Get-ItemProperty "HKCU:\Software\Google\Chrome\NativeMessagingHosts\hu.gyorgyreti.georgesafe" -ErrorAction SilentlyContinue)."(default)"
 if (-not $reg -or -not (Test-Path $reg)) { echo "::error title=Browser bridge::not registered with Chrome"; exit 1 }
 if (-not (Test-Path (Join-Path $data "chrome-extension\manifest.json"))) { echo "::error title=Browser bridge::the extension was not put into the data folder"; exit 1 }

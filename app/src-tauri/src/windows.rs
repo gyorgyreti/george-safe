@@ -1,11 +1,12 @@
 //! Handles the tab, the panel and the editor window: placing, snapping to the edge, opening and closing.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use parking_lot::Mutex;
-use perecix_tabs::screen::{area, cursor, find, monitor_at, put, rect, wish, zoom};
-use perecix_tabs::{Rect, Settled, Shared, Wish, LONG as TAB_LONG, SHORT as TAB_SHORT};
+use perecix_tabs::screen::{area, cursor, find, monitor_at, put, rect, zoom};
+use perecix_tabs::seat::{Seat, Spot};
+use perecix_tabs::{Rect, LONG as TAB_LONG, SHORT as TAB_SHORT};
 use tauri::{AppHandle, Emitter, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 use crate::state::AppState;
@@ -15,17 +16,10 @@ pub const PANEL: &str = "panel";
 pub const EDITOR: &str = "editor";
 pub const HINT: &str = "hint";
 
-/// The marker strip along the edge the tab is being dragged to
+/// The marker strip along the edge where the tab is ("Where is the tab?")
 const HINT_THICK: f64 = 6.0;
 /// The room left for the shadow at the edge of the panel window (logical px)
 pub const PANEL_MARGIN: f64 = 10.0;
-
-/// The other Perecix apps' tabs: ours stays beside them. They learn only the place of ours.
-struct Neighbours {
-    shared: Shared,
-    others: Mutex<Vec<Wish>>,
-    settled: Mutex<Settled>,
-}
 
 pub fn tab_title() -> &'static str {
     tr!("Perecix Safe fül", "Perecix Safe tab")
@@ -33,9 +27,8 @@ pub fn tab_title() -> &'static str {
 
 pub fn create_tab_and_panel(app: &AppHandle) -> tauri::Result<()> {
     let folder = perecix_tabs::folder().unwrap_or_else(|| app.state::<AppState>().data_dir.join("tabs"));
-    let shared = Shared::open(folder, "safe");
-    let others = Mutex::new(shared.others());
-    app.manage(Neighbours { shared, others, settled: Mutex::default() });
+    // Beside the tabs of the other Perecix apps. They learn only the place of ours.
+    app.manage(Seat::new(folder, "safe", 0));
     let protect = app.state::<AppState>().settings.lock().hide_from_capture;
     let tab = WebviewWindowBuilder::new(app, TAB, WebviewUrl::App("index.html#tab".into()))
         .title(tab_title())
@@ -153,23 +146,28 @@ fn to_front(w: &WebviewWindow) {
     }
 }
 
+/// Where the tab is by the settings.
+fn spot(app: &AppHandle) -> Spot {
+    let st = app.state::<AppState>();
+    let s = st.settings.lock();
+    Spot { visible: s.tab_visible, edge: s.tab_edge.clone(), monitor: s.tab_monitor.clone(), ratio: s.tab_ratio, moved: s.tab_moved }
+}
+
 /// Places the tab by the saved edge and ratio, beside the other apps' tabs.
 pub fn place_tab(app: &AppHandle) {
-    let (Some(tab), Some(near)) = (app.get_webview_window(TAB), app.try_state::<Neighbours>()) else { return };
-    let st = app.state::<AppState>();
-    if st.ui.lock().dragging {
-        return;
-    }
-    let s = st.settings.lock().clone();
-    let Some(m) = find(app, &s.tab_monitor) else { return };
-    let mine = wish("safe", 0, &m, &s.tab_edge, s.tab_ratio, s.tab_moved);
-    let (told, r) = near.settled.lock().settle(&mine, &near.others.lock());
-    near.shared.publish(s.tab_visible.then_some(&told));
-    put(&tab, &r, zoom(&m));
-    let _ = tab.emit("tab-edge", s.tab_edge.clone());
-    if st.panel_open.load(Ordering::Relaxed) {
-        position_panel(app);
-    }
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let (Some(tab), Some(seat)) = (a.get_webview_window(TAB), a.try_state::<Seat>()) else { return };
+        if seat.held().is_some() {
+            return;
+        }
+        let s = spot(&a);
+        seat.place(&a, &tab, &s);
+        let _ = tab.emit("tab-edge", s.edge);
+        if a.state::<AppState>().panel_open.load(Ordering::Relaxed) {
+            position_panel(&a);
+        }
+    });
 }
 
 /// The marker strip along the whole target edge.
@@ -189,77 +187,59 @@ fn place_hint(app: &AppHandle, m: &Monitor, edge: &str) {
     let _ = h.emit("hint-edge", edge.to_string());
 }
 
-/// While dragging: the tab goes along the nearest edge with the pointer, past the other tabs too, without covering them.
-fn drag_follow(app: &AppHandle, x: f64, y: f64) {
-    let (Some(tab), Some(near)) = (app.get_webview_window(TAB), app.try_state::<Neighbours>()) else { return };
-    let Some(m) = monitor_at(app, x, y).or_else(|| find(app, "")) else { return };
-    let st = app.state::<AppState>();
-    if !st.ui.lock().dragging {
-        return;
-    }
-    let mut mine = wish("safe", 0, &m, "right", 0.0, 0);
-    let r = perecix_tabs::drag(&mut mine, &near.others.lock(), (x, y), zoom(&m));
-    let turned = {
-        let (mut s, name) = (st.settings.lock(), m.name().cloned().unwrap_or_default());
-        let turned = s.tab_edge != mine.edge || s.tab_monitor != name;
-        s.tab_edge = mine.edge.clone();
-        s.tab_ratio = mine.ratio;
-        s.tab_monitor = name;
-        turned
-    };
-    put(&tab, &r, zoom(&m));
-    // Only when it changes: it is not for every little movement.
-    if turned || !app.get_webview_window(HINT).is_some_and(|h| h.is_visible().unwrap_or(false)) {
-        let _ = tab.emit("tab-edge", mine.edge.clone());
-        place_hint(app, &m, &mine.edge);
-    }
-}
-
 pub fn start_drag(app: &AppHandle) {
-    let st = app.state::<AppState>();
-    hide_panel(app);
-    {
-        let mut ui = st.ui.lock();
-        if ui.dragging {
-            return;
-        }
-        ui.dragging = true;
-        ui.drag_started = Some(Instant::now());
-    }
-    look_around(app);
-    let _ = app.emit("tab-dragging", true);
-}
-
-/// Reads the other apps' tabs; whether they have changed.
-fn look_around(app: &AppHandle) -> bool {
-    let Some(near) = app.try_state::<Neighbours>() else { return false };
-    let now = near.shared.others();
-    let mut old = near.others.lock();
-    let changed = *old != now;
-    *old = now;
-    changed
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let (Some(tab), Some(seat)) = (a.get_webview_window(TAB), a.try_state::<Seat>()) else { return };
+        hide_panel(&a);
+        seat.grab(&a, &tab, &spot(&a));
+        a.state::<AppState>().ui.lock().drag_started = Some(Instant::now());
+        let _ = a.emit("tab-dragging", true);
+    });
 }
 
 pub fn end_drag(app: &AppHandle) {
-    let st = app.state::<AppState>();
-    {
-        let mut ui = st.ui.lock();
-        if !ui.dragging {
-            return;
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(new) = a.try_state::<Seat>().and_then(|s| s.release()) else { return };
+        let st = a.state::<AppState>();
+        {
+            let mut ui = st.ui.lock();
+            ui.drag_started = None;
+            ui.suppress_hover = true;
+            ui.hover_since = None;
         }
-        ui.dragging = false;
-        ui.drag_started = None;
-        ui.suppress_hover = true;
-        ui.hover_since = None;
+        {
+            let mut s = st.settings.lock();
+            (s.tab_edge, s.tab_monitor, s.tab_ratio, s.tab_moved) = (new.edge, new.monitor, new.ratio, new.moved);
+        }
+        st.save_settings();
+        place_tab(&a);
+        let _ = a.emit("tab-dragging", false);
+        let _ = a.emit("settings-changed", ());
+    });
+}
+
+/// One step of dragging the tab, or of its gliding to another place.
+fn move_tab(app: &AppHandle) {
+    let (Some(tab), Some(seat)) = (app.get_webview_window(TAB), app.try_state::<Seat>()) else { return };
+    let st = app.state::<AppState>();
+    if seat.held().is_none() {
+        if seat.tick(&tab) && st.panel_open.load(Ordering::Relaxed) {
+            position_panel(app);
+        }
+        return;
     }
-    if let Some(h) = app.get_webview_window(HINT) {
-        let _ = h.hide();
+    let released = match crate::idle::mouse_left_down() {
+        Some(down) => !down,
+        // If the system does not tell it, the interface reports the release; emergency stop: 30 s.
+        None => st.ui.lock().drag_started.is_none_or(|t| t.elapsed() > Duration::from_secs(30)),
+    };
+    if released {
+        end_drag(app);
+    } else if seat.follow(app, &tab) {
+        let _ = tab.emit("tab-edge", seat.held().map(|s| s.edge));
     }
-    st.settings.lock().tab_moved = vault_core::now_ms() as u64;
-    st.save_settings();
-    place_tab(app);
-    let _ = app.emit("tab-dragging", false);
-    let _ = app.emit("settings-changed", ());
 }
 
 /// "Where is the tab?": the tab becomes visible, goes to its place and flashes for a few seconds; the
@@ -295,10 +275,8 @@ pub fn locate_tab(app: &AppHandle) -> String {
         let app2 = app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(3000));
-            if !app2.state::<AppState>().ui.lock().dragging {
-                if let Some(h) = app2.get_webview_window(HINT) {
-                    let _ = h.hide();
-                }
+            if let Some(h) = app2.get_webview_window(HINT) {
+                let _ = h.hide();
             }
         });
     }
@@ -336,9 +314,14 @@ pub fn reset_tab(app: &AppHandle) {
     }
 }
 
+/// Where the tab itself is. (While it is dragged its window is larger.)
+fn tab_rect(app: &AppHandle, tab: &WebviewWindow) -> Option<Rect> {
+    app.try_state::<Seat>().map_or_else(|| rect(tab), |s| s.rect(tab))
+}
+
 fn position_panel(app: &AppHandle) {
     let (Some(tab), Some(panel)) = (app.get_webview_window(TAB), app.get_webview_window(PANEL)) else { return };
-    let Some(t) = rect(&tab) else { return };
+    let Some(t) = tab_rect(app, &tab) else { return };
     let st = app.state::<AppState>();
     let s = st.settings.lock().clone();
     let m = monitor_at(app, t.x + t.w / 2.0, t.y + t.h / 2.0).or_else(|| find(app, &s.tab_monitor));
@@ -413,41 +396,30 @@ pub fn toggle_panel_focused(app: &AppHandle) {
 
 /// Watches the mouse over the tab and leaving the panel, and follows the dragging.
 pub fn spawn_hover_watcher(app: AppHandle) {
-    let (mut looked, mut screens) = (Instant::now(), Vec::new());
+    // Only one step waits for the main thread at a time: if that is slow, they do not pile up.
+    let waits = Arc::new(AtomicBool::new(false));
     std::thread::spawn(move || loop {
-        let st = app.state::<AppState>();
-        let dragging = st.ui.lock().dragging;
-        std::thread::sleep(Duration::from_millis(if dragging { 8 } else { 60 }));
+        let (st, Some(seat)) = (app.state::<AppState>(), app.try_state::<Seat>()) else { return };
+        std::thread::sleep(seat.pause());
+        let dragging = seat.held().is_some();
+        // Another app's tab may have come, gone or moved, or the screens may be others.
+        if seat.look(&app) {
+            place_tab(&app);
+        }
+        if seat.pause() < Duration::from_millis(60) && !waits.swap(true, Ordering::AcqRel) {
+            let (a, w) = (app.clone(), waits.clone());
+            let _ = app.run_on_main_thread(move || {
+                move_tab(&a);
+                w.store(false, Ordering::Release);
+            });
+        }
+        if dragging {
+            continue;
+        }
         let s = st.settings.lock().clone();
         let Some((x, y)) = cursor(&app) else { continue };
 
-        if dragging {
-            let released = match crate::idle::mouse_left_down() {
-                Some(down) => !down,
-                // If the system does not tell it, the interface reports the release; emergency stop: 30 s.
-                None => st.ui.lock().drag_started.map(|t| t.elapsed() > Duration::from_secs(30)).unwrap_or(true),
-            };
-            let a = app.clone();
-            if released {
-                let _ = app.run_on_main_thread(move || end_drag(&a));
-            } else {
-                let _ = app.run_on_main_thread(move || drag_follow(&a, x, y));
-            }
-            continue;
-        }
-
-        // Another app's tab may have come, gone or moved, or the screens may be others.
-        if looked.elapsed() > Duration::from_millis(400) {
-            looked = Instant::now();
-            let areas: Vec<_> = app.available_monitors().unwrap_or_default().iter().map(area).collect();
-            if look_around(&app) || areas != screens {
-                screens = areas;
-                let a = app.clone();
-                let _ = app.run_on_main_thread(move || place_tab(&a));
-            }
-        }
-
-        let tab_r = app.get_webview_window(TAB).filter(|t| t.is_visible().unwrap_or(false)).and_then(|t| rect(&t));
+        let tab_r = app.get_webview_window(TAB).filter(|t| t.is_visible().unwrap_or(false)).and_then(|t| seat.rect(&t));
         let panel_open = st.panel_open.load(Ordering::Relaxed);
         let on_tab = tab_r.map(|r| r.contains(x, y, 1.0)).unwrap_or(false);
         if !on_tab {
@@ -457,7 +429,7 @@ pub fn spawn_hover_watcher(app: AppHandle) {
         if !panel_open {
             let suppressed = st.ui.lock().suppress_hover;
             // Not while another app's tab is dragged over it.
-            if s.open_mode == "hover" && on_tab && !suppressed && crate::idle::mouse_left_down() != Some(true) {
+            if s.open_mode == "hover" && on_tab && !suppressed && !seat.busy() && crate::idle::mouse_left_down() != Some(true) {
                 let mut ui = st.ui.lock();
                 let since = *ui.hover_since.get_or_insert_with(Instant::now);
                 if since.elapsed() >= Duration::from_millis(s.open_delay_ms as u64) {
